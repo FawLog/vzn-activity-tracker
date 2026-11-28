@@ -24,3 +24,17 @@ export function registrationCountsMatch(rows:ManualSession["rows"], details:Manu
  const main=details?.main_count,sub=details?.substitute_count;
  return typeof main==="number"&&Number.isInteger(main)&&main>=0&&main<=30&&typeof sub==="number"&&Number.isInteger(sub)&&sub>=0&&sub<=10&&new Set(selected.map(r=>r.fid)).size===selected.length&&selected.every(r=>r.role==="main"||r.role==="substitute")&&selected.filter(r=>r.role==="main").length===main&&selected.filter(r=>r.role==="substitute").length===sub;
 }
+
+/** Readiness is not attestation: the officer explicitly confirms both full rankings on publish. */
+export function legionEvidenceStatus(session?: Pick<ManualSession,"rows"|"foundry_details"|"registration_complete"|"results_complete">){
+ if(!session)return {registration:"Not recorded",ranking:"Not recorded",present:0,registered:0,stage:"registration" as const,ready:false};
+ const registered=session.rows.filter(r=>r.registration==="registered").length;
+ const present=session.rows.filter(r=>(r.metrics.personal_points??0)>0).length;
+ const scores=session.rows.filter(r=>r.metrics.personal_points!==undefined);
+ const countsMatch=registrationCountsMatch(session.rows,session.foundry_details);
+ const conflicts=scores.filter(r=>r.registration!=="registered").length;
+ const missingPoints=session.rows.filter(r=>r.metrics.rank!==undefined&&r.metrics.personal_points===undefined).length;
+ const registration=countsMatch?(session.registration_complete?"Verified":registered+" selected · ready to verify"):"Check registration counts / roles";
+ const ranking=conflicts?conflicts+" results without registration":missingPoints?missingPoints+" ranking rows missing points":scores.length?(session.results_complete?"Verified · ":"Recorded · ")+scores.length+" scores":session.results_complete?"Empty ranking verified":"Import personal ranking";
+ return {registration,ranking,present,registered,stage:!countsMatch||conflicts?"registration" as const:"results" as const,ready:session.rows.length>0&&countsMatch&&!conflicts&&!missingPoints&&(scores.length>0||session.results_complete)};
+}

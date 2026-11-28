@@ -348,3 +348,46 @@ def test_canyon_three_team_report_roundtrip_and_scope(authenticated_client,setti
     assert saved["foundry_details"]["canyon_summary"]==summary
     assert not saved["results_complete"]
     assert c.get(root+"/editor").json()["status"]=="draft"
+
+
+@pytest.mark.parametrize("kind", ["foundry", "canyon"])
+def test_single_legion_evidence_attestation_is_atomic(authenticated_client, settings, kind):
+    c=authenticated_client
+    gid=create_onboarded_group(c)["id"]
+    aid=c.get(f"/api/v1/groups/{gid}/alliances").json()["items"][0]["id"]
+    for fid in ("a","b","missing"):
+        assert c.post(f"/api/v1/groups/{gid}/players",json={"fid":fid,"nickname":fid}).status_code==201
+    eid=c.post(f"/api/v1/groups/{gid}/alliances/{aid}/events",json={"event_type":kind,"occurred_on":"2026-11-28"}).json()["id"]
+    root=f"/api/v1/groups/{gid}/events/{eid}"
+    ids=[]
+    for i,key in enumerate(("legion_1","legion_2")):
+        response=c.post(root+"/sessions",json={"session_key":key,"started_at":"2026-11-28T17:00:00Z"})
+        assert response.status_code==201,response.text
+        sid=next(s["id"] for s in response.json()["sessions"] if s["session_key"]==key)
+        ids.append(sid)
+        fid=("a","b")[i]
+        rows=[{"fid":fid,"nickname":fid,"registration":"registered","role":"main","metrics":{"personal_points":100} if i==0 else {}}]
+        assert c.put(root+"/sessions/"+sid,json={"revision":0,"rows":rows,"foundry_details":{"main_count":1,"substitute_count":0}}).status_code==200
+    review={"roster":["a","b","missing"],"expected_sessions":2,"revisions":dict.fromkeys(ids,1),"confirm_legion_evidence":True}
+    assert c.post(root+"/publish",json=review).status_code==409
+    draft=c.get(root+"/editor").json()
+    assert draft["status"]=="draft" and all(not s["registration_complete"] and not s["results_complete"] for s in draft["sessions"])
+    rows=[{"fid":"b","nickname":"b","registration":"registered","role":"main","metrics":{"personal_points":200}}]
+    def save_second(revision,rows,count):
+        return c.put(root+"/sessions/"+ids[1],json={"revision":revision,"rows":rows,"foundry_details":{"main_count":count,"substitute_count":0}})
+    assert save_second(1,rows,2).status_code==200
+    review["revisions"][ids[1]]=2
+    assert c.post(root+"/publish",json=review).status_code==409
+    conflict=rows+[{"fid":"missing","nickname":"missing","metrics":{"personal_points":50}}]
+    assert save_second(2,conflict,1).status_code==200
+    review["revisions"][ids[1]]=3
+    assert c.post(root+"/publish",json=review).status_code==409
+    assert save_second(3,rows,1).status_code==200
+    assert c.post(root+"/publish",json=review).status_code==409  # stale revision
+    review["revisions"][ids[1]]=4
+    assert c.post(root+"/publish",json={**review,"confirm_legion_evidence":False}).status_code==409
+    result=c.post(root+"/publish",json=review)
+    assert result.status_code==200,result.text
+    state=result.json()
+    assert state["status"]=="published" and all(s["registration_complete"] and s["results_complete"] for s in state["sessions"])
+    assert {r["fid"]:r["outcome"] for r in state["completion"]}=={"a":"positive","b":"positive","missing":"negative"}

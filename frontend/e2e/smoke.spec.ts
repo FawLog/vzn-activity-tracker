@@ -912,6 +912,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByText("Draft saved.",{exact:true})).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Roster Scout Personal points")).toHaveValue("4500000000");
+  const legionEvidence=page.getByRole("group",{name:"Legion evidence"});
+  await expect(legionEvidence).toContainText("Legion 2");
+  await expect(legionEvidence).toContainText("Not recorded");
+  await expect(legionEvidence).toContainText("1 results without registration");
+  await expect(page.getByRole("button",{name:"Confirm & publish",exact:true})).toBeDisabled();
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("alliance-event.png"), fullPage: true });
   page.once("dialog", dialog=>dialog.accept());
   await page.getByRole("button",{name:"Delete event",exact:true}).click();

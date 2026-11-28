@@ -1,6 +1,6 @@
 import type { OcrPreview } from "./api";
 
-export type ParsedRow = { nickname: string; damage?: number; completed?: number; total?: number; points?: number; role?: "main"|"substitute"; rank?: number; source: string };
+export type ParsedRow = { nickname: string; damage?: number; completed?: number; total?: number; points?: number; role?: "main"|"substitute"; rank?: number; unreadableName?: boolean; source: string };
 type Word = { text: string; x: number; y: number; right: number; height: number };
 type Line = { words: Word[]; y: number; height: number };
 export const normalizeName = (name:string) => name.normalize("NFC").trim().replace(/^\s*\[[^\]]+\]\s*/, "").replace(/\s+/g," ").toLowerCase();
@@ -194,6 +194,83 @@ function foundryScreenshot(lines:Line[],mode:string,sessionKey:string,source:str
   else warnings.push("Personal results: "+rows.length+" rows including "+rows.filter(r=>r.points===0).length+" explicit zeros. Review all matches.");
   return {rows,warnings,foundry};
 }
+// Canyon mail has a left rank column and a two-line name/score column.
+ // Preserve numeric evidence even when a decorative or invisible name defeats OCR.
+function canyonRanking(lines:Line[],sessionKey:string,source:string):ParsedScreenshot {
+  const mailText=lines.map(lineText).join(" ");
+  const empty=(warning:string):ParsedScreenshot=>({rows:[],warnings:[warning]});
+  const legion=mailText.match(/\bLegion\s*([12])\b/iu)?.[1];
+  if(legion&&sessionKey!=="legion_"+legion)return empty("Mail belongs to a different legion.");
+  if(/Combatants\s*:|Substitutes\s*:|Participants\s+only|selected as a combatant/iu.test(mailText))return empty("Registration is not a personal ranking.");
+  const heading=lines.find(l=>/Personal\s+Point\s+Ranking/iu.test(lineText(l)));
+  const footer=lines.find(l=>/Expires\s+at|^\s*Delete\s*$/iu.test(lineText(l))&&l.y>(heading?.y??0));
+  const area=lines.filter(l=>l.y>(heading?.y??-Infinity)&&l.y<(footer?.y??Infinity)&&!/^\s*(Mail|Delete)\s*$/iu.test(lineText(l)));
+  const all=area.flatMap(l=>l.words);
+  const maxX=Math.max(1,...lines.flatMap(l=>l.words.map(w=>w.right)));
+  const rankWords=all.filter(w=>w.x<maxX*.24&&/^\d{1,2}$/u.test(w.text)&&Number(w.text)>=1&&Number(w.text)<=40);
+  if(!heading&&!rankWords.length)return empty("Personal ranking header or rank anchors missing.");
+  // A standalone numeric score in the name column. The position is calibrated
+  // from the repeated scores, rather than from nickname width or font size.
+  const numbers=area.flatMap(l=>numericRuns(l).filter(w=>w.x>=maxX*.26).map(w=>({...w,line:l})));
+  const plausible=numbers.filter(n=>!n.line.words.some(w=>w.x>=n.x-n.height*.5&&w.right>n.right+n.height*.4&&/[\p{L}]/u.test(w.text)));
+  const seeds=plausible.filter(n=>n.value>=100||n.text.includes(","));
+  const pool=seeds.length?seeds:plausible;
+  const aligned=pool.map(n=>({n,count:pool.filter(m=>Math.abs(m.x-n.x)<=Math.max(n.height,m.height)*1.5).length})).sort((a,b)=>b.count-a.count||a.n.x-b.n.x)[0]?.n;
+  const scores=aligned?plausible.filter(n=>Math.abs(n.x-aligned.x)<=Math.max(n.height,aligned.height)*1.8):[];
+  // A rank is vertically between the nickname and the score. Anchor the
+  // association to that physical row; don't borrow a previous player's name.
+  const claimed=new Set<number>();
+  const entries:{rank?:number;score?:typeof scores[number];y:number;height:number}[]=[];
+  for(const w of rankWords.sort((a,b)=>a.y-b.y)){
+    const eligible=scores.map((n,i)=>({n,i})).filter(({n,i})=>!claimed.has(i)&&n.x>w.right+w.height*2&&n.y-w.y>=-Math.max(n.height,w.height)*.8&&n.y-w.y<=Math.max(n.height,w.height)*3.2)
+      .sort((a,b)=>Math.abs(a.n.y-w.y-w.height)-Math.abs(b.n.y-w.y-w.height));
+    const hit=eligible[0];
+    if(hit)claimed.add(hit.i);
+    entries.push({rank:Number(w.text),score:hit?.n,y:hit?.n.y??w.y+w.height,height:hit?.n.height??w.height});
+  }
+  // Podium medals may not be recognized as text. Only infer ranks 1–3 if
+  // the titled page and the fourth rank establish an unambiguous prefix.
+  const fourth=entries.find(e=>e.rank===4);
+  const unclaimed=scores.filter((_,i)=>!claimed.has(i));
+  const podium=heading&&fourth?unclaimed.filter(n=>n.y<fourth.y-fourth.height*2):[];
+  const knownPodium=entries.filter(e=>(e.rank??40)<=3);
+  const missingPodium=[1,2,3].filter(rank=>!knownPodium.some(e=>e.rank===rank));
+  if(fourth&&podium.length===missingPodium.length&&podium.length){
+    const combined=[...knownPodium,...podium.map(n=>({score:n,y:n.y,height:n.height}))].sort((a,b)=>a.y-b.y);
+    if(combined.length===3&&combined.every((e,i)=>!("rank" in e)||e.rank===i+1)){
+      combined.forEach((e,i)=>{if(!("rank" in e))entries.push({...e,rank:i+1})});
+    }
+  }
+  // Keep visible complete score/name rows if a rank numeral was lost.
+  // A clipped score at the top without its rank or nickname is ignored.
+  for(const n of unclaimed){
+    if(entries.some(e=>e.score===n))continue;
+    entries.push({score:n,y:n.y,height:n.height});
+  }
+  entries.sort((a,b)=>a.y-b.y);
+  const rows:ParsedRow[]=[],warnings:string[]=[];
+  for(let i=0;i<entries.length;i++){
+    const e=entries[i],prev=entries[i-1],n=e.score,h=e.height;
+    const x=n?.x??aligned?.x;
+    const top=Math.max(e.y-h*4.5,prev?prev.y+Math.max(prev.height,h)*.6:-Infinity);
+    const candidates=x===undefined?[]:area.filter(l=>l.y>=top&&l.y<e.y-h*.55).map(l=>{
+      // Decorations may start before the score column. Allow the whole name
+      // lane but never pull text from the avatar or rank lane.
+      const words=l.words.filter(w=>w.x>=x-h*2.7&&w.right>x-h*.8);
+      return {l,words,name:words.map(w=>w.text).join(" ").trim()};
+    }).filter(v=>v.words.length&&/[\p{L}\p{N}]/u.test(v.name)&&numberFrom(v.name)===undefined&&!/Personal\s+Point\s+Ranking|Expires\s+at|^\s*(Mail|Delete)\s*$/iu.test(v.name));
+    const best=candidates.at(-1);
+    // Include detached superscripts/decorative glyphs on the same baseline.
+    const name=best&&x!==undefined?candidates.filter(v=>Math.abs(v.l.y-best.l.y)<=Math.max(v.l.height,best.l.height)*.85).flatMap(v=>v.words).sort((a,b)=>a.x-b.x).map(w=>w.text).join(" ").trim():"";
+    if(!name&&e.rank===undefined)continue;
+    if(!name)warnings.push("Rank "+e.rank+": nickname unreadable; select the player manually.");
+    if(!n)warnings.push("Rank "+e.rank+": points unreadable; enter the visible score manually.");
+    rows.push({nickname:name||("Unreadable nickname · rank "+e.rank),...(!name?{unreadableName:true}:{}),...(e.rank!==undefined?{rank:e.rank}:{}),...(n?{points:n.value}:{}),source});
+  }
+  warnings.push("Personal results: "+rows.length+" rows including "+rows.filter(r=>r.points===0).length+" explicit zeros. Review all matches.");
+  return {rows,warnings};
+}
+
 const canyonStatLabels=["Total Fuel Used","Enemy Squads Defeated","Occupied Buildings","Total Battle Speedups Used","Total March Accelerator I Used","Total March Accelerator II Used","Total Retreats","Total Advances"];
 function canyonScreenshot(lines:Line[],sessionKey:string,source:string):ParsedScreenshot {
   const mailText=lines.map(lineText).join(" ");
@@ -202,11 +279,7 @@ function canyonScreenshot(lines:Line[],sessionKey:string,source:string):ParsedSc
   const heading=mailText.match(/\[?\s*Legion\s*([12])\s*\]?\s+of\s+your\s+alliance\s+ranked\s+No\s*\.?\s*([123])\b/iu);
   if(!heading){
     if(/ranked\s+No|Total Fuel Used|Enemy Squads Defeated|Occupied Buildings/iu.test(mailText))return empty("Incomplete Canyon summary header; use the complete report.");
-    const parsed=foundryScreenshot(lines,"canyon_results",sessionKey,source);
-    // Medals may be graphic-only. Infer podium ranks only when three complete
-    // rows precede a recognized fourth-place anchor in the titled ranking.
-    if(/Personal\s+Point\s+Ranking/iu.test(mailText)&&parsed.rows[3]?.rank===4&&parsed.rows.slice(0,3).every((r,i)=>r.rank===undefined||r.rank===i+1))parsed.rows.slice(0,3).forEach((r,i)=>{r.rank=i+1});
-    return parsed;
+    return canyonRanking(lines,sessionKey,source);
   }
   if(sessionKey!=="legion_"+heading[1])return empty("Canyon report belongs to a different legion.");
   if(!/Canyon\s+Clash/iu.test(mailText))return empty("Cannot verify Canyon report title.");
@@ -215,6 +288,7 @@ function canyonScreenshot(lines:Line[],sessionKey:string,source:string):ParsedSc
   if(!header||states.length!==3)return empty("Cannot locate all three Canyon team columns; review report manually.");
   const ordered=states.sort((a,b)=>a.w.x-b.w.x);
   const xCenters=ordered.map(s=>(s.w.x+s.w.right)/2);
+  const columns:{state:string;legion:number;lines:Line[];teamLine:Line; scores:{value:number;y:number;height:number}[]}[]=[];
   const teams:CanyonTeam[]=[];
   for(let i=0;i<3;i++){
     const anchor=ordered[i],left=i===0?-Infinity:(xCenters[i-1]+xCenters[i])/2,right=i===2?Infinity:(xCenters[i]+xCenters[i+1])/2;
@@ -223,11 +297,33 @@ function canyonScreenshot(lines:Line[],sessionKey:string,source:string):ParsedSc
     const teamLine=column.find(l=>/\[\s*[^\]]+\s*\]/u.test(lineText(l)));
     if(!legionLine||!teamLine)return empty("Incomplete team identity in Canyon report.");
     const legion=Number(lineText(legionLine).match(/Legion\s*([12])/iu)?.[1]);
-    const scores=column.filter(l=>l.y>teamLine.y).flatMap(numericRuns);
-    if(scores.length!==1)return empty("Unreadable or ambiguous Canyon team score.");
-    const tagName=column.filter(l=>l.y>=teamLine.y&&l.y<scores[0].y).map(lineText).join(" ").match(/^\[\s*([^\]]+?)\s*\]\s*(.+)$/u);
+    const scores=column.filter(l=>l.y>teamLine.y).flatMap(l=>{
+      // Vision may split commas, place a numeric glyph from the score icon
+      // beside the number, or split the number into several word boxes.
+      const text=lineText(l);
+      const full=[...text.matchAll(/(?:^|[^\d,])(\d{1,3}(?:\s*,\s*\d{3})+)(?![\d,])/gu)].map(m=>numberFrom(m[1])).filter((n):n is number=>n!==undefined);
+      if(full.length===1)return [{value:full[0],y:l.y,height:l.height}];
+      if(full.length>1)return [];
+      const plain=numericRuns(l).filter(n=>n.value>=1000);
+      if(plain.length===1)return [{value:plain[0].value,y:l.y,height:l.height}];
+      // Retain small/zero scores when the line contains just a number.
+      const small=numberFrom(text);
+      return small!==undefined?[{value:small,y:l.y,height:l.height}]:[];
+    });
+    columns.push({state:anchor.state!,legion,lines:column,teamLine,scores});
+  }
+  const aligned=columns[0].scores.flatMap(a=>columns[1].scores.flatMap(b=>columns[2].scores.flatMap(c=>{
+    const group=[a,b,c],h=Math.max(...group.map(s=>s.height));
+    return Math.max(...group.map(s=>s.y))-Math.min(...group.map(s=>s.y))<=h*1.6?[group]:[];
+  }))).sort((a,b)=>Math.min(...b.map(s=>s.y))-Math.min(...a.map(s=>s.y)));
+  if(!aligned.length)return empty("Unreadable or ambiguous Canyon team score.");
+  const scoreRow=aligned[0];
+  if(aligned.length>1&&Math.abs(aligned[1][0].y-scoreRow[0].y)<=scoreRow[0].height)return empty("Ambiguous Canyon team score row.");
+  for(let i=0;i<3;i++){
+    const {state,legion,lines,teamLine}=columns[i],score=scoreRow[i];
+    const tagName=lines.filter(l=>l.y>=teamLine.y&&l.y<score.y).map(lineText).join(" ").match(/^\[\s*([^\]]+?)\s*\]\s*(.+)$/u);
     if(!tagName||!legion)return empty("Incomplete Canyon alliance name.");
-    teams.push({rank:0,state:anchor.state!,legion,tag:tagName[1].replace(/\s+/gu,""),name:tagName[2].trim(),score:scores[0].value});
+    teams.push({rank:0,state,legion,tag:tagName[1].replace(/\s+/gu,""),name:tagName[2].trim(),score:score.value});
   }
   teams.sort((a,b)=>b.score-a.score);
   if(new Set(teams.map(t=>t.score)).size!==3)return empty("Tied Canyon team scores require manual review of ranking.");
@@ -237,7 +333,7 @@ function canyonScreenshot(lines:Line[],sessionKey:string,source:string):ParsedSc
   const stats:CanyonStat[]=[];
   const mvpWord=header.words.find(w=>/MVP/iu.test(w.text));
   const statsWord=header.words.find(w=>/Stats/iu.test(w.text));
-  const split=mvpWord&&statsWord?(mvpWord.x+statsWord.right)/2:Infinity;
+  const split=mvpWord&&statsWord?Math.max((mvpWord.x+statsWord.right)/2,(xCenters[1]+xCenters[2])/2-15):Infinity;
   const area=lines.filter(l=>l.y>header.y);
   const anchors=area.map(l=>{
     const text=l.words.filter(w=>w.x<split).map(w=>w.text).join(" ");

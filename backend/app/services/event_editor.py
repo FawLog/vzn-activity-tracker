@@ -261,6 +261,7 @@ class CompletionReview(BaseModel):
     excused: list[str] = Field(default_factory=list, max_length=500)
     no_duty: list[str] = Field(default_factory=list, max_length=500)
     expected_sessions: int = Field(ge=1, le=30)
+    confirm_legion_evidence: bool = False
 
 
 def require_planned_sessions(db, event, group_id):
@@ -308,7 +309,9 @@ def finalize_attendance(db, event, group_id, review):
     """, (group_id,))}
     if not roster <= profiles.keys():
         raise ValueError("Roster contains a player outside this group")
-    if kind in ("foundry","canyon") and any(not s["registration_complete"] or not s["results_complete"] for s in sessions):
+    if review.confirm_legion_evidence and kind not in ("foundry", "canyon"):
+        raise ValueError("Legion evidence confirmation is only supported for legion battles")
+    if kind in ("foundry","canyon") and not review.confirm_legion_evidence and any(not s["registration_complete"] or not s["results_complete"] for s in sessions):
         raise ValueError("Confirm complete registration and personal results for both legions")
     if kind in ("foundry", "canyon"):
         for s in sessions:
@@ -316,7 +319,14 @@ def finalize_attendance(db, event, group_id, review):
             selected = db.execute("SELECT role, COUNT(*) AS n FROM event_session_roster WHERE session_id=? AND registration='registered' GROUP BY role", (s["id"],)).fetchall()
             by_role = {r["role"]: r["n"] for r in selected}
             if None in by_role or details.get("main_count") != by_role.get("main", 0) or details.get("substitute_count") != by_role.get("substitute", 0):
-                raise ValueError("Reconfirm registration mail counts before finalizing")
+                raise ValueError("Reconfirm registration mail counts before finalizing: " + s["session_key"])
+            if review.confirm_legion_evidence:
+                scored = db.execute("SELECT 1 FROM event_session_metrics WHERE session_id=? AND metric_key='personal_points' LIMIT 1", (s["id"],)).fetchone()
+                if not scored and not s["results_complete"]:
+                    raise ValueError("Import personal results or explicitly verify an empty ranking: " + s["session_key"])
+                rank_only = db.execute("""SELECT 1 FROM event_session_metrics r WHERE r.session_id=? AND r.metric_key='rank' AND NOT EXISTS (SELECT 1 FROM event_session_metrics p WHERE p.session_id=r.session_id AND p.player_fid=r.player_fid AND p.metric_key='personal_points') LIMIT 1""", (s["id"],)).fetchone()
+                if rank_only:
+                    raise ValueError("Resolve ranking rows with missing points: " + s["session_key"])
     present = set()
     for s in sessions:
         for r in db.execute("""SELECT r.*, EXISTS(SELECT 1 FROM event_session_metrics m
@@ -355,6 +365,10 @@ def finalize_attendance(db, event, group_id, review):
             if fid in roster and not home:
                 raise ValueError("Confirm home alliance for every eligible Bear player")
             homes[fid] = home
+    # One explicit officer attestation; evidence flags and publication commit together.
+    if review.confirm_legion_evidence:
+        db.execute("""UPDATE event_sessions SET registration_complete=1,results_complete=1,revision=revision+1
+            WHERE event_id=? AND (registration_complete=0 OR results_complete=0)""", (eid,))
     db.execute("DELETE FROM event_completion_roster WHERE event_id=?", (eid,))
     for fid in sorted(roster | present):
         outcome = "positive" if fid in present else "no_duty" if fid in no_duty else "excused" if fid in excused else "negative"

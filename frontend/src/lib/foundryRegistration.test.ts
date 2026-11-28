@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import {foundryRegistrationPreview,registrationCountsMatch} from "./foundryRegistration";
+import {foundryRegistrationPreview,registrationCountsMatch,legionEvidenceStatus} from "./foundryRegistration";
 import type {ManualRow} from "./types";
 const selected=(fid:string):ManualRow=>({fid,nickname:fid,registration:"registered",eligibility:"unknown",role:"main",registered_by:"unknown",attendance:"unknown",metrics:{}});
 const legion=(session_key:string,fids:string[],registration_complete=true)=>({session_key,registration_complete,rows:fids.map(selected)});
@@ -31,4 +31,14 @@ it("switches all 46 unlisted players to not registered once both legions are rev
  expect(foundryRegistrationPreview([l1,l2],roster).unknown).toHaveLength(46);
  const complete=foundryRegistrationPreview([l1,{...l2,registration_complete:true}],roster);
  expect(complete.registered).toHaveLength(57);expect(complete.notRegistered).toHaveLength(46);expect(complete.unknown).toHaveLength(0);
+});
+
+it("allows one final attestation after both kinds of evidence are recorded, not registration alone",()=>{
+ const s={rows:[{...selected("a"),metrics:{personal_points:100}},selected("b")],foundry_details:{main_count:2,substitute_count:0},registration_complete:false,results_complete:false};
+ expect(legionEvidenceStatus(s)).toMatchObject({ready:true,present:1,registered:2});
+ expect(legionEvidenceStatus({...s,rows:[selected("a"),selected("b")]}).ready).toBe(false);
+ expect(legionEvidenceStatus({...s,foundry_details:{main_count:1,substitute_count:0}}).ready).toBe(false);
+ expect(legionEvidenceStatus({...s,rows:[{...s.rows[0],registration:"unknown",role:null},s.rows[1]],foundry_details:{main_count:1,substitute_count:0}}).ready).toBe(false);
+ expect(legionEvidenceStatus({...s,rows:[s.rows[0],{...selected("b"),metrics:{rank:2}}]}).ready).toBe(false);
+ expect(legionEvidenceStatus(undefined).ready).toBe(false);
 });

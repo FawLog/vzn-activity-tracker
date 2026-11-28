@@ -1052,3 +1052,20 @@ td strong { color: var(--text); font-weight: 650; }
 .calendar-schedule--agenda .calendar-entry-copy small{font-size:12px;line-height:1.35;}
 .calendar-schedule--agenda .calendar-entry .event-icon,.calendar-schedule--agenda .calendar-entry .event-icon img{width:26px;height:26px;}
 .calendar-agenda-empty{padding:16px;margin:0;color:var(--text-soft);font-size:13px;}
+
+/* Compact final review: no horizontal scrolling for two-legion evidence. */
+.legion-evidence-list { display:grid; border:1px solid var(--line); border-radius:8px; min-width:0; }
+.legion-evidence-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.3fr) auto; gap:12px; align-items:center; padding:12px; min-width:0; }
+.legion-evidence-row + .legion-evidence-row { border-top:1px solid var(--line); }
+.legion-evidence-row > div { display:grid; gap:4px; min-width:0; overflow-wrap:anywhere; }
+.legion-evidence-row small { color:var(--text-soft); font-size:11px; }
+.legion-evidence-row span { font-size:13px; }
+.legion-evidence-action { justify-items:end; }
+.manual-review .legion-ready { color:#59dda8; }
+.manual-review .legion-pending { color:#f0b96a; }
+@media (max-width:620px) {
+  .legion-evidence-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px 12px; }
+  .legion-evidence-title { grid-column:1 / -1; }
+  .legion-evidence-action { grid-column:1 / -1; display:flex !important; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+  .manual-review .legion-evidence-action .button { min-height:44px; }
+}

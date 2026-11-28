@@ -33,7 +33,7 @@ const navItems = [
 ];
 
 export function AppShell({ path, children }: { path: string; children: ReactNode }) {
-  const { authenticated, logout } = useAuth();
+  const { authenticated, logout, canEdit, role } = useAuth();
   const { groups, alliances, selectedGroup, selectedAlliance, selectGroup, selectAlliance } = useGroupContext();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -78,7 +78,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
         <div className="sidebar__brand"><Brand /></div>
         <div className="sidebar__rule" />
         <nav aria-label="Primary navigation">
-          {navItems.map(({ href, label, icon: Icon }) => {
+          {navItems.filter(item=>canEdit||!["/admin","/groups"].includes(item.href)).map(({ href, label, icon: Icon }) => {
             const selected = href === "/" ? path === "/" : path.startsWith(href);
             return (
               <button
@@ -115,18 +115,18 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
             </div>
           ) : <div className="topbar__spacer" />}
           <div className="topbar__actions">
-            <span className="system-state"><i />System operational</span>
+            <span className="system-state"><i />System operational</span>{role==="member"&&<span className="member-access-label">Read-only</span>}
             {authenticated ? (
               <button className="utility-button" onClick={signOut}><LogOut size={17} />Sign out</button>
             ) : (
-              <button className="utility-button" onClick={() => navigate("/login")}><LogIn size={17} />Officer sign-in</button>
+              <button className="utility-button" onClick={() => navigate("/login")}><LogIn size={17} />Sign in</button>
             )}
           </div>
         </header>
         <main className="main-content">{path==="/calendar"||path.startsWith("/events/")?<Fragment key={(selectedGroup?.id??"")+":"+(selectedAlliance?.id??"")}>{children}</Fragment>:children}</main>
         <footer className="statusbar">
           <span><i />System operational</span>
-          {authenticated && <ProductionVersion />}
+          {authenticated && canEdit && <ProductionVersion />}
           <span className="statusbar__note">Verified records only · no inferred absences</span>
         </footer>
       </div>

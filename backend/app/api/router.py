@@ -7,7 +7,7 @@ import os
 import re
 from datetime import date
 from typing import Literal
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 
@@ -38,9 +38,21 @@ from ..services.sessions import (
     login_is_blocked,
     record_login_failure,
     require_admin,
+    require_authenticated,
+    require_group_reader,
+    member_credentials,
+    member_access_status,
+    configure_member_access,
+    disable_member_access,
     require_csrf,
     rotate_authenticated_session,
 )
+
+
+class MemberAccessRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    group_id: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=14, max_length=512)
 
 
 class EventManagement(BaseModel):
@@ -106,12 +118,12 @@ def create_api_router(settings: Settings) -> APIRouter:
         session = load_session(request, settings)
         if session is None:
             session = create_session(settings, response)
-        return {"csrf_token": session.csrf_token, "authenticated": session.is_authenticated}
+        return {"csrf_token": session.csrf_token, "authenticated": session.is_authenticated, "role": session.role}
 
     @router.get("/auth/session")
     async def session_status(request: Request) -> dict[str, object]:
         session = load_session(request, settings)
-        return {"authenticated": bool(session and session.is_authenticated), "csrf_token": session.csrf_token if session else None}
+        return {"authenticated": bool(session and session.is_authenticated), "csrf_token": session.csrf_token if session else None, "role": session.role if session else None}
 
     @router.post("/auth/login")
     async def login(request: Request, response: Response, payload: LoginRequest) -> dict[str, object]:
@@ -121,20 +133,40 @@ def create_api_router(settings: Settings) -> APIRouter:
         require_csrf(request, session)
         if login_is_blocked(request, settings):
             raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again later")
-        if not verify_password(payload.password, settings.admin_password_hash):
+        is_admin = verify_password(payload.password, settings.admin_password_hash)
+        member = None if is_admin else member_credentials(settings)
+        if not is_admin and (not member or not verify_password(payload.password, member["password_hash"])):
             record_login_failure(request, settings)
             raise HTTPException(status_code=401, detail="Invalid credentials")
         clear_login_failures(request, settings)
-        authenticated = rotate_authenticated_session(settings, response, session)
-        return {"authenticated": True, "csrf_token": authenticated.csrf_token}
+        authenticated = rotate_authenticated_session(settings, response, session, member_group_id=member["group_id"] if member else None, member_generation=member["generation"] if member else None)
+        return {"authenticated": True, "csrf_token": authenticated.csrf_token, "role": authenticated.role}
 
     @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
     async def logout(request: Request, response: Response) -> Response:
-        session = require_admin(request, settings)
+        session = require_authenticated(request, settings)
         require_csrf(request, session)
         destroy_session(settings, response, session)
         response.status_code = status.HTTP_204_NO_CONTENT
         return response
+
+    @router.get("/admin/member-access")
+    async def get_member_access(request: Request):
+        require_admin(request, settings)
+        return member_access_status(settings)
+
+    @router.put("/admin/member-access")
+    async def put_member_access(request: Request, payload: MemberAccessRequest):
+        require_csrf(request, require_admin(request, settings))
+        try:
+            return await asyncio.to_thread(configure_member_access, settings, payload.group_id, payload.password)
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.delete("/admin/member-access")
+    async def delete_member_access(request: Request):
+        require_csrf(request, require_admin(request, settings))
+        return disable_member_access(settings)
 
     @router.get("/onboarding")
     async def get_onboarding(request: Request) -> dict[str, object]:
@@ -165,8 +197,11 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups")
     async def get_groups(request: Request) -> dict[str, object]:
-        require_admin(request, settings)
-        return {"items": groups.list_groups(settings.database_path)}
+        session = require_authenticated(request, settings)
+        items = groups.list_groups(settings.database_path)
+        if session.role == "member":
+            items = [{**item,"discord_server_id":None} for item in items if item["id"] == session.member_group_id and item["status"] == "active"]
+        return {"items": items}
 
     @router.post("/groups", status_code=status.HTTP_201_CREATED)
     async def post_group(request: Request, payload: GroupCreate) -> dict[str, object]:
@@ -191,11 +226,11 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}")
     async def get_group(request: Request, group_id: str) -> dict[str, object]:
-        require_admin(request, settings)
+        session = require_group_reader(request, settings, group_id)
         group = groups.get_group(settings.database_path, group_id)
         if group is None:
             raise _not_found("Group not found")
-        return group
+        return {**group,"discord_server_id":None} if session.role == "member" else group
 
     @router.patch("/groups/{group_id}")
     async def patch_group(request: Request, group_id: str, payload: GroupUpdate) -> dict[str, object]:
@@ -211,10 +246,13 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/alliances")
     async def get_alliances(request: Request, group_id: str) -> dict[str, object]:
-        require_admin(request, settings)
+        session = require_group_reader(request, settings, group_id)
         alliances = groups.list_alliances(settings.database_path, group_id)
         if alliances is None:
             raise _not_found("Group not found")
+        if session.role == "member":
+            fields={"id","group_id","name","tag","state_id","alliance_type","status","created_at","updated_at"}
+            alliances=[{key:value for key,value in item.items() if key in fields} for item in alliances]
         return {"items": alliances}
 
     @router.post("/whiteoutstats/alliances/preview")
@@ -428,9 +466,9 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/calendar")
     async def get_calendar(request: Request, group_id: str, start: date, end: date) -> dict[str, object]:
-        require_admin(request, settings)
+        session = require_group_reader(request, settings, group_id)
         try:
-            return calendar.list_occurrences(settings.database_path, group_id, start, end)
+            return calendar.list_occurrences(settings.database_path, group_id, start, end, published_only=session.role == "member")
         except LookupError as error:
             raise _not_found(str(error)) from error
         except ValueError as error:
@@ -677,9 +715,9 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/overview")
     async def get_overview(request: Request, group_id: str, alliance_id: str | None = Query(default=None, max_length=64)) -> dict[str, object]:
-        require_admin(request, settings)
+        session = require_group_reader(request, settings, group_id)
         try:
-            overview = records.overview(settings.database_path, group_id, alliance_id)
+            overview = records.overview(settings.database_path, group_id, alliance_id, published_only=session.role == "member")
         except ValueError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         if overview is None:
@@ -699,7 +737,7 @@ def create_api_router(settings: Settings) -> APIRouter:
         offset: int = Query(default=0, ge=0),
         include_aliases: bool = False,
     ) -> dict[str, object]:
-        require_admin(request, settings)
+        session = require_group_reader(request, settings, group_id)
         try:
             players = records.list_players(
                 settings.database_path,
@@ -711,7 +749,7 @@ def create_api_router(settings: Settings) -> APIRouter:
                 direction=direction,
                 limit=limit,
                 offset=offset,
-                include_aliases=include_aliases,
+                include_aliases=include_aliases and session.role == "admin",
             )
         except ValueError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
@@ -732,7 +770,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/players/{fid}")
     async def get_player(request: Request, group_id: str, fid: str) -> dict[str, object]:
-        require_admin(request, settings)
+        require_group_reader(request, settings, group_id)
         player = records.get_player(settings.database_path, group_id, fid)
         if player is None:
             raise _not_found("Player not found in selected group")
@@ -746,8 +784,8 @@ def create_api_router(settings: Settings) -> APIRouter:
         sort: str = Query(default="occurred_on"),
         direction: str = Query(default="desc", pattern="^(asc|desc)$"),
     ) -> dict[str, object]:
-        require_admin(request, settings)
-        events = records.list_events(settings.database_path, group_id, alliance_id, sort=sort, direction=direction)
+        session = require_group_reader(request, settings, group_id)
+        events = records.list_events(settings.database_path, group_id, alliance_id, sort=sort, direction=direction, published_only=session.role == "member")
         if events is None:
             raise _not_found("Alliance not found in selected group")
         return {"items": events}
@@ -770,8 +808,8 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/events/{event_id}")
     async def get_event(request: Request, group_id: str, event_id: str) -> dict[str, object]:
-        require_admin(request, settings)
-        event = records.get_event(settings.database_path, group_id, event_id)
+        session = require_group_reader(request, settings, group_id)
+        event = records.get_event(settings.database_path, group_id, event_id, published_only=session.role == "member")
         if event is None:
             raise _not_found("Event not found in selected group")
         return event
@@ -789,9 +827,9 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/events/{event_id}/editor")
     async def get_event_editor(request: Request, group_id: str, event_id: str):
-        require_admin(request, settings)
+        session = require_group_reader(request, settings, group_id)
         try:
-            return event_editor.read(settings.database_path, group_id, event_id)
+            return event_editor.read(settings.database_path, group_id, event_id, published_only=session.role == "member")
         except LookupError as error:
             raise _not_found(str(error)) from error
 
@@ -857,7 +895,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/analytics")
     async def group_analytics(request: Request, group_id: str, start: date, end: date, alliance_id: str | None = None):
-        require_admin(request, settings)
+        require_group_reader(request, settings, group_id)
         try:
             return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end)
         except LookupError as error:
@@ -867,7 +905,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/alliances/{alliance_id}/analytics")
     async def alliance_analytics(request: Request, group_id: str, alliance_id: str, start: date, end: date):
-        require_admin(request, settings)
+        require_group_reader(request, settings, group_id)
         try:
             return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end)
         except LookupError as error:
@@ -877,7 +915,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/players/{fid}/activity")
     async def player_activity(request: Request, group_id: str, fid: str, start: date, end: date, alliance_id: str | None = None):
-        require_admin(request, settings)
+        require_group_reader(request, settings, group_id)
         try:
             return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, fid)
         except LookupError as error:
@@ -887,7 +925,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/rankings")
     async def get_rankings(request: Request, group_id: str) -> dict[str, object]:
-        require_admin(request, settings)
+        require_group_reader(request, settings, group_id)
         if groups.get_group(settings.database_path, group_id) is None:
             raise _not_found("Group not found")
         return {

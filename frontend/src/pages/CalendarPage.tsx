@@ -1,3 +1,4 @@
+import { useAuth } from "../lib/auth";
 import { allowNavigation } from "../lib/navigation-guard";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, SlidersHorizontal, Ellipsis } from "lucide-react";
@@ -29,6 +30,7 @@ const weekday=(day:string)=>new Intl.DateTimeFormat("en",{weekday:"short",timeZo
 const monthLabel=(day:string)=>new Intl.DateTimeFormat("en",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(day+"T00:00:00Z"));
 
 export function CalendarPage(){
+  const {canEdit}=useAuth();
   const {selectedGroup,alliances,selectedAlliance}=useGroupContext();
   const groupId=selectedGroup?.id;
   const [showCatalog,setShowCatalog]=useState(false);
@@ -87,9 +89,9 @@ export function CalendarPage(){
   const reference=selected?gameEventForCalendar(selected.event_type):undefined;
   const battleCycle=selected?.cycle_id&&["foundry","canyon"].includes(selected.event_type)?selected.cycle_id:null;
   const sharedOccurrence=!!selected&&selected.scope==="alliance"&&(selected.event_type==="bear_trap"&&!!selected.entry_cycle_date||["alliance_mobilization","alliance_championship"].includes(selected.event_type));
-  const sharedCard=!!battleCycle||sharedOccurrence;
+  const sharedCard=canEdit&&(!!battleCycle||sharedOccurrence);
   const svsCycle=!!selected?.cycle_id&&selected.event_type.startsWith("svs_");
-  const writable=selectedGroup.status==="active"&&alliances.some(a=>a.group_id===groupId&&a.status==="active");
+  const writable=canEdit&&selectedGroup.status==="active"&&alliances.some(a=>a.group_id===groupId&&a.status==="active");
   const filterCount=Number(scope!=="all")+Number(recordFilter!=="all")+Number(showCancelled);
   const saved=(next?:string)=>{setCycleEditor(null);setEditor(null);setDetail(null);if(next){setDay(next);if(view==="Agenda"&&next<utcDay())setView("Week");}setScope("all");setRecordFilter("all");setRetry(n=>n+1);};
   const openRow=(row:CalendarOccurrence)=>{if(selected?.id===row.id)return;if(allowNavigation()){closeWorkspace();setDetail({groupId,row});}};
@@ -103,10 +105,10 @@ export function CalendarPage(){
       <div className="calendar-controls" aria-label="Calendar view">{views.map(mode=><button key={mode} className={"button "+(view===mode?"button--primary":"button--quiet")} aria-pressed={view===mode} disabled={workspaceBlocked} onClick={()=>{if(mode===view||!allowNavigation())return;closeWorkspace();if(mode==="Agenda"){setNow(new Date());setDay(utcDay());}setView(mode);}}>{mode}</button>)}</div>
         <div className="calendar-utility"><button className="icon-button" aria-label="Filters" aria-expanded={filtersOpen} title="Filters" onClick={()=>setFiltersOpen(v=>!v)}><SlidersHorizontal size={18}/>{filterCount>0&&<small>{filterCount}</small>}</button><button className="icon-button" aria-label="More calendar options" aria-expanded={moreOpen} title="More calendar options" onClick={()=>setMoreOpen(v=>!v)}><Ellipsis size={20}/></button></div>
       </div>
-      {moreOpen&&<div className="calendar-more"><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>navigate("/events")}>Event history</button><button className="button button--quiet" aria-expanded={showCatalog} onClick={()=>{setShowCatalog(v=>!v);setMoreOpen(false);}}>Game event catalog</button><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(!allowNavigation())return;closeWorkspace();setShowCatalog(false);setMoreOpen(false);setShowForecast(true);}}>State progression &amp; forecast</button></div>}
+      {moreOpen&&<div className="calendar-more"><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>navigate("/events")}>Event history</button><button className="button button--quiet" aria-expanded={showCatalog} onClick={()=>{setShowCatalog(v=>!v);setMoreOpen(false);}}>Game event catalog</button>{canEdit&&<button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(!allowNavigation())return;closeWorkspace();setShowCatalog(false);setMoreOpen(false);setShowForecast(true);}}>State progression &amp; forecast</button>}</div>}
       {filtersOpen&&<div className="calendar-filter-panel">
       <label className="select-control">Scope<select disabled={workspaceBlocked} value={scope} onChange={e=>{if(!allowNavigation())return;closeWorkspace();setScope(e.target.value);}}><option value="all">All events</option><option value="alliance">Current alliance</option><option value="state">State events</option></select></label>
-      <label className="select-control">Actual record<select disabled={workspaceBlocked} value={recordFilter} onChange={e=>{if(!allowNavigation())return;closeWorkspace();setRecordFilter(e.target.value);}}><option value="all">All record statuses</option><option value="unlinked">No linked record</option><option value="draft">Draft records</option><option value="published">Published records</option></select></label>
+      <label className="select-control">Actual record<select disabled={workspaceBlocked} value={recordFilter} onChange={e=>{if(!allowNavigation())return;closeWorkspace();setRecordFilter(e.target.value);}}><option value="all">All record statuses</option><option value="unlinked">No linked record</option>{canEdit&&<option value="draft">Draft records</option>}<option value="published">Published records</option></select></label>
       <label className="calendar-checkbox"><input type="checkbox" disabled={workspaceBlocked} checked={showCancelled} onChange={e=>{if(!allowNavigation())return;closeWorkspace();setShowCancelled(e.target.checked);}}/>Show cancelled</label>
       </div>}
     </div>
@@ -155,10 +157,11 @@ export function CalendarPage(){
       <div className="calendar-controls"><EventIcon eventType={selected.event_type}/><h2>{svsCycle?"State of Power (SvS)":(selected.event_type.startsWith("game:")?reference?.name??eventLabel(selected.event_type):eventLabel(selected.event_type))}</h2><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(allowNavigation())setDetail(null);}}>Close details</button></div>
       <p>{owner(selected)} · {status(selected)}{selected.phase?" · "+selected.phase:""}</p>
       <p>{formatDate(selected.starts_at)}{selected.precision==="minute"?" · "+calendarTime(selected,selected.starts_at.slice(0,10)):""}{selected.ends_at?" — until "+calendarEndLabel(selected.ends_at,selected.precision):""}</p>
-      {selected.follow_rule_id?<FollowScheduleDetails key={selected.id} groupId={groupId} row={selected} writable={writable&&!workspaceBlocked} onStopped={()=>saved()}/>:writable&&<div className="calendar-controls"><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(!allowNavigation())return;setCycleEditor(null);setEditor({groupId,row:selected});setDetail(null);}}>Edit schedule</button></div>}
-      {selected.cycle_id&&<CycleDetails key={selected.id} groupId={groupId} cycleId={selected.cycle_id} writable={writable&&!workspaceBlocked} onChanged={saved} onSelect={row=>{if(row.id!==selected.id&&!workspaceBlocked&&allowNavigation()){closeWorkspace();setDetail({groupId,row});}}}/>}
-      {selected.scope==="alliance"&&["bear_trap","foundry","canyon"].includes(selected.event_type)&&<details><summary>Advanced event data</summary><CalendarEventLink key={selected.id} groupId={groupId} row={selected} writable={writable} workspaceBlocked={workspaceBlocked} onEditingChange={setWorkspaceBlocked} onRevision={revision=>{setDetail(current=>current?.groupId===groupId&&current.row.id===selected.id?{groupId,row:{...current.row,revision}}:current);setRetry(n=>n+1);}}/></details>}
-      <EventStageTimeline key={selected.id} row={selected}/>
+      {canEdit&&selected.follow_rule_id?<FollowScheduleDetails key={selected.id} groupId={groupId} row={selected} writable={writable&&!workspaceBlocked} onStopped={()=>saved()}/>:writable&&<div className="calendar-controls"><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(!allowNavigation())return;setCycleEditor(null);setEditor({groupId,row:selected});setDetail(null);}}>Edit schedule</button></div>}
+      {canEdit&&selected.cycle_id&&<CycleDetails key={selected.id} groupId={groupId} cycleId={selected.cycle_id} writable={writable&&!workspaceBlocked} onChanged={saved} onSelect={row=>{if(row.id!==selected.id&&!workspaceBlocked&&allowNavigation()){closeWorkspace();setDetail({groupId,row});}}}/>}
+      {canEdit&&selected.scope==="alliance"&&["bear_trap","foundry","canyon"].includes(selected.event_type)&&<details><summary>Advanced event data</summary><CalendarEventLink key={selected.id} groupId={groupId} row={selected} writable={writable} workspaceBlocked={workspaceBlocked} onEditingChange={setWorkspaceBlocked} onRevision={revision=>{setDetail(current=>current?.groupId===groupId&&current.row.id===selected.id?{groupId,row:{...current.row,revision}}:current);setRetry(n=>n+1);}}/></details>}
+      {!canEdit&&selected.review?.event_id&&<button className="button button--secondary" onClick={()=>navigate("/events/"+encodeURIComponent(selected.review!.event_id!))}>View published results</button>}
+       <EventStageTimeline key={selected.id} row={selected}/>
       {reference&&<details><summary>Game reference</summary><EventCatalogSummary event={reference}/></details>}
       {selected.rolling_status&&<p role="status">{selected.rolling_status==="active"?"Automatic renewal · 60-day forecast":selected.rolling_status==="conflict"?"Automatic renewal paused: a matching scheduled or cancelled date already exists. Review the calendar before creating a replacement series.":"Automatic renewal stopped"}</p>}
       <p>Source: {selected.source==="manual"?"Manual schedule":"Recurring forecast"}{selected.series_id?" · Recurring series":""}</p>

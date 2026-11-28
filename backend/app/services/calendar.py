@@ -280,10 +280,12 @@ def stop_follow(path,group_id,rule_id):
         return {"stopped":True}
 
 
-def list_occurrences(path, group_id, start: date, end: date):
+def list_occurrences(path, group_id, start: date, end: date, *, published_only=False):
     if not 2000 <= start.year <= 2099 or not 2000 <= end.year <= 2100 or not 1 <= (end-start).days <= 93:
         raise ValueError("Calendar range must be 1–93 days")
     with connection(path) as db:
+        if published_only:
+            db.execute("BEGIN")
         require_group(db, group_id)
         # Date-only starts and UTC minute starts compare consistently against day boundaries.
         rows = db.execute("""SELECT * FROM calendar_occurrences WHERE group_id=?
@@ -294,7 +296,7 @@ def list_occurrences(path, group_id, start: date, end: date):
           (group_id,end.isoformat(),start.isoformat(),start.isoformat(),start.isoformat()+"T00:00Z")).fetchall()
         if len(rows)>2000:
             raise ValueError("Too many calendar entries; select a shorter range")
-        progress=review_status(db,group_id,[row["id"] for row in rows])
+        progress=review_status(db,group_id,[row["id"] for row in rows],published_only=published_only)
         rolling = {r["series_id"]:r["status"] for r in db.execute(
             "SELECT r.series_id,r.status FROM calendar_rolling_series r JOIN calendar_series s ON s.id=r.series_id WHERE s.group_id=?",(group_id,))}
         items=[{**dict(row),**({"review":progress[row["id"]]} if row["id"] in progress else {}),
@@ -304,6 +306,9 @@ def list_occurrences(path, group_id, start: date, end: date):
             items.extend(project_follow(db,rule,start,end))
         if len(items)>2000:
             raise ValueError("Too many calendar entries; select a shorter range")
+        if published_only:
+            fields={"id","group_id","series_id","cycle_id","sequence","event_type","scope","alliance_id","state_id","starts_at","ends_at","precision","phase","confidence","schedule_status","source","revision","follow_rule_id","follow_parent_id","follow_parent_label","follow_active","entry_cycle_date","entry_session_key","review","rolling_status"}
+            items=[{k:v for k,v in item.items() if k in fields and (k!="review" or v.get("publication")=="published")} for item in items]
         return {"items":sorted(items,key=lambda r:(r["starts_at"],r["id"]))}
 
 
@@ -1694,7 +1699,7 @@ def draft_bear_cycles(path,group_id,occurrence_id,cycle_date):
             JOIN alliances a ON a.id=e.alliance_id WHERE a.group_id=? AND e.event_type='bear_trap' AND e.occurred_on=?
             ORDER BY e.id""",(group_id,cycle_date.isoformat())).fetchall()]}
 
-def review_status(db,group_id,occurrence_ids):
+def review_status(db,group_id,occurrence_ids,*,published_only=False):
     """Read-only evidence flags, scoped to linked records. No absence inference."""
     if not occurrence_ids:
         return {}
@@ -1720,6 +1725,8 @@ def review_status(db,group_id,occurrence_ids):
             FROM event_sessions s WHERE s.event_id IN ({emarks})""",event_ids):
             sessions.setdefault(s["event_id"],[]).append(s)
         for link in links:
+            if published_only and link["status"] != "published":
+                continue
             kind=link["event_type"]
             all_sessions=sessions.get(link["event_id"],[])
             relevant=[s for s in all_sessions if not link["session_id"] or s["id"]==link["session_id"]]
@@ -1747,6 +1754,7 @@ def review_status(db,group_id,occurrence_ids):
                 "attendance":flag("attendance_complete",legion or kind=="bear_trap"),
                 "results":flag("results_complete",kind!="alliance_championship"),
                 "final_attendance_review":bool(link["final_review"] and link["status"]=="published") if legion or kind=="bear_trap" else None,
+                **({"event_id":link["event_id"]} if published_only else {}),
             }
     return output
 

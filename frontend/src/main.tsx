@@ -1,12 +1,17 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { AuthProvider } from "./lib/auth";
+import { AuthProvider, useAuth } from "./lib/auth";
 import { GroupProvider } from "./lib/group-context";
 import "./styles.css";
 
+function SessionWorkspace(){
+  const {role}=useAuth();
+  return <GroupProvider key={role??"anonymous"}><App/></GroupProvider>;
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <AuthProvider><GroupProvider><App /></GroupProvider></AuthProvider>
+    <AuthProvider><SessionWorkspace/></AuthProvider>
   </StrictMode>,
 );

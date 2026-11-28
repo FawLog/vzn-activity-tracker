@@ -42,8 +42,10 @@ def _alliance_in_group(database: sqlite3.Connection, group_id: str, alliance_id:
     )
 
 
-def overview(database_path: str, group_id: str, alliance_id: str | None = None) -> dict[str, Any] | None:
+def overview(database_path: str, group_id: str, alliance_id: str | None = None, *, published_only: bool = False) -> dict[str, Any] | None:
     with connection(database_path) as database:
+        if published_only:
+            database.execute("BEGIN")
         if not _group_exists(database, group_id):
             return None
         selected_alliance = alliance_id
@@ -60,9 +62,9 @@ def overview(database_path: str, group_id: str, alliance_id: str | None = None) 
         events = database.execute(
             """
             SELECT COUNT(*) FROM events e JOIN alliances a ON a.id = e.alliance_id
-            WHERE a.group_id = ?
+            WHERE a.group_id = ? AND (?=0 OR e.status='published')
             """,
-            (group_id,),
+            (group_id,int(published_only)),
         ).fetchone()[0]
         published = database.execute(
             """
@@ -78,12 +80,12 @@ def overview(database_path: str, group_id: str, alliance_id: str | None = None) 
             FROM events e
             JOIN alliances a ON a.id = e.alliance_id
             LEFT JOIN event_participants ep ON ep.event_id = e.id
-            WHERE a.group_id = ?
+            WHERE a.group_id = ? AND (?=0 OR e.status='published')
             GROUP BY e.id
             ORDER BY e.occurred_on DESC, e.created_at DESC
             LIMIT 5
             """,
-            (group_id,),
+            (group_id,int(published_only)),
         ).fetchall()
         snapshot = None
         previous_snapshot = None
@@ -352,10 +354,13 @@ def list_events(
     *,
     sort: str = "occurred_on",
     direction: str = "desc",
+    published_only: bool = False,
 ) -> list[dict[str, Any]] | None:
     sort_column = EVENT_SORT_COLUMNS.get(sort, "e.occurred_on")
     sort_direction = "ASC" if direction == "asc" else "DESC"
     with connection(database_path) as database:
+        if published_only:
+            database.execute("BEGIN")
         if not _alliance_in_group(database, group_id, alliance_id):
             return None
         rows = database.execute(
@@ -364,25 +369,28 @@ def list_events(
                    e.created_at, e.updated_at
             FROM events e LEFT JOIN event_participants ep ON ep.event_id = e.id
             WHERE (e.alliance_id = ? OR (e.event_type=\'bear_trap\' AND e.alliance_id IN (SELECT a.id FROM alliances a WHERE a.group_id=(SELECT group_id FROM alliances WHERE id=?))))
+              AND (?=0 OR e.status='published')
             GROUP BY e.id
             ORDER BY {sort_column} {sort_direction}, e.created_at DESC
             LIMIT 100
             """,
-            (alliance_id,alliance_id),
+            (alliance_id,alliance_id,int(published_only)),
         ).fetchall()
         return [{**dict(row), **event_participation_summary(database, row)} for row in rows]
 
 
-def get_event(database_path: str, group_id: str, event_id: str) -> dict[str, Any] | None:
+def get_event(database_path: str, group_id: str, event_id: str, *, published_only: bool = False) -> dict[str, Any] | None:
     with connection(database_path) as database:
+        if published_only:
+            database.execute("BEGIN")
         event = database.execute(
             """
             SELECT e.id, e.alliance_id, a.name AS alliance_name, e.event_type, e.occurred_on,
                    e.status, e.created_at, e.updated_at
             FROM events e JOIN alliances a ON a.id = e.alliance_id
-            WHERE e.id = ? AND a.group_id = ?
+            WHERE e.id = ? AND a.group_id = ? AND (?=0 OR e.status='published')
             """,
-            (event_id, group_id),
+            (event_id, group_id,int(published_only)),
         ).fetchone()
         if event is None:
             return None

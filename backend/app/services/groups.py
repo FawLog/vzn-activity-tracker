@@ -187,6 +187,9 @@ def update_group(database_path: str, group_id: str, payload: GroupUpdate) -> dic
         if payload.status is not None:
             values["status"] = payload.status
         if values:
+            if values.get("status") == "archived":
+                database.execute("DELETE FROM admin_sessions WHERE member_group_id=?",(group_id,))
+                database.execute("DELETE FROM member_access WHERE group_id=?",(group_id,))
             assignments = ", ".join(f"{column} = ?" for column in values)
             database.execute(
                 f"UPDATE alliance_groups SET {assignments}, updated_at = CURRENT_TIMESTAMP WHERE id = ?",

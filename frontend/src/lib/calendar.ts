@@ -1,6 +1,7 @@
 export type CalendarView = "Agenda" | "Week" | "Month";
 export type ReviewFlag="reviewed"|"partial"|"not_recorded"|"not_applicable";
 export interface CalendarReview {
+  event_id?:string;
   publication:"draft"|"published";
   scope:"session"|"event";
   session_count:number;

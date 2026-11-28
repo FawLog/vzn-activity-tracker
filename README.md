@@ -70,3 +70,7 @@ The backend uses `Authorization: Bearer`, a 75-second bounded client timeout,
 and only `GET /v1/alliances/{kid}/{tag}?include=info,roster&wait=30`. Without
 the key, alliances can still be created and the UI reports that sync is not
 configured. The default interval is intentionally fixed at 720 minutes.
+
+### Read-only alliance member access
+
+After migration 0025, an administrator can use **Admin → Member access** to set a separate shared password of at least 14 characters for one active alliance group. Members use the same sign-in page and receive read-only access to the selected group's roster, calendar, analytics and published results. Drafts, administration and data changes are blocked on the server. Changing the password or disabling access revokes all member sessions; archiving the group or restoring a historical backup disables member access. Set a new password after a restore if access is needed. Never share the administrator password. The existing administrative credentials are unchanged.

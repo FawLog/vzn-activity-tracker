@@ -1,8 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, setCsrfToken } from "./api";
+import { api, setCsrfToken, type AccessRole } from "./api";
 
 interface AuthContextValue {
   authenticated: boolean;
+  role: AccessRole|null;
+  canEdit: boolean;
   loading: boolean;
   login: (password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -11,7 +13,8 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [authenticated, setAuthenticated] = useState(false);
+  const [role, setRole] = useState<AccessRole|null>(null);
+  const authenticated = role === "admin" || role === "member";
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -21,10 +24,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((session) => {
         if (!active) return;
         setCsrfToken(session.csrf_token);
-        setAuthenticated(session.authenticated);
+        setRole(session.authenticated&&(session.role==="admin"||session.role==="member")?session.role:null);
       })
       .catch(() => {
-        if (active) setAuthenticated(false);
+        if (active) setRole(null);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -34,24 +37,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(()=>{
+    if(role!=="member")return;
+    let active=true;
+    const expired=()=>{
+      if(!active)return;
+      setCsrfToken(null);setRole(null);
+      setLoading(true);
+      void api.csrf().then(session=>setCsrfToken(session.csrf_token)).catch(()=>{}).finally(()=>setLoading(false));
+    };
+    window.addEventListener("vzn-auth-expired",expired);
+    return ()=>{active=false;window.removeEventListener("vzn-auth-expired",expired)};
+  },[role]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       authenticated,
+      role,
+      canEdit: role==="admin",
       loading,
       login: async (password: string) => {
         const result = await api.login(password);
         setCsrfToken(result.csrf_token);
-        setAuthenticated(true);
+        if(result.role!=="admin"&&result.role!=="member")throw new Error("Unrecognized access role");
+        setRole(result.role);
       },
       logout: async () => {
         await api.logout();
         setCsrfToken(null);
-        setAuthenticated(false);
+        setRole(null);
         const session = await api.csrf();
         setCsrfToken(session.csrf_token);
       },
     }),
-    [authenticated, loading],
+    [authenticated, role, loading],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

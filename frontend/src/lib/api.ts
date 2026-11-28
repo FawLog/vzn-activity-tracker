@@ -32,6 +32,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
   const response = await fetch(path, { ...options, headers, credentials: "same-origin" });
   if (!response.ok) {
+    if(typeof window!=="undefined"&&response.status===401&&!path.startsWith("/api/v1/auth/"))window.dispatchEvent(new Event("vzn-auth-expired"));
     const payload = (await response.json().catch(() => ({}))) as ErrorEnvelope;
     throw new ApiRequestError(payload.error?.message ?? "Request failed.", response.status);
   }
@@ -46,7 +47,12 @@ export interface OccurrenceWorkspaceState {kind:"bear_trap"|"alliance_mobilizati
 export interface CycleWorkspaceState {kind:"foundry"|"canyon";battle_date:string;event_id:string|null;event_status:"draft"|"published"|null;slots:{key:"legion_1"|"legion_2";occurrence_id:string|null;starts_at:string|null;linked:boolean;cancelled:boolean;session_id:string|null}[];revisions:Record<string,number>}
 export interface CalendarEventLinkState {linked:(Pick<EventRecord,"id"|"event_type"|"occurred_on"|"status"|"alliance_id">&{session_id?:string|null;session_key?:string|null;started_at?:string|null})|null;sessions:CalendarSessionCandidate[];items:Pick<EventRecord,"id"|"event_type"|"occurred_on"|"status"|"alliance_id">[];eligible:boolean;truncated:boolean;revision:number;review?:CalendarReview|null;entry_cycle_date?:string|null;entry_session_key?:string|null;group_members?:{id:string;alliance_id:string;starts_at:string;precision:string;entry_session_key:string;confidence:string;schedule_status:string;tag:string;linked:number}[]}
 export interface CalendarDraftPayload {revision:number;confirmed:true;event_id?:string;cycle_date?:string;session_key?:string}
+export type AccessRole = "admin" | "member";
+export type MemberAccess = {enabled:boolean;group_id:string|null};
 export const api = {
+  memberAccess:()=>request<MemberAccess>("/api/v1/admin/member-access"),
+  setMemberAccess:(group_id:string,password:string)=>request<MemberAccess>("/api/v1/admin/member-access",{method:"PUT",body:JSON.stringify({group_id,password})}),
+  disableMemberAccess:()=>request<MemberAccess>("/api/v1/admin/member-access",{method:"DELETE"}),
   setCalendarEntryGrouping:(groupId:string,id:string,revision:number,cycle_date:string|null,session_key:string|null)=>request<CalendarEventLinkState>(`/api/v1/groups/${encodeURIComponent(groupId)}/calendar/${encodeURIComponent(id)}/entry-group`,{method:"PUT",body:JSON.stringify({revision,cycle_date,session_key})}),
   startCalendarEntry:(groupId:string,id:string,revision:number)=>request<CalendarEventLinkState>(`/api/v1/groups/${encodeURIComponent(groupId)}/calendar/${encodeURIComponent(id)}/start-entry`,{method:"POST",body:JSON.stringify({revision,confirmed:true})}),
   createCalendarDraft:(groupId:string,id:string,payload:CalendarDraftPayload)=>request<CalendarEventLinkState>(`/api/v1/groups/${encodeURIComponent(groupId)}/calendar/${encodeURIComponent(id)}/draft`,{method:"POST",body:JSON.stringify(payload)}),
@@ -83,9 +89,9 @@ export const api = {
   playerActivity: (groupId:string,fid:string,start:string,end:string) => request<AnalyticsReport>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}/activity?`+new URLSearchParams({start,end})),
   ocrStatus: () => request<{configured:boolean;provider:string;max_image_bytes:number}>("/api/v1/ocr/status"),
   ocrPreview: (groupId:string,eventId:string,sessionId:string,image:Blob) => request<OcrPreview>(`/api/v1/groups/${encodeURIComponent(groupId)}/events/${encodeURIComponent(eventId)}/sessions/${encodeURIComponent(sessionId)}/ocr/preview`, {method:"POST",headers:{"Content-Type":image.type},body:image}),
-  csrf: () => request<{ csrf_token: string; authenticated: boolean }>("/api/v1/auth/csrf"),
+  csrf: () => request<{ csrf_token: string; authenticated: boolean; role: AccessRole|null }>("/api/v1/auth/csrf"),
   login: (password: string) =>
-    request<{ csrf_token: string; authenticated: true }>("/api/v1/auth/login", {
+    request<{ csrf_token: string; authenticated: true; role: AccessRole }>("/api/v1/auth/login", {
       method: "POST",
       body: JSON.stringify({ password }),
     }),

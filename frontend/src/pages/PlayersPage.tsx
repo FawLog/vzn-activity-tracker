@@ -1,3 +1,4 @@
+import { useAuth } from "../lib/auth";
 import { FurnaceLevel } from "../components/FurnaceLevel";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, UserPlus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -35,6 +36,7 @@ function toPlayerFilter(selection: AffiliationSelection): PlayerAffiliationFilte
 }
 
 export function PlayersPage() {
+  const {canEdit}=useAuth();
   const { alliances, selectedGroup } = useGroupContext();
   const initialQuery = new URLSearchParams(window.location.search).get("q") ?? "";
   const [query, setQuery] = useState(initialQuery);
@@ -82,7 +84,7 @@ export function PlayersPage() {
     return () => { requestVersion.current++; };
   }, [selectedGroup, submittedQuery, sort, direction, playerFilter]);
 
-  if (!selectedGroup) return <div className="page"><EmptyState title="No active group" description="Set up a group before viewing its roster." action={<button className="button button--primary" onClick={() => navigate("/onboarding")}>Start setup</button>} /></div>;
+  if (!selectedGroup) return <div className="page"><EmptyState title="No active group" description="Set up a group before viewing its roster." action={canEdit&&<button className="button button--primary" onClick={() => navigate("/onboarding")}>Start setup</button>} /></div>;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -129,13 +131,13 @@ export function PlayersPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Players" description={`Player roster profiles in ${selectedGroup.name}. Alliance selection in the top bar does not hide unconfirmed profiles.`} action={<button className="button button--primary" onClick={() => navigate("/admin?mode=players")}><UserPlus size={17} />Add player</button>} />
+      <PageHeader title="Players" description={`Player roster profiles in ${selectedGroup.name}. Alliance selection in the top bar does not hide unconfirmed profiles.`} action={canEdit&&<button className="button button--primary" onClick={() => navigate("/admin?mode=players")}><UserPlus size={17} />Add player</button>} />
       <div className="toolbar roster-toolbar">
         <form className="filter-search" onSubmit={submit}><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search ID or nickname" aria-label="Search players" /></form>
         <label className="select-control"><span>Affiliation</span><select aria-label="Roster affiliation" value={effectiveSelection} onChange={(event) => selectAffiliation(event.target.value as AffiliationSelection)}><option value="all">All players</option><option value="unconfirmed">Unconfirmed affiliation</option>{alliances.map((alliance) => <option key={alliance.id} value={`alliance:${alliance.id}`}>{alliance.alliance_type === "primary" ? "Primary alliance" : "Additional alliance"} · {alliance.name}</option>)}</select></label>
       </div>
       {error ? <ErrorState message={error} /> : !players ? <LoadingState label="Loading roster" /> : players.length === 0 ? (
-        <EmptyState title={submittedQuery ? "No matching players" : "No players in this view"} description={submittedQuery ? "Try a different ID or nickname." : effectiveSelection === "unconfirmed" ? "No profiles without a confirmed primary alliance are available." : "Add the first player roster record from Administration."} action={!submittedQuery && effectiveSelection === "all" && <button className="button button--primary" onClick={() => navigate("/admin?mode=players")}>Add player</button>} />
+        <EmptyState title={submittedQuery ? "No matching players" : "No players in this view"} description={submittedQuery ? "Try a different ID or nickname." : effectiveSelection === "unconfirmed" ? "No profiles without a confirmed primary alliance are available." : canEdit?"Add the first player roster record from Administration.":"No player profiles have been recorded yet."} action={canEdit && !submittedQuery && effectiveSelection === "all" && <button className="button button--primary" onClick={() => navigate("/admin?mode=players")}>Add player</button>} />
       ) : (
         <section className="data-panel data-panel--page" aria-busy={refreshing}>
           <div className="table-wrap"><table><thead><tr>{sortHeader("nickname", "Nickname")}{sortHeader("fid", "ID")}{sortHeader("power", "Power")}{sortHeader("kills", "Kills")}{sortHeader("furnace_level", "Furnace")}{sortHeader("alliance_rank", "Rank")}<th>Alliance</th><th aria-label="Open record" /></tr></thead><tbody>{players.map((player) => <tr key={player.fid} className="clickable-row"><td><button className="table-link roster-player" onClick={() => navigate(`/players/${encodeURIComponent(player.fid)}`)}><PlayerAvatar url={player.avatar_url} /><span>{player.nickname ?? "Nickname unconfirmed"}</span></button></td><td className="mono">{player.fid}</td><td className="number-cell">{player.power?.toLocaleString() ?? "—"}</td><td className="number-cell">{player.kills?.toLocaleString() ?? "—"}</td><td className="roster-furnace"><FurnaceLevel level={player.furnace_level}/></td><td><span className={`roster-rank roster-rank--${formatAllianceRank(player.alliance_rank).toLowerCase()}`}>{formatAllianceRank(player.alliance_rank)}</span></td><td>{player.observed_alliance_name ?? player.primary_alliance_name ?? <span className="status status--draft">Unconfirmed</span>}</td><td className="row-arrow">→</td></tr>)}</tbody></table></div>

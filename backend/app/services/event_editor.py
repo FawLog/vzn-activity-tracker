@@ -139,9 +139,13 @@ def historical_homes(db, group_id, occurred_on):
     return {fid: next(iter(ids)) for fid, ids in homes.items() if len(ids) == 1}
 
 
-def read(path, group_id, event_id):
+def read(path, group_id, event_id, *, published_only=False):
     with connection(path) as db:
+        if published_only:
+            db.execute("BEGIN")
         event = _event(db, group_id, event_id)
+        if published_only and event["status"] != "published":
+            raise LookupError("Event not found in selected group")
         sessions = []
         for session in db.execute("SELECT * FROM event_sessions WHERE event_id=? ORDER BY session_key", (event_id,)):
             item = {key: session[key] for key in ('id', 'session_key', 'started_at', 'revision', 'host_alliance_id')}
@@ -158,7 +162,7 @@ def read(path, group_id, event_id):
                 item["foundry_details"] = foundry_details(db, session["id"])
             sessions.append(item)
         completion = [dict(r) for r in db.execute("SELECT player_fid AS fid,nickname,outcome,roster_member,home_alliance_id FROM event_completion_roster WHERE event_id=? ORDER BY nickname COLLATE NOCASE,player_fid",(event_id,))]
-        return {"event_id": event_id, "event_type": event["event_type"], "status": event["status"], "bear_cycle_complete": bool(event["bear_cycle_complete"]), "sessions": sessions, "completion": completion, "historical_homes": historical_homes(db, group_id, event["occurred_on"]) if event["event_type"] in ("bear_trap", "foundry", "canyon") else {}}
+        return {"event_id": event_id, "event_type": event["event_type"], "status": event["status"], "bear_cycle_complete": bool(event["bear_cycle_complete"]), "sessions": sessions, "completion": completion, "historical_homes": historical_homes(db, group_id, event["occurred_on"]) if not published_only and event["event_type"] in ("bear_trap", "foundry", "canyon") else {}}
 
 
 def create_session(path, group_id, event_id, payload):

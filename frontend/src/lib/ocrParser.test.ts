@@ -175,3 +175,39 @@ it("reads three Canyon teams from report header, not opponent legion identity",(
  expect(parsed.foundry?.canyon_summary?.stats).toContainEqual({label:"Enemy Squads Defeated",value:"426",mvp:"watermelon",mvp_value:"64"});
  expect(parseScreenshot(fixture(words),"canyon_results","legion_1","wrong").foundry).toBeUndefined();
 });
+
+it("retains all 30 Canyon ranks from the Legion 1 report, including invisible and decorated names",()=>{
+ const names=["Lethe Aurora","","NOVA EBRU","Ultron","༺ Piro ༻","BaRda AzReal","thermodynamique","Kalin","M&R","KIRIKOU","MehmetyImzs","Nastyaa","Queeny","Harissa","Aya_luna","༺WaxeyzN༻","Bagel","MBG","Saint_Erken","MR Funtistic","ZackeriNeutron","༺ Vega ༻ Kata","Night King","REHAM","Nima","DrunnaNyx","༒CHALSシ","Fairy","DAYI","Callum"];
+ const points=[729573,586282,568178,378107,364506,355893,321484,303214,288585,250761,250386,232800,222558,201423,184437,177572,177428,174125,173347,147351,144791,122794,122689,114561,103662,97257,63338,35299,35056,26509];
+ const parsed=Array.from({length:3},(_,page)=>{
+  const words:[string,number,number,number][]=[["Mail",110,140,80],["Delete",410,1690,85]];
+  if(page===0)words.push(["Personal Point Ranking",255,243,350]);
+  for(let j=0;j<10;j++){
+   const i=page*10+j,rank=i+1,y=(page===0?325:265)+j*136;
+   if(rank>3)words.push([String(rank),90,y+20,24]);
+   if(names[i])words.push([names[i],rank===5||rank===22||rank===27?272:304,y,Math.max(80,names[i].length*14)]);
+   words.push([points[i].toLocaleString("en-US"),304,y+45,105]);
+  }
+  return parseScreenshot(fixture(words),"canyon_results","legion_1","page"+page);
+ });
+ const rows=parsed.flatMap(p=>p.rows);
+ expect(rows.map(r=>r.rank)).toEqual(Array.from({length:30},(_,i)=>i+1));
+ expect(rows.map(r=>r.points)).toEqual(points);
+ expect(rows[1]).toMatchObject({rank:2,points:586282,unreadableName:true});
+ expect(rows[4].nickname).toContain("Piro");
+ expect(rows[19].nickname).toBe("MR Funtistic");
+ expect(rows[21].nickname).toContain("Vega");
+ expect(rows[26].nickname).toContain("CHALS");
+});
+it("reads wrapped Canyon team names and fragmented comma scores with icon digits",()=>{
+ const words:[string,number,number,number][]=[["2026-11-28 22:59:59",522,250,275],["Congratulations, [Legion 1] of your alliance ranked No. 2",58,460,700],["in [Canyon Clash]!",58,500,300],
+ ["#4231",115,760,85],["#4284",374,760,85],["#4269",633,760,85],
+ ["Legion 1",112,800,90],["Legion 1",370,800,90],["Legion 1",630,800,90],
+ ["[DON]DominiOnNati",46,843,224],["ons",140,872,40],["[VZN]ValiantZenith",305,860,220],["[GAM]GrimAndMerc",566,843,210],["iless",650,872,50],
+ ["7",76,900,15],["576",115,900,45],[",",163,900,7],["430",180,901,45],
+ ["531,763",374,901,112],["408,",633,902,58],["137",701,902,43],
+ ["Stats",240,980,60],["MVP",630,980,50],["Total Fuel Used: 53.3M",44,1040,280],["MehmetyImzs: 3.0M",555,1040,206]];
+ const parsed=parseScreenshot(fixture(words),"canyon_results","legion_1","summary");
+ expect(parsed.foundry?.canyon_summary?.teams.map(t=>[t.tag,t.score])).toEqual([["DON",576430],["VZN",531763],["GAM",408137]]);
+ expect(parsed.foundry?.canyon_summary?.rank).toBe(2);
+});

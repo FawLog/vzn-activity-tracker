@@ -13,5 +13,19 @@ export function summarizeReview(rows:ReviewRow[],eventType:string){
    duplicates++;
    byFid.set(row.fid,{...first,...((eventType==="foundry_results"||eventType==="canyon_results")&&first.rank===undefined&&row.rank!==undefined?{rank:row.rank}:{}),source:[...new Set([first.source,row.source])].join("; ")});
  }
+ if(eventType==="canyon_results"){const rankOwners=new Map<number,string>();for(const row of byFid.values()){if(row.rank===undefined)continue;const prior=rankOwners.get(row.rank);if(prior&&prior!==row.fid){conflicts.add(prior);conflicts.add(row.fid)}else rankOwners.set(row.rank,row.fid)}}
  return {rows:[...byFid.values()],conflicts,duplicates};
+}
+
+/** Reconcile visible rank anchors without discarding unreadable evidence. */
+export function canyonReviewRows(rows:ParsedRow[]):ParsedRow[]{
+ const known=rows.filter(r=>r.rank!==undefined);
+ const result=rows.filter(r=>!r.unreadableName||!known.some(k=>!k.unreadableName&&k.rank===r.rank&&k.points===r.points));
+ const ranks=known.map(r=>r.rank!);
+ if(ranks.length){
+  for(let rank=Math.min(...ranks);rank<=Math.max(...ranks);rank++){
+   if(!ranks.includes(rank))result.push({nickname:"Unreadable nickname · rank "+rank,unreadableName:true,rank,source:"Gap between recognized ranks"});
+  }
+ }
+ return result;
 }

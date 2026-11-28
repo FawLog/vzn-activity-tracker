@@ -1,5 +1,5 @@
 import { expect,it } from "vitest";
-import { summarizeReview,type ReviewRow } from "./ocrReview";
+import { canyonReviewRows, summarizeReview,type ReviewRow } from "./ocrReview";
 const row=(fid:string,nickname:string,extra:Partial<ReviewRow>={}):ReviewRow=>({fid,nickname,source:"a.png",include:true,match:"exact",...extra});
 it("deduplicates by FID rather than OCR name for championship",()=>{
  const r=summarizeReview([row("1","Sora"),row("1","Sora #2",{source:"b.png"}),row("2","Fox")],"alliance_championship");
@@ -35,4 +35,13 @@ it("deduplicates Canyon personal rankings and detects conflicting points or rank
  expect(summarizeReview([a,b],"canyon_results").duplicates).toBe(1);
  expect(summarizeReview([a,{...b,rank:9}],"canyon_results").conflicts.has("1")).toBe(true);
  expect(summarizeReview([a,{...b,points:0}],"canyon_results").conflicts.has("1")).toBe(true);
+});
+
+it("retains unreadable Canyon rank and fills internal gaps without inventing score or player",()=>{
+ const rows=canyonReviewRows([{nickname:"A",rank:1,points:100,source:"a"},{nickname:"Unknown",rank:2,points:90,unreadableName:true,source:"a"},{nickname:"D",rank:4,points:50,source:"b"}]);
+ expect(rows.find(r=>r.rank===2)).toMatchObject({points:90,unreadableName:true});
+ expect(rows.find(r=>r.rank===3)).toMatchObject({unreadableName:true});
+ expect(rows.find(r=>r.rank===3)?.points).toBeUndefined();
+ expect(canyonReviewRows([...rows,{nickname:"B",rank:2,points:90,source:"b"}]).filter(r=>r.rank===2)).toHaveLength(1);
+ expect(summarizeReview([row("1","A",{rank:1,points:100}),row("2","B",{rank:1,points:100})],"canyon_results").conflicts.size).toBe(2);
 });

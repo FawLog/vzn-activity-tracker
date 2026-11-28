@@ -144,7 +144,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.goto("/players");
   }
   await expect(rosterPlayer).toBeVisible();
-  await expect(page.getByText("Unconfirmed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("row").filter({has:rosterPlayer}).getByText("Unconfirmed", { exact: true })).toBeVisible();
   const affiliation = page.getByLabel("Roster affiliation");
   await affiliation.selectOption("unconfirmed");
   await expect(rosterPlayer).toBeVisible();
@@ -949,9 +949,11 @@ test("member access renders read-only views and denies direct mutations", async 
   const aid=alliances.find((a:{alliance_type:string})=>a.alliance_type==="primary").id;
   const dates:Record<string,string>={"desktop-1440":"2097-01-11","desktop-1280":"2097-01-12","mobile-390":"2097-01-13"};
   const day=dates[testInfo.project.name]??"2097-01-14";
-  const fid="member-e2e-fid";
+  // Reuse the shared roster fixture across viewport projects; do not leave extra players.
+  const fid="e2e-roster-fid";
+  const nickname="Roster Scout";
   if((await page.request.get(root+"/players/"+fid)).status()===404){
-    expect((await page.request.post(root+"/players",{headers,data:{fid,nickname:"Member Access Scout"}})).status()).toBe(201);
+    expect((await page.request.post(root+"/players",{headers,data:{fid,nickname}})).status()).toBe(201);
   }
   const make=async(type:string)=>{
     const response=await page.request.post(root+"/alliances/"+aid+"/events",{headers,data:{event_type:type,occurred_on:day}});
@@ -966,7 +968,7 @@ test("member access renders read-only views and denies direct mutations", async 
     const session=await page.request.get(root+"/events/"+publishedId+"/editor");
     expect(session.status()).toBe(200);
     const sid=(await session.json()).sessions[0].id;
-    expect((await page.request.put(root+"/events/"+publishedId+"/sessions/"+sid,{headers,data:{revision:0,rows:[{fid,nickname:"Member Access Scout",registration:"registered"}]}})).status()).toBe(200);
+    expect((await page.request.put(root+"/events/"+publishedId+"/sessions/"+sid,{headers,data:{revision:0,rows:[{fid,nickname,registration:"registered"}]}})).status()).toBe(200);
     expect((await page.request.post(root+"/events/"+publishedId+"/publish",{headers})).status()).toBe(200);
     await page.goto("/admin?mode=access");
     await expect(page.getByRole("heading",{name:"Member access",exact:true})).toBeVisible();
@@ -994,7 +996,10 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(viewer.getByLabel("Record status").getByRole("option",{name:"Draft",exact:true})).toHaveCount(0);
     await viewer.goto("/events/"+publishedId);
     await expect(viewer.getByRole("heading",{name:"Published results",exact:true})).toBeVisible();
-    await expect(viewer.getByText("Member Access Scout",{exact:true})).toBeVisible();
+    const publishedRow=viewer.locator(".published-results").getByRole("row").filter({hasText:fid});
+    await expect(publishedRow).toHaveCount(1);
+    await expect(publishedRow.getByRole("cell",{name:/^Roster Scout\s*e2e-roster-fid$/})).toBeVisible();
+    await expect(publishedRow.getByRole("cell",{name:"Registered",exact:true})).toBeVisible();
     await expect(viewer.getByRole("button",{name:"Reopen event",exact:true})).toHaveCount(0);
     await expect(viewer.getByRole("button",{name:"Delete event",exact:true})).toHaveCount(0);
     await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);

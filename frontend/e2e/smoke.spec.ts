@@ -897,7 +897,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByLabel("Roster Scout Attendance")).toHaveValue("confirmed_present");
   await page.getByLabel("Paste player list").fill("unknown-fid\t1");
   await page.getByRole("button",{name:"Import list"}).click();
-  await expect(page.getByRole("alert")).toContainText("not found");
+  await expect(page.getByRole("alert").filter({hasText:"Line 1: unknown-fid not found"})).toHaveText("Line 1: unknown-fid not found");
   await expect(page.getByLabel("Roster Scout Personal points")).toHaveValue("4500000000");
   const guardedUrl=page.url();
   page.once("dialog", async dialog=>{expect(dialog.type()).toBe("confirm");await dialog.dismiss();});

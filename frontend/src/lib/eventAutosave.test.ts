@@ -33,3 +33,10 @@ it("distinguishes stale revisions from recoverable network and validation errors
  expect(saveFailureKind(new ApiRequestError("Reviewed registration counts must match",409))).toBe("error");
  expect(saveFailureKind(new ApiRequestError("Network unavailable",503))).toBe("error");
 });
+
+it("preserves outside-roster unknown rows during a saved complete championship correction",()=>{
+ const stored={...session([{...row("member"),eligibility:"confirmed" as const,registration:"not_registered" as const},row("outside")]),roster_complete:true,registration_complete:true};
+ const payload=draftSavePayload(stored,stored,new Set(),"alliance_championship");
+ expect(payload.rows[0]).toMatchObject({eligibility:"confirmed",registration:"not_registered"});
+ expect(payload.rows[1]).toMatchObject({eligibility:"unknown",registration:"unknown"});
+});

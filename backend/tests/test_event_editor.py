@@ -142,7 +142,7 @@ def test_finalize_complete_attendance(authenticated_client, settings, kind):
         assert complete_cycle(c,root,{**review,"expected_sessions":len(keys)+1}).status_code==409
     else:
         assert c.post(root+"/publish",json={**review,"expected_sessions":len(keys)+1}).status_code==409
-    assert complete_cycle(c,root,{**review,"revisions":{}}).status_code==409
+    assert complete_cycle(c,root,{**review,"revisions":{}}).status_code==422
     assert complete_cycle(c,root,{**review,"excused":["present"]}).status_code==409
     assert complete_cycle(c,root,{**review,"roster":roster+["outside-group"]}).status_code==409
     assert c.get(root+"/editor").json()["status"]=="draft"

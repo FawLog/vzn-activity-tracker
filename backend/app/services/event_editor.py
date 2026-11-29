@@ -545,7 +545,7 @@ def finalize_attendance(db, event, group_id, review, empty_rankings=()):
     _audit(db,eid,"attendance_finalized")
 
 
-def _publish_event(db, group_id, event_id, bear_cycle_complete=False, completion=None, *, empty_rankings=(), allow_empty_sessions=False):
+def _publish_event(db, group_id, event_id, completion=None, *, empty_rankings=(), allow_empty_sessions=False):
     event = _event(db, group_id, event_id, editable=True)
     sessions = db.execute("SELECT id FROM event_sessions WHERE event_id=?", (event_id,)).fetchall()
     if not sessions or (not allow_empty_sessions and any(not db.execute("SELECT 1 FROM event_session_roster WHERE session_id=?", (s["id"],)).fetchone() for s in sessions)):
@@ -559,15 +559,13 @@ def _publish_event(db, group_id, event_id, bear_cycle_complete=False, completion
         evidence = db.execute("""SELECT 1 FROM event_sessions s WHERE s.event_id=? AND (s.attendance_complete=1 OR EXISTS (SELECT 1 FROM event_session_roster r WHERE r.session_id=s.id AND r.attendance=\'confirmed_present\') OR EXISTS (SELECT 1 FROM event_session_metrics m WHERE m.session_id=s.id AND m.metric_key=\'personal_points\' AND m.raw_value>0)) LIMIT 1""", (event_id,)).fetchone()
         if not evidence:
             raise ValueError("Registration alone must remain a draft; review actual battle attendance before publishing")
-    if completion is not None or (bear_cycle_complete and event["event_type"] == "bear_trap"):
-        require_planned_sessions(db,event,group_id)
     if completion is not None:
+        require_planned_sessions(db,event,group_id)
         finalize_attendance(db,event,group_id,completion,empty_rankings)
-        bear_cycle_complete = True
     else:
         db.execute("DELETE FROM event_completion_roster WHERE event_id=?", (event_id,))
         db.execute("DELETE FROM event_completion_reviews WHERE event_id=?", (event_id,))
-    db.execute("UPDATE events SET status='published',bear_cycle_complete=?,previous_publication_json=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?", (int(bear_cycle_complete and event["event_type"] == "bear_trap"), event_id))
+    db.execute("UPDATE events SET status='published',bear_cycle_complete=?,previous_publication_json=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?", (int(completion is not None and event["event_type"] == "bear_trap"), event_id))
     _audit(db, event_id, "published")
 
 
@@ -665,7 +663,8 @@ def publish_single(path, group_id, event_id, payload: SinglePublication):
                 AND substr(effective_observed_at,1,10)<?
                 AND (ended_observed_at IS NULL OR substr(ended_observed_at,1,10)>?)""",
                 (group_id,event["alliance_id"],event["occurred_on"],event["occurred_on"]))}
-            if roster & conflicts or any(historical_home_sets(db,group_id,event["occurred_on"]).get(fid,set()) not in (set(),{None},{event["alliance_id"]}) for fid in roster):
+            historical_sets=historical_home_sets(db,group_id,event["occurred_on"])
+            if roster & conflicts or any(historical_sets.get(fid,set()) not in (set(),{None},{event["alliance_id"]}) for fid in roster):
                 raise ValueError("Reviewed roster conflicts with historical primary membership")
             condition, args = managed_roster_condition("tracked", event["alliance_id"])
             tracked = {r["player_fid"] for r in db.execute(

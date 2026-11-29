@@ -128,3 +128,8 @@ does not yet activate all target restrictions or change existing analytics/UI.
   Events/Bear/Calendar, final shell/config integration. Activate dependent
   API/UI restrictions atomically. No schema change for the core resolver.
   Production legacy inventory and complete rollout verification remain open.
+
+### v2 managed reads rollout
+- Overview, normal roster/profile and all analytics HTTP routes resolve the configured primary server-side. Legacy `managed=false` cannot reactivate group analytics; foreign or auxiliary alliance arguments are rejected. Old roster `all` maps to tracked and `alliance` to current. Group-wide roster/aliases and technical profiles are available only to admins explicitly requesting `technical=true` (OCR candidate access); Member cannot use this parameter.
+- The roster defaults to Current, with Former and All tracked. Global search searches tracked members. Unconfirmed manual identities stay technical until verified by the existing synchronization policy; do not turn manual creation into a membership assertion or override the 48-hour rule.
+- The Overview distinguishes active home membership from the last observed alliance roster. Local analytics Scope selectors and the upcoming schedule selector are removed; upcoming schedules show primary events, primary state events and active Bear hosts. Full calendar, event editor and global context cleanup remain subsequent rollout tasks.

@@ -1,4 +1,24 @@
 import { expect, test } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { basename, resolve, dirname } from "node:path";
+import { existsSync } from "node:fs";
+
+// Seed confirmed membership only in the isolated local browser test database.
+// Never infer membership in the application or mutate an external test target.
+function confirmLocalFixture(fid:string){
+  const path=process.env.DATABASE_PATH;
+  if(process.env.APP_ENV!=="test"||process.env.E2E_BASE_URL||!path||basename(path)!=="vzn-e2e.sqlite3"||!process.env.RUNNER_TEMP||dirname(resolve(path))!==resolve(process.env.RUNNER_TEMP)||!existsSync(path)) throw new Error("Confirmed roster fixture requires the isolated CI test database");
+  const code = [
+    "import os,sqlite3,sys",
+    "with sqlite3.connect(os.environ[\"DATABASE_PATH\"]) as db:",
+    "    rows=db.execute(\"SELECT p.group_id,a.id FROM player_group_profiles p JOIN alliance_groups g ON g.id=p.group_id JOIN alliances a ON a.group_id=p.group_id WHERE p.player_fid=? AND g.name='WZN' AND a.alliance_type='primary'\",(sys.argv[1],)).fetchall()",
+    "    assert len(rows)==1,rows",
+    "    gid,aid=rows[0]",
+    "    db.execute(\"UPDATE player_group_profiles SET status='active',primary_alliance_id=? WHERE group_id=? AND player_fid=?\",(aid,gid,sys.argv[1]))",
+    "    db.execute(\"INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,source_type) SELECT ?,?,?,CURRENT_TIMESTAMP,'manual' WHERE NOT EXISTS (SELECT 1 FROM player_primary_alliance_history WHERE group_id=? AND player_fid=? AND alliance_id=?)\",(sys.argv[1],gid,aid,gid,sys.argv[1],aid))",
+  ].join("\n");
+  execFileSync("python",["-c",code,fid]);
+}
 
 test("protected group workspace redirects anonymous visitors", async ({ page }, testInfo) => {
   let releaseSession=()=>{};
@@ -84,7 +104,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.reload();
   const upcoming=page.getByRole("region",{name:"Upcoming events"});
   await expect(upcoming.getByRole("heading",{name:"Upcoming events"})).toBeVisible();
-  await upcoming.getByLabel("Schedule scope").selectOption("group");
+  await expect(upcoming.getByLabel("Schedule scope")).toHaveCount(0);
   await expect(upcoming.getByRole("button",{name:/Upcoming verification/})).toBeVisible();
   await expect(upcoming.getByText(/time not set/)).toBeVisible();
   await expect(upcoming.getByRole("button",{name:/Cancelled verification/})).toHaveCount(0);
@@ -117,7 +137,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(theme).toHaveCSS("background-color","rgb(20, 20, 20)");
   await expect(page.locator(".overview-kpi").first()).toHaveCSS("border-radius","16px");
   await expect(page.getByRole("region",{name:"Upcoming events"})).toHaveCSS("background-color","rgb(29, 29, 29)");
-  await expect(page.getByLabel("Schedule scope")).toHaveCSS("border-radius","12px");
+  await expect(page.getByLabel("Schedule scope")).toHaveCount(0);
   await expect(page.getByLabel("Current alliance",{exact:true})).toHaveCSS("border-radius","12px");
   await expect(page.locator(".overview-shortcuts .button--primary")).toHaveCSS("background-color","rgb(36, 95, 168)");
   await page.screenshot({path:testInfo.outputPath("overview-redesign-viewport.png")});
@@ -193,11 +213,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.getByLabel("Nickname").fill("Roster Scout");
     await page.getByRole("button", { name: "Add player" }).click();
     await expect(page.getByText(/Player record created in the selected group.|This player already belongs to the selected group/)).toBeVisible();
+    confirmLocalFixture("e2e-roster-fid");
     await page.goto("/players");
   }
   await expect(rosterPlayer).toBeVisible();
-  await expect(page.getByRole("row").filter({has:rosterPlayer}).getByText("Unconfirmed", { exact: true })).toBeVisible();
-  const affiliation = page.getByLabel("Roster affiliation",{exact:true});
+  await expect(page.getByRole("row").filter({has:rosterPlayer}).getByText("WZN", { exact: true })).toBeVisible();
+  const affiliation = page.getByLabel("Roster membership",{exact:true});
   const roster=page.getByRole("region",{name:"Player roster",exact:true});
   await expect(roster).toHaveCSS("border-radius","16px");
   await expect(affiliation).toHaveCSS("border-radius","12px");
@@ -206,11 +227,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(roster.getByText(/of .* matching player profiles/)).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("players-redesign-viewport.png")});
-  await affiliation.selectOption("unconfirmed");
-  await expect(rosterPlayer).toBeVisible();
-  await affiliation.selectOption({ label: "Primary alliance · WZN" });
+  await affiliation.selectOption("former");
   await expect(page.getByText("No players in this view")).toBeVisible();
-  await affiliation.selectOption("all");
+  await expect(rosterPlayer).toHaveCount(0);
+  await affiliation.selectOption("tracked");
+  await expect(rosterPlayer).toBeVisible();
+  await affiliation.selectOption("current");
   await expect(rosterPlayer).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Power", exact: true })).toHaveAttribute("aria-sort", "descending");
   await expect(page.getByRole("columnheader", { name: "ID", exact: true })).toBeVisible();
@@ -915,8 +937,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const rankingFilters=page.getByRole("group",{name:"Ranking filters",exact:true});
   await expect(rankingFilters).toHaveCSS("border-radius","16px");
   await expect(rankingFilters.getByLabel("Find player",{exact:true})).toHaveCSS("border-radius","12px");
-  await expect(rankingFilters.getByRole("combobox",{name:"Scope",exact:true})).toHaveCount(1);
-  await expect(rankingFilters.getByRole("combobox",{name:"Scope",exact:true})).toHaveCSS("border-radius","12px");
+  await expect(rankingFilters.getByRole("combobox",{name:"Scope",exact:true})).toHaveCount(0);
   const overallCoverage=page.getByRole("region",{name:"Overall evidence coverage",exact:true});
   await expect(overallCoverage.locator(".rankings-summary-card")).toHaveCount(4);
   await expect(overallCoverage.locator(".ranking-evidence-provisional")).toHaveText("2");
@@ -1013,11 +1034,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
       const metricControl=rankingFilters.getByRole("combobox",{name:/^Event \/ metric/});
       const scopeControl=rankingFilters.getByRole("combobox",{name:"Scope",exact:true});
       await expect(metricControl).toHaveCount(1);
-      await expect(scopeControl).toHaveCount(1);
+      await expect(scopeControl).toHaveCount(0);
       const metricWidth=await metricControl.evaluate(el=>el.getBoundingClientRect().width,{},{timeout:5000});
-      const scopeWidth=await scopeControl.evaluate(el=>el.getBoundingClientRect().width,{},{timeout:5000});
       expect(metricWidth).toBeGreaterThanOrEqual(270);
-      expect(scopeWidth).toBeGreaterThanOrEqual(270);
     }
     const table=page.locator(".rankings-panel tbody");
     await expect.poll(()=>table.getByRole("button",{name:"Review Low",exact:true}).locator(".roster-avatar img").evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
@@ -1253,7 +1272,9 @@ test("member access renders read-only views and denies direct mutations", async 
   const fid="e2e-roster-fid";
   const nickname="Roster Scout";
   if((await page.request.get(root+"/players/"+fid)).status()===404){
-    expect((await page.request.post(root+"/players",{headers,data:{fid,nickname}})).status()).toBe(201);
+    const created=await page.request.post(root+"/players",{headers,data:{fid,nickname}});
+    expect([201,409]).toContain(created.status());
+    confirmLocalFixture(fid);
   }
   const make=async(type:string)=>{
     const response=await page.request.post(root+"/alliances/"+aid+"/events",{headers,data:{event_type:type,occurred_on:day}});

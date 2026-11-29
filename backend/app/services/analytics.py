@@ -156,7 +156,12 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
             homes={h["alliance_id"] for h in home_history[f] if h["effective_observed_at"][:10] < event["occurred_on"] and (h["ended_observed_at"] is None or h["ended_observed_at"][:10] > event["occurred_on"])}
             home=next(iter(homes)) if len(homes)==1 else None
             final_row=completed[event["id"]].get(f)
-            if final_row and final_row["home_alliance_id"]:
+            if managed:
+                # A legacy final roster can attest an otherwise unknown home,
+                # but cannot override contradictory historical intervals.
+                if (not homes or homes == {None}) and finalized and final_row:
+                    home = final_row["home_alliance_id"]
+            elif final_row and final_row["home_alliance_id"]:
                 home=final_row["home_alliance_id"]
             if kind=="bear_trap":
                 if home is None: unknown_home+=1

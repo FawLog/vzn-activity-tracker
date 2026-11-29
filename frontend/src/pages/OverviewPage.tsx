@@ -20,7 +20,8 @@ function AllianceEmblem({url,tag}:{url:string|null;tag:string}){
 }
 export function OverviewPage() {
   const {canEdit}=useAuth();
-  const { selectedGroup, selectedAlliance, alliances } = useGroupContext();
+  const { selectedGroup, alliances } = useGroupContext();
+  const selectedAlliance = alliances.find(a=>a.group_id===selectedGroup?.id&&a.alliance_type==="primary"&&a.status==="active");
   const [data, setData] = useState<OverviewData | null>(null);
   const [error, setError] = useState("");
   const [now,setNow]=useState(Date.now);
@@ -28,7 +29,7 @@ export function OverviewPage() {
 
   useEffect(() => {
     let live=true;setData(null);setError("");
-    if (selectedGroup) api.overview(selectedGroup.id, selectedAlliance?.id).then(v=>{if(live)setData(v)}).catch((requestError) => {if(live)setError(requestError.message)});
+    if (selectedGroup) api.overview(selectedGroup.id).then(v=>{if(live)setData(v)}).catch((requestError) => {if(live)setError(requestError.message)});
     return ()=>{live=false};
   }, [selectedGroup, selectedAlliance]);
 
@@ -45,10 +46,10 @@ export function OverviewPage() {
         title="Operational overview"
         description="Alliance intelligence, upcoming operations and verified activity."
       />
-      <div className="overview-kpis" aria-label="Group record summary">
-        <div className="overview-kpi"><div className="overview-kpi-icon tone-blue"><Users size={22} aria-hidden="true"/></div><div><small>Tracked players</small><strong>{data?data.players.toLocaleString():"—"}</strong><span>Group records · all time</span></div></div>
-        <div className="overview-kpi"><div className={"overview-kpi-icon "+(data?.published_events?"tone-green":"tone-neutral")}><ClipboardCheck size={22} aria-hidden="true"/></div><div><small>Published events</small><strong>{data?data.published_events.toLocaleString():"—"}</strong><span>{data?data.published_events?"Verified event records":"No published data yet":"Group records · all time"}</span></div></div>
-        {canEdit&&<div className="overview-kpi"><div className={"overview-kpi-icon "+(drafts?"tone-amber":"tone-neutral")}><FileClock size={22} aria-hidden="true"/></div><div><small>Draft events</small><strong>{drafts===null?"—":drafts.toLocaleString()}</strong><span>{drafts===null?"Group records · all time":drafts?"Awaiting publication":"No unpublished records"}</span></div></div>}
+      <div className="overview-kpis" aria-label="Primary alliance record summary">
+        <div className="overview-kpi"><div className="overview-kpi-icon tone-blue"><Users size={22} aria-hidden="true"/></div><div><small>Active members</small><strong>{data?data.players.toLocaleString():"—"}</strong><span>Current home roster</span></div></div>
+        <div className="overview-kpi"><div className={"overview-kpi-icon "+(data?.published_events?"tone-green":"tone-neutral")}><ClipboardCheck size={22} aria-hidden="true"/></div><div><small>Published events</small><strong>{data?data.published_events.toLocaleString():"—"}</strong><span>{data?data.published_events?"Verified event records":"No published data yet":"Primary alliance · all time"}</span></div></div>
+        {canEdit&&<div className="overview-kpi"><div className={"overview-kpi-icon "+(drafts?"tone-amber":"tone-neutral")}><FileClock size={22} aria-hidden="true"/></div><div><small>Draft events</small><strong>{drafts===null?"—":drafts.toLocaleString()}</strong><span>{drafts===null?"Primary alliance · all time":drafts?"Awaiting publication":"No unpublished records"}</span></div></div>}
       </div>
       {error&&<ErrorState message={error}/>}
       {canEdit&&<div className="overview-shortcuts" aria-label="Quick actions">
@@ -64,7 +65,7 @@ export function OverviewPage() {
         </div>
         <div className="stats-grid">
           <div className="alliance-power"><small>Total power</small><strong>{alliance.power?.toLocaleString()??"—"}</strong>{alliance.power_change!=null&&interval&&<span className={"power-delta "+(alliance.power_change>0?"delta-up":alliance.power_change<0?"delta-down":"")} title="Change between the two latest distinct WhiteoutStats observations">{alliance.power_change>0?"+":""}{alliance.power_change.toLocaleString()} <small>since previous sync · {interval}</small></span>}</div>
-          <div className="alliance-members"><small>Members</small><strong>{alliance.member_count??"—"}</strong></div>
+          <div className="alliance-members"><small title="Observed in-game roster; may include temporary visitors">Members</small><strong>{alliance.member_count??"—"}</strong></div>
           <div className="alliance-state-rank"><small>State power rank</small><strong>{alliance.power_rank?"#"+alliance.power_rank:"—"}</strong></div>
           <div className="alliance-leader"><small>Leader</small><strong>{alliance.leader_name??"—"}</strong></div>
           <div className="alliance-observation"><small>Last observation</small><strong title={formatTimestamp(alliance.source_observed_at)}>{age?age+" ago":"—"}</strong><span>{formatTimestamp(alliance.source_observed_at)}</span></div>
@@ -82,7 +83,7 @@ export function OverviewPage() {
       <div className="overview-operational-grid">
         <UpcomingEvents key={selectedGroup.id} groupId={selectedGroup.id} alliances={alliances} selectedAllianceId={selectedAlliance?.id} now={now}/>
         <section className="data-panel analytics-recent">
-            <SectionHeader title="Recent event records" description={canEdit?"Latest group records · drafts and published":"Latest published group records"} action={<button className="button button--quiet" onClick={() => navigate("/events")}>Event history</button>} />
+            <SectionHeader title="Recent event records" description={canEdit?"Latest primary records · drafts and published":"Latest published primary records"} action={<button className="button button--quiet" onClick={() => navigate("/events")}>Event history</button>} />
             {error ? <p className="overview-unavailable">Recent records unavailable.</p> : !data ? <LoadingState /> : data.recent_events.length === 0 ? (
               <EmptyState compact title="No events yet" description={canEdit?"Enter data from a scheduled event in Calendar. Historical records are available in Event history.":"Published results will appear here when reviewed by an officer."} action={<button className="button button--secondary" onClick={() => navigate("/calendar")}>Open calendar</button>} />
             ) : (
@@ -99,7 +100,7 @@ export function OverviewPage() {
             )}
         </section>
       </div>
-      <AllianceAnalytics key={selectedGroup.id+":"+selectedAlliance?.id} groupId={selectedGroup.id} allianceId={selectedAlliance?.id??""} allianceLabel={selectedAlliance?.tag??"Selected alliance"}/>
+      <AllianceAnalytics key={selectedGroup.id} groupId={selectedGroup.id}/>
     </div>
   );
 }

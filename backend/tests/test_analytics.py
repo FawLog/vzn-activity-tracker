@@ -93,6 +93,10 @@ def test_overall_contribution_is_per_event_and_preserves_zero(authenticated_clie
     root=f"/api/v1/groups/{gid}/alliances/{aid}"
     eid=c.post(root+"/events",json={"event_type":"alliance_mobilization","occurred_on":"2026-11-25"}).json()["id"]
     path=settings.database_path
+    from app.database import transaction
+    with transaction(path) as db:
+        for fid in ("zero", "scorer", "missing"):
+            db.execute("INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,source_type) VALUES (?,?,?,?,?)", (fid,gid,aid,"2026-11-01T00:00:00Z","manual"))
     s=event_editor.read(path,gid,eid)["sessions"][0]
     event_editor.save(path,gid,eid,s["id"],SessionSave(revision=s["revision"],rows=[
         {"fid":"zero","nickname":"zero","metrics":{"points":0}},

@@ -85,7 +85,7 @@ def test_event_management_lifecycle(authenticated_client):
     assert client.post(root+"/manage",json={"action":"delete","confirmed":True},headers={"X-CSRF-Token":"invalid"}).status_code==403
     assert client.post(root+"/manage",json={"action":"delete","confirmed":True}).status_code==200
     assert client.get(root).status_code==404
-    assert client.get(f"/api/v1/groups/{gid}/players/p1").status_code==200
+    assert client.get(f"/api/v1/groups/{gid}/players/p1?technical=true").status_code==200
 
 
 @pytest.mark.parametrize("kind", ["bear_trap", "foundry", "canyon"])

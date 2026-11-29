@@ -83,7 +83,7 @@ export function CalendarPage(){
   const status=(row:CalendarOccurrence)=>row.schedule_status==="cancelled"?"Cancelled":row.confidence==="confirmed"?"Confirmed":"Estimated";
   const closeWorkspace=()=>{setShowForecast(false);setDetail(null);setEditor(null);setCycleEditor(null);setPendingOccurrence(null);};
   const changeDay=(next:string)=>{if(next===day||workspaceBlocked||!allowNavigation())return;closeWorkspace();setDay(next);};
-  if(!groupId)return <div className="page"><EmptyState title="No active group" description="Select a group to view its schedule."/></div>;
+  if(!groupId)return <div className="page calendar-page"><EmptyState title="No active group" description="Select a group to view its schedule."/></div>;
   const selected=detail?.groupId===groupId?detail.row:null;
   const editing=editor?.groupId===groupId?editor:null;
   const reference=selected?gameEventForCalendar(selected.event_type):undefined;
@@ -127,8 +127,9 @@ export function CalendarPage(){
         {reference&&<details><summary>Game reference</summary><EventCatalogSummary event={reference}/></details>}
       </details>
     </section>}
+    {!sharedCard&&!error&&items&&view!=="Agenda"&&<p className="calendar-scroll-hint">Scroll sideways to view the full {view.toLowerCase()}.</p>}
     {!sharedCard&&(error?<ErrorState message={error} action={<button className="button button--quiet" onClick={()=>setRetry(n=>n+1)}>Retry</button>}/>:!items?<LoadingState label="Loading schedule"/>:
-    <section className={"data-panel calendar-schedule calendar-schedule--"+view.toLowerCase()} aria-label={view+" schedule"}>
+    <section className={"data-panel calendar-schedule calendar-schedule--"+view.toLowerCase()} aria-label={view+" schedule"} tabIndex={view==="Agenda"?undefined:0}>
       {view!=="Agenda"&&<div className="calendar-weekdays" aria-hidden="true">{["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=><span key={d}>{d}</span>)}</div>}
       {view==="Agenda"?<div className="calendar-days">
         {agenda.length?agenda.map(group=><section key={group.day} className={"calendar-day"+(group.day===utcDay(now)?" calendar-day--today":"")} aria-label={agendaHeading(group.day)}>
@@ -136,9 +137,9 @@ export function CalendarPage(){
           {group.items.map(row=>{
             const dayNumber=group.day===utcDay(now)?eventDay(row,group.day):null;
             const stage=group.day===utcDay(now)?stagesOn(row,group.day).map(s=>s.name).join(" / "):"";
-            const summary=[row.phase,dayNumber,stage?stage+" (est.)":null,agendaTime(row,group.day),row.schedule_status==="cancelled"?"Cancelled":null].filter(Boolean).join(" · ");
-            return <button key={row.id} className={"calendar-entry calendar-entry--"+(row.schedule_status==="cancelled"?"cancelled":row.confidence)} title={status(row)} disabled={workspaceBlocked} onClick={()=>openRow(row)}>
-              <EventIcon eventType={row.event_type}/><span className="calendar-entry-copy"><strong>{eventName(row)}</strong>{summary&&<small>{summary}</small>}</span>
+            const summary=[row.phase,dayNumber,stage?stage+" (est.)":null,agendaTime(row,group.day)].filter(Boolean).join(" · ");
+            return <button key={row.id} className={"calendar-entry calendar-entry--"+(row.schedule_status==="cancelled"?"cancelled":row.confidence)} title={status(row)} data-selected={selected?.id===row.id||undefined} disabled={workspaceBlocked} onClick={()=>openRow(row)}>
+              <EventIcon eventType={row.event_type}/><span className="calendar-entry-copy"><strong>{eventName(row)}</strong>{summary&&<small>{summary}</small>}<small className="calendar-entry-status">{status(row)}</small></span>
             </button>;
           })}
         </section>):<p className="calendar-agenda-empty">No scheduled events in this period.</p>}
@@ -146,8 +147,8 @@ export function CalendarPage(){
         const events=visible.filter(row=>occursOn(row,date));
         return <section key={date} className={"calendar-day"+(view==="Month"&&date.slice(0,7)!==day.slice(0,7)?" calendar-day--outside":"")+(date===utcDay()?" calendar-day--today":"")} aria-label={formatDate(date)}>
           <h3>{view==="Month"?Number(date.slice(8)):weekday(date)+" "+formatDate(date)}</h3>
-          {events.map(row=><button key={row.id} className={"calendar-entry calendar-entry--"+(row.schedule_status==="cancelled"?"cancelled":row.confidence)} disabled={workspaceBlocked} onClick={()=>{if(selected?.id===row.id)return;if(allowNavigation()){closeWorkspace();setDetail({groupId,row});}}}>
-            <EventIcon eventType={row.event_type}/><span className="calendar-entry-copy"><strong>{(gameEventForCalendar(row.event_type)?.name&&row.event_type.startsWith("game:")?gameEventForCalendar(row.event_type)?.name:eventLabel(row.event_type))}</strong>{row.phase&&<span>{row.phase}{row.cycle_id?" · Linked":""}</span>}{row.follow_rule_id&&<small>Follows {row.follow_parent_label}</small>}{eventDay(row,date)&&<small className="calendar-day-number">{eventDay(row,date)}</small>}{stagesOn(row,date).map(stage=><small className="calendar-stage-label" key={stage.id}>{stage.name} · Est.</small>)}<small>{calendarTime(row,date)}</small><small>{owner(row)} · {status(row)}</small>{row.entry_cycle_date&&<small>Cycle {row.entry_cycle_date} · {row.entry_session_key?.replaceAll("_"," ")}</small>}{row.review&&<small>Record: {row.review.publication} · {row.review.scope}</small>}</span>
+          {events.map(row=><button key={row.id} className={"calendar-entry calendar-entry--"+(row.schedule_status==="cancelled"?"cancelled":row.confidence)} title={status(row)} data-selected={selected?.id===row.id||undefined} disabled={workspaceBlocked} onClick={()=>{if(selected?.id===row.id)return;if(allowNavigation()){closeWorkspace();setDetail({groupId,row});}}}>
+            <EventIcon eventType={row.event_type}/><span className="calendar-entry-copy"><strong>{(gameEventForCalendar(row.event_type)?.name&&row.event_type.startsWith("game:")?gameEventForCalendar(row.event_type)?.name:eventLabel(row.event_type))}</strong>{row.phase&&<span>{row.phase}{row.cycle_id?" · Linked":""}</span>}{row.follow_rule_id&&<small>Follows {row.follow_parent_label}</small>}{eventDay(row,date)&&<small className="calendar-day-number">{eventDay(row,date)}</small>}{stagesOn(row,date).map(stage=><small className="calendar-stage-label" key={stage.id}>{stage.name} · Est.</small>)}<small>{calendarTime(row,date)}</small><small>{owner(row)}</small><small className="calendar-entry-status">{status(row)}</small>{row.entry_cycle_date&&<small>Cycle {row.entry_cycle_date} · {row.entry_session_key?.replaceAll("_"," ")}</small>}{row.review&&<small>Record: {row.review.publication} · {row.review.scope}</small>}</span>
           </button>)}
           {!events.length&&view!=="Month"&&<small className="calendar-empty">No scheduled events</small>}
         </section>;

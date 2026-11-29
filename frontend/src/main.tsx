@@ -4,6 +4,7 @@ import App from "./App";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { GroupProvider } from "./lib/group-context";
 import "./styles.css";
+import "./overview-theme.css";
 
 function SessionWorkspace(){
   const {role}=useAuth();

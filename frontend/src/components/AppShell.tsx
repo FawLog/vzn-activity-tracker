@@ -67,7 +67,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
   };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${path==="/"?" overview-theme":""}`}>
       <aside className={`sidebar${mobileOpen ? " sidebar--open" : ""}`}>
         <div className="sidebar__mobile-head">
           <Brand />

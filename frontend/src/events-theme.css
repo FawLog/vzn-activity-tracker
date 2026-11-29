@@ -89,10 +89,6 @@
 .events-theme .manual-review .legion-pending { color:var(--amber); }
 .events-theme .manual-review p { font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
 .events-theme .manual-review summary,.events-theme .ocr-preview-item summary { color:var(--cyan); font-size:13px; font-weight:600; cursor:pointer; padding-block:5px; }
-.events-theme .notice { border-radius:var(--radius); font-size:13px; }
-.events-theme .notice--success { color:var(--green); background:#203b2c; border-color:#33563e; }
-.events-theme .notice--error { color:var(--red); background:#42282b; border-color:#714148; }
-.events-theme .notice--info { color:var(--text-soft); background:var(--surface-raised); border-color:var(--line); }
 .events-theme .event-detail-page .table-wrap { min-width:0; max-width:100%; overflow-x:auto; }
 .events-theme .event-detail-page .table-wrap td { padding:10px 14px; }
 .events-theme .event-detail-page .manual-editor .button { white-space:normal; max-width:100%; overflow-wrap:anywhere; }

@@ -62,10 +62,6 @@
 .groups-theme .sync-result { border-radius:var(--radius); background:var(--surface); }
 .groups-theme .sync-result strong { font-size:22px; overflow-wrap:anywhere; }
 .groups-theme .sync-card-actions { gap:12px; padding-top:12px; }
-.groups-theme .notice { border-radius:var(--radius); font-size:13px; line-height:1.5; padding:12px 14px; overflow-wrap:anywhere; }
-.groups-theme .notice--success { background:#203b2c; color:var(--green); border-color:#33563e; }
-.groups-theme .notice--error { background:#42282b; color:var(--red); border-color:#714148; }
-.groups-theme .notice--info { background:var(--surface-raised); color:var(--text-soft); border-color:var(--line); }
 .groups-theme .group-setup-page .back-link { min-height:44px; font-size:13px; color:var(--cyan); }
 .groups-theme .group-setup-page .editor-panel--narrow { max-width:760px; }
 .groups-theme .group-setup-page .record-form h2 { font-size:18px; }

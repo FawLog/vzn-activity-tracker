@@ -1,8 +1,21 @@
 import { expect, test } from "@playwright/test";
 
 test("protected group workspace redirects anonymous visitors", async ({ page }, testInfo) => {
-  await page.goto("/");
+  let releaseSession=()=>{};
+  const sessionGate=new Promise<void>(resolve=>{releaseSession=resolve;});
+  await page.route("**/api/v1/auth/csrf",async route=>{await sessionGate;await route.continue();});
+  try {
+    await page.goto("/",{waitUntil:"domcontentloaded"});
+    await expect(page.locator(".boot-screen")).toHaveCSS("background-color","rgb(20, 20, 20)");
+    await expect(page.locator(".boot-screen .loading-state")).toHaveCSS("font-size","13px");
+    await expect(page.locator(".boot-screen .loading-state__line")).toHaveCSS("background-color","rgb(57, 57, 57)");
+    await expect(page.locator("html")).toHaveCSS("background-color","rgb(20, 20, 20)");
+    await expect(page.locator("body")).toHaveCSS("background-color","rgb(20, 20, 20)");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content","#141414");
+    await page.screenshot({path:testInfo.outputPath("boot-charcoal.png")});
+  } finally {releaseSession();}
   await expect(page.getByRole("heading", { name: "Sign in", exact:true })).toBeVisible();
+  await page.unroute("**/api/v1/auth/csrf");
   const protectedResponse = await page.request.get("/api/v1/groups");
   expect(protectedResponse.status()).toBe(401);
   await expect(page.locator(".login-page.login-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
@@ -20,6 +33,14 @@ test("protected group workspace redirects anonymous visitors", async ({ page }, 
   await passwordInput.clear();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("login.png"), fullPage: true });
+  await page.goto("/__design_audit_missing__");
+  const missing=page.getByRole("region",{name:"Page not found",exact:true});
+  await expect(missing).toHaveCSS("background-color","rgb(29, 29, 29)");
+  await expect(missing).toHaveCSS("border-radius","16px");
+  await expect(page.locator(".app-shell")).toHaveCSS("background-color","rgb(20, 20, 20)");
+  await expect(missing.getByRole("button",{name:"Return to overview",exact:true})).toHaveCSS("background-color","rgb(36, 95, 168)");
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath("not-found-charcoal.png")});
 });
 
 test("administrator onboards and manages a linked academy", async ({ page }, testInfo) => {
@@ -305,6 +326,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.getByLabel("Alliance state ID").fill("1002");
     await page.getByRole("button", { name: "Save alliance" }).click();
     await expect(page.getByText("Alliance settings saved.")).toBeVisible();
+    await expect(page.getByText("Alliance settings saved.",{exact:true})).toHaveCSS("color","rgb(81, 214, 138)");
     await expect(page.getByRole("button", { name: "WZN Academy Updated WZNA" })).toBeVisible();
   }
   const allianceSwitcher = page.getByLabel("Current alliance");
@@ -1068,7 +1090,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByLabel("Roster Scout Attendance")).toHaveValue("confirmed_present");
   await page.getByLabel("Paste player list").fill("unknown-fid\t1");
   await page.getByRole("button",{name:"Import list"}).click();
-  await expect(page.getByRole("alert").filter({hasText:"Line 1: unknown-fid not found"})).toHaveText("Line 1: unknown-fid not found");
+  const importError=page.getByRole("alert").filter({hasText:"Line 1: unknown-fid not found"});
+  await expect(importError).toHaveText("Line 1: unknown-fid not found");
+  await expect(importError).toHaveCSS("background-color","rgb(66, 40, 43)");
+  await expect(importError).toHaveCSS("border-radius","12px");
   await expect(page.getByLabel("Roster Scout Personal points")).toHaveValue("4500000000");
   const guardedUrl=page.url();
   page.once("dialog", async dialog=>{expect(dialog.type()).toBe("confirm");await dialog.dismiss();});

@@ -104,10 +104,6 @@
 .calendar-theme .game-catalog-row { border-radius:var(--radius); gap:12px; padding:12px; font-size:14px; }
 .calendar-theme .game-catalog-summary { color:var(--text-soft); font-size:13px; line-height:1.5; }
 .calendar-theme .game-event-rewards label { font-size:13px; color:var(--text-soft); }
-.calendar-theme .notice { border-radius:var(--radius); font-size:13px; }
-.calendar-theme .notice--success { color:var(--green); background:#203b2c; border-color:#33563e; }
-.calendar-theme .notice--error { color:var(--red); background:#42282b; border-color:#714148; }
-.calendar-theme .notice--info { color:var(--text-soft); background:var(--surface-raised); border-color:var(--line); }
 .calendar-theme .manual-review .legion-ready { color:var(--green); }
 .calendar-theme .manual-review .legion-pending { color:var(--amber); }
 .calendar-theme .manual-editor label,.calendar-theme .manual-editor .manual-help { font-size:12px; }

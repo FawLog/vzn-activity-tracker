@@ -70,7 +70,7 @@ Keep API routes versioned under `/api/v1`. Every mutation must enforce server-si
 
 ## Design system
 
-Follow `DESIGN_SYSTEM.md` and the accepted references in `docs/concepts/`. The interface is a restrained Arctic Intelligence operations workspace: open tables/rails, precise dividers, compact typography, meaningful state colors, and minimal motion. Avoid generic SaaS card grids, fake charts/data, neon sci-fi framing, decorative pills, marketing heroes, or random icons. All true app controls and text remain code-native.
+Follow the current approved charcoal rules in `DESIGN_SYSTEM.md`; `docs/concepts/` contains historical references only. The final cleanup is tracked in `DESIGN_CLEANUP_PLAN.md`. The interface is a restrained Arctic Intelligence operations workspace: open tables/rails, precise dividers, compact typography, meaningful state colors, and minimal motion. Avoid generic SaaS card grids, fake charts/data, neon sci-fi framing, decorative pills, marketing heroes, or random icons. All true app controls and text remain code-native.
 
 ## Mandatory database migration checklist
 

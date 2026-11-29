@@ -1,66 +1,55 @@
 # VZN Arctic Intelligence design system
 
-## Accepted references
+## Current approved design (29 November 2026)
 
-- `docs/concepts/overview-desktop.png` — primary 1440×900 operational workspace.
-- `docs/concepts/admin-desktop.png` — form, table, and audit anatomy.
-- `docs/concepts/login-mobile.png` — 390×844 authentication composition.
-- `frontend/public/assets/arctic-range.png` — standalone production background asset.
-
-These images are visual specifications, not shipped UI screenshots. Navigation, tables, forms, labels, and data remain code-native.
-
-## Visual direction
-
-The product is a restrained arctic intelligence workspace: tactical precision without cyberpunk spectacle. The defining motifs are a narrow operations rail, open data surfaces with precise dividers, a quiet mountain horizon, small factual status signals, and disciplined compact typography.
+The charcoal redesign approved in PRs 89–96 is now the canonical visual direction. All routes, standalone login, initial session loading and player dialogs inherit one palette from `frontend/src/styles.css` at `:root`. The shared controls in `overview-theme.css` apply to every app shell, login and player dialog, not a whitelist of known routes. Dedicated page stylesheets retain their approved layout and component-specific rules. No alternate legacy blue theme is supported.
 
 ## Tokens
 
 | Role | Value |
 | --- | --- |
-| App background | `#07111c` |
-| Deep background | `#040c15` |
-| Sidebar | `#081522` |
-| Surface | `#0c1a29` |
-| Raised surface | `#102235` |
-| Border | `#29445b` |
-| Main text | `#f1f0eb` |
-| Secondary text | `#b7c8d8` |
-| Muted text | `#7f97ab` |
-| Action cyan | `#72d9f1` |
-| Focus cyan | `#35dcf3` |
-| Confirmed | `#59dda8` |
-| Attention | `#f0b96a` |
-| Confirmed problem | `#ef7f87` |
+| App background | `#141414` |
+| Deep background | `#101010` |
+| Sidebar | `#1b1b1b` |
+| Surface | `#1d1d1d` |
+| Raised surface / controls | `#252525` |
+| Hover surface | `#292929` |
+| Border / soft border | `#393939` / `#303030` |
+| Main text | `#f4f4f5` |
+| Secondary text | `#ceced1` |
+| Muted text | `#a6a6ad` |
+| Primary action / hover | `#245fa8` / `#2c6bb7` |
+| Link / focus | `#83bdf9` / `#a0caff` |
+| Confirmed / attention / problem | `#51d68a` / `#f2bd66` / `#f48c92` |
+| Card / control radius | 16px / 12px |
 
-Green is only for confirmed success/presence, amber for attention/draft, red for confirmed errors/problems, and gray for unknown/unavailable. Color cannot substitute for text.
+Use semantic colors for confirmed success or presence, draft/provisional/attention, confirmed problems, and neutral unknowns. Text always identifies the actual state. Blue remains appropriate for selection, links, charts and primary actions, not large neutral surfaces.
 
-## Typography
+## Layout and typography
 
-Use Inter when installed, then Segoe UI Variable/Segoe UI/system sans. Headings are compact, 700–780 weight, with slightly negative tracking. Body copy is 11–15 px depending on context. Controls define their own type size and weight; browser defaults are never relied upon. Identifiers use a monospace stack.
+- Restrained operational workspace; no fake data, marketing heroes, decorative mountain backdrop or invented health indicators.
+- Inter when installed, then Segoe UI Variable / Segoe UI / system sans. Monospace identifiers; readable secondary text (normally 11–13px).
+- Desktop rail 224px; adaptive topbar and footer; maximum main page width 1440px, 24px desktop gutters.
+- Panels 16px radius; controls 12px radius; 44px minimum interactive targets; native dropdowns and keyboard focus.
+- Tables remain tables; horizontally scroll inside their own container. Preserve explicit evidence labels.
+- Off-canvas navigation at 820px; mobile forms and tables at 620px; standalone centered login card.
+- Shared loading, error, empty and notice styles; no route-specific palette copies.
+- Restrained motion, honoring reduced-motion preferences.
+- Preserve actual game artwork, avatars and alliance flags.
 
-## Layout and components
+## Accepted references and verification
 
-- Desktop app rail: 224 px.
-- Utility topbar: 58 px; status bar: 36 px.
-- Main content max width: 1280 px with 28 px desktop gutters.
-- Surfaces use 1 px steel-blue dividers and 6–13 px radii. Avoid nested cards.
-- Tables are the primary representation for records; do not transform record sets into card grids.
-- Buttons: cyan filled primary, steel outlined secondary, compact quiet variant.
-- Status labels: compact rectangular labels, not decorative pill collections.
-- Empty states state what is missing and what action is valid; they never seed fake metrics.
-- Icons use the Lucide family at 1.5–1.8 stroke weight and 16–22 px optical sizes.
+The approved code in PRs 89–96 and this document supersede the original navy concepts. The files under `docs/concepts/` are historical references only, not current visual specifications or production screenshots. `arctic-range.png` is a retired background resource; its remaining CSS references are removed in the global cleanup. Remove the unused file after repository/deployment reference checks.
 
-## Responsive rules
+External browser QA at 1440×900, 1280×800 and 390×844 is required for all changed surfaces, including admin/member access, loading, errors, empty states and mobile controls. CI success does not constitute a visual screenshot review. See `DESIGN_CLEANUP_PLAN.md` for the final three-stage cleanup and acceptance criteria.
 
-At 820 px, the sidebar becomes an off-canvas navigation drawer. At 620 px, page actions become full-width, tables remain horizontally scrollable, and the overview banner stacks its image below its copy. Login removes the application rail and follows the accepted 390×844 composition with touch targets at least 44 px high.
+## Content and security invariants
 
-## Motion
+No invented metrics, automatic exclusion decisions, inferred absences or changes to event/attendance semantics. All true controls and text remain code-native. Keep authorization, CSRF, OCR review, publication, destructive-action confirmation and navigation guards intact.
 
-Motion is limited to navigation drawer transitions, hover/focus feedback, and a loading rail. `prefers-reduced-motion` reduces all non-essential motion.
+## Historical implementation record
 
-## Content rules
-
-No marketing hero, fake player, fake score, decorative metric, universal rating, or inferred absence. Above the fold, only the brand, operational page title, evidence status, verified-record foundation message, and available actions may appear.
+The following entries describe the incremental redesign at the time each PR was created. Their references to scoped pilots, other routes retaining the previous palette and standalone rollback boundaries are historical, not current design rules.
 
 ## Overview visual pilot (owner requested, 29 November 2026)
 

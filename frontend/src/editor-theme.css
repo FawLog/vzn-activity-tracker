@@ -94,3 +94,5 @@
  .app-shell .ocr-report-table td[data-field="value"] {white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right;}
  .app-shell .ocr-report-table td[data-field="mvp"] {grid-column:1/-1;color:var(--muted);}
 }
+
+.ocr-score-retry {grid-column:1/-1;display:grid;gap:6px;min-width:0;}

@@ -1,7 +1,8 @@
 import type { OcrPreview } from "./api";
 
 export type AvatarRegion = {source:string;x:number;y:number;size:number};
-export type ParsedRow = { avatarRegion?:AvatarRegion; nickname: string; damage?: number; completed?: number; total?: number; points?: number; role?: "main"|"substitute"; rank?: number; unreadableName?: boolean; source: string };
+export type ScoreRegion = {source:string;x:number;y:number;width:number;height:number};
+export type ParsedRow = { scoreRegion?:ScoreRegion; avatarRegion?:AvatarRegion; nickname: string; damage?: number; completed?: number; total?: number; points?: number; role?: "main"|"substitute"; rank?: number; unreadableName?: boolean; source: string };
 type Word = { text: string; x: number; y: number; right: number; height: number };
 type Line = { words: Word[]; y: number; height: number };
 export const normalizeName = (name:string) => name.normalize("NFC").trim().replace(/^\s*\[[^\]]+\]\s*/, "").replace(/\s+/g," ").toLowerCase();
@@ -332,7 +333,23 @@ function personalRanking(lines:Line[],sessionKey:string,source:string,headingPat
     const cropSize=x!==undefined&&rankCenter!==undefined?(x-rankCenter)*.36:0;
     const cropY=anchor?.y??(n?n.y-h*1.1:undefined);
     const avatarRegion=e.rank!==undefined&&cropX!==undefined&&cropY!==undefined&&cropSize>=20?{source,x:cropX-cropSize/2,y:cropY-cropSize/2,size:cropSize}:undefined;
-    rows.push({nickname:name||("Unreadable nickname · rank "+e.rank),...(!name?{unreadableName:true}:{}),...(e.rank!==undefined?{rank:e.rank}:{}),...(n?{points:n.value}:{}),...(avatarRegion?{avatarRegion}:{}),source});
+    // A missing number is not zero. Estimate a narrow crop using actual score
+    // baselines of the other anchored rows, only if they agree geometrically.
+    const observations=entries.flatMap(other=>{const a=rankWords.find(w=>Number(w.text)===other.rank);return a&&other.score?[{dy:other.score.y-a.y,h:other.score.height,x:other.score.x,right:other.score.right}]:[]});
+    const median=(values:number[])=>[...values].sort((a,b)=>a-b)[Math.floor(values.length/2)];
+    let scoreRegion:ScoreRegion|undefined;
+    if(!n&&anchor&&observations.length>=2){
+      const dy=median(observations.map(v=>v.dy)),sh=median(observations.map(v=>v.h)),sx=median(observations.map(v=>v.x));
+      const consistent=observations.filter(v=>Math.abs(v.dy-dy)<=sh*.7&&Math.abs(v.x-sx)<=sh);
+      if(consistent.length>=2&&consistent.length>=observations.length*.7&&dy>0){
+        const left=Math.max(0,sx-sh*.35),top=anchor.y+dy-sh*.85;
+        const right=Math.min(maxX,Math.max(sx+sh*8,...consistent.map(v=>v.right+sh*.4)));
+        const bottom=top+sh*1.7;
+        const otherAnchor=rankWords.find(w=>w.y>anchor.y);
+        if(right>left&&top>anchor.y&&(!otherAnchor||bottom<(anchor.y+otherAnchor.y)/2)&&(!footer||bottom<footer.y))scoreRegion={source,x:left,y:top,width:right-left,height:bottom-top};
+      }
+    }
+    rows.push({nickname:name||("Unreadable nickname · rank "+e.rank),...(!name?{unreadableName:true}:{}),...(e.rank!==undefined?{rank:e.rank}:{}),...(n?{points:n.value}:{}),...(avatarRegion?{avatarRegion}:{}),...(scoreRegion?{scoreRegion}:{}),source});
   }
   warnings.push("Personal results: "+rows.length+" rows including "+rows.filter(r=>r.points===0).length+" explicit zeros. Review all matches.");
   return {rows,warnings};

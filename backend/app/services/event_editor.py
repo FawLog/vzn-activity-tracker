@@ -147,7 +147,8 @@ def read(path, group_id, event_id, *, published_only=False):
         if published_only:
             db.execute("BEGIN")
         event = _event(db, group_id, event_id)
-        if published_only and event["status"] != "published":
+        if published_only and (event["status"] != "published" or not db.execute(
+                "SELECT 1 FROM alliances WHERE id=? AND alliance_type='primary'",(event["alliance_id"],)).fetchone()):
             raise LookupError("Event not found in selected group")
         sessions = []
         for session in db.execute("SELECT * FROM event_sessions WHERE event_id=? ORDER BY session_key", (event_id,)):
@@ -432,6 +433,7 @@ def manage_event(path, group_id, event_id, action, confirmed, occurred_on=None, 
         event = _event(db, group_id, event_id)
         if event["alliance_status"] != "active" or event["group_status"] != "active":
             raise ValueError("Only active groups and alliances can be edited")
+        resolve_alliance_scope(db, group_id).require_event_owner(event["alliance_id"])
         if action == "delete":
             db.execute("UPDATE calendar_occurrences SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id IN (SELECT occurrence_id FROM calendar_event_links WHERE event_id=?)", (event_id,))
             _audit(db,event_id,"event_deleted")

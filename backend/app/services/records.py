@@ -351,6 +351,20 @@ def event_participation_summary(db, event):
     finalized = bool(db.execute("SELECT 1 FROM event_completion_reviews WHERE event_id=?", (eid,)).fetchone()) and event["status"] == "published"
     if finalized and kind in ("bear_trap", "foundry", "canyon"):
         attended = {r["player_fid"] for r in db.execute("SELECT player_fid FROM event_completion_roster WHERE event_id=? AND outcome='positive'", (eid,))}
+    if kind == "bear_trap":
+        # Count only historical primary homes (or reviewed, non-conflicting
+        # homes), never current membership or host roster.
+        histories = {}
+        for r in db.execute("""SELECT h.player_fid,h.alliance_id FROM player_primary_alliance_history h
+            JOIN alliances a ON a.group_id=h.group_id
+            WHERE a.id=? AND substr(h.effective_observed_at,1,10)<?
+            AND (h.ended_observed_at IS NULL OR substr(h.ended_observed_at,1,10)>?)""",
+            (event["alliance_id"],event["occurred_on"],event["occurred_on"])):
+            histories.setdefault(r["player_fid"],set()).add(r["alliance_id"])
+        reviewed = {r["player_fid"]:r["home_alliance_id"] for r in db.execute(
+            "SELECT player_fid,home_alliance_id FROM event_completion_roster WHERE event_id=?",(eid,))} if finalized else {}
+        attended = {fid for fid in attended if histories.get(fid)=={event["alliance_id"]}
+            or histories.get(fid,set()) in (set(),{None}) and reviewed.get(fid)==event["alliance_id"]}
     legion_complete = {s["session_key"] for s in sessions} == {"legion_1", "legion_2"}
     registration_complete = bool(sessions) and all(s["registration_complete"] for s in sessions)
     if kind in ("foundry", "canyon"):
@@ -384,18 +398,20 @@ def list_events(
             database.execute("BEGIN")
         if not _alliance_in_group(database, group_id, alliance_id):
             return None
+        if not database.execute("SELECT 1 FROM alliances WHERE id=? AND group_id=? AND alliance_type='primary'",(alliance_id,group_id)).fetchone():
+            return []
         rows = database.execute(
             f"""
             SELECT e.id, e.alliance_id, e.event_type, e.occurred_on, e.status,
                    e.created_at, e.updated_at
             FROM events e LEFT JOIN event_participants ep ON ep.event_id = e.id
-            WHERE (e.alliance_id = ? OR (e.event_type=\'bear_trap\' AND e.alliance_id IN (SELECT a.id FROM alliances a WHERE a.group_id=(SELECT group_id FROM alliances WHERE id=?))))
+            WHERE e.alliance_id = ?
               AND (?=0 OR e.status='published')
             GROUP BY e.id
             ORDER BY {sort_column} {sort_direction}, e.created_at DESC
             LIMIT 100
             """,
-            (alliance_id,alliance_id,int(published_only)),
+            (alliance_id,int(published_only)),
         ).fetchall()
         return [{**dict(row), **event_participation_summary(database, row)} for row in rows]
 
@@ -409,7 +425,7 @@ def get_event(database_path: str, group_id: str, event_id: str, *, published_onl
             SELECT e.id, e.alliance_id, a.name AS alliance_name, e.event_type, e.occurred_on,
                    e.status, e.created_at, e.updated_at
             FROM events e JOIN alliances a ON a.id = e.alliance_id
-            WHERE e.id = ? AND a.group_id = ? AND (?=0 OR e.status='published')
+            WHERE e.id = ? AND a.group_id = ? AND (?=0 OR (e.status='published' AND a.alliance_type='primary'))
             """,
             (event_id, group_id,int(published_only)),
         ).fetchone()

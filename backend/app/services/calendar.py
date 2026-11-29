@@ -160,8 +160,11 @@ def validate_scope(db, group_id, payload):
             scope.require_bear_host(payload.alliance_id)
         else:
             scope.require_event_owner(payload.alliance_id)
-    elif not db.execute("SELECT 1 FROM alliances WHERE group_id=? AND state_id=? AND status='active' AND alliance_type='primary'", (group_id,payload.state_id)).fetchone():
-        raise ValueError("State must belong to the active primary alliance")
+    else:
+        if payload.event_type in {"bear_trap","foundry","canyon","alliance_mobilization","alliance_championship"}:
+            raise ValueError("Alliance events require alliance scope")
+        if not db.execute("SELECT 1 FROM alliances WHERE group_id=? AND state_id=? AND status='active' AND alliance_type='primary'", (group_id,payload.state_id)).fetchone():
+            raise ValueError("State must belong to the active primary alliance")
 
 
 def audit(db, action, occurrence_id):
@@ -293,13 +296,23 @@ def list_occurrences(path, group_id, start: date, end: date, *, published_only=F
         if published_only:
             db.execute("BEGIN")
         require_group(db, group_id)
-        # Date-only starts and UTC minute starts compare consistently against day boundaries.
+        primary=db.execute("SELECT id,state_id FROM alliances WHERE group_id=? AND alliance_type='primary'",(group_id,)).fetchone()
+        if primary is None:
+            return {"items":[]}
+        # Legacy ordinary auxiliary schedules remain stored, but are not part
+        # of the managed calendar. Past Bear evidence at retired hosts survives.
         rows = db.execute("""SELECT * FROM calendar_occurrences WHERE group_id=?
+          AND ((scope='state' AND state_id=? AND event_type NOT IN ('bear_trap','foundry','canyon','alliance_mobilization','alliance_championship'))
+            OR (scope='alliance' AND (alliance_id=? OR
+              (event_type='bear_trap' AND alliance_id IN
+                (SELECT id FROM alliances WHERE group_id=? AND alliance_type='additional'
+                   AND (status='active' OR substr(calendar_occurrences.starts_at,1,10)< ?))))))
           AND starts_at < ? AND (starts_at >= ? OR
           (precision='date' AND ends_at > ?) OR
           (precision='minute' AND ends_at > ?))
           ORDER BY starts_at,id LIMIT 2001""",
-          (group_id,end.isoformat(),start.isoformat(),start.isoformat(),start.isoformat()+"T00:00Z")).fetchall()
+          (group_id,primary["state_id"],primary["id"],group_id,datetime.now(timezone.utc).date().isoformat(),
+           end.isoformat(),start.isoformat(),start.isoformat(),start.isoformat()+"T00:00Z")).fetchall()
         if len(rows)>2000:
             raise ValueError("Too many calendar entries; select a shorter range")
         progress=review_status(db,group_id,[row["id"] for row in rows],published_only=published_only)
@@ -307,8 +320,8 @@ def list_occurrences(path, group_id, start: date, end: date, *, published_only=F
             "SELECT r.series_id,r.status FROM calendar_rolling_series r JOIN calendar_series s ON s.id=r.series_id WHERE s.group_id=?",(group_id,))}
         items=[{**dict(row),**({"review":progress[row["id"]]} if row["id"] in progress else {}),
                          **({"rolling_status":rolling[row["series_id"]]} if row["series_id"] in rolling else {})} for row in rows]
-        for rule in db.execute("""SELECT * FROM calendar_follow_rules WHERE group_id=? AND starts_on<?
-            AND (stopped_on IS NULL OR stopped_on>?)""",(group_id,end.isoformat(),(start-timedelta(days=3)).isoformat())):
+        for rule in db.execute("""SELECT * FROM calendar_follow_rules WHERE group_id=? AND state_id=? AND starts_on<?
+            AND (stopped_on IS NULL OR stopped_on>?)""",(group_id,primary["state_id"],end.isoformat(),(start-timedelta(days=3)).isoformat())):
             items.extend(project_follow(db,rule,start,end))
         if len(items)>2000:
             raise ValueError("Too many calendar entries; select a shorter range")

@@ -2,6 +2,7 @@ from app.services import event_editor
 from app.services.event_editor import SessionCreate, SessionSave
 from test_api import create_onboarded_group
 import pytest
+from publication_helpers import publish_saved,complete_cycle
 
 
 def test_manual_sessions_and_evidence(authenticated_client, settings):
@@ -27,12 +28,12 @@ def test_manual_sessions_and_evidence(authenticated_client, settings):
         event_editor.read(path,"other",eid)
     # Foundry registration and manual absence flags alone are not battle results.
     with pytest.raises(ValueError, match="Registration alone must remain a draft"):
-        event_editor.publish(path,gid,eid)
+        event_editor.publish_legions(path,gid,eid,event_editor.LegionPublication(mode="partial",revisions={sid:1}))
     assert event_editor.read(path,gid,eid)["status"] == "draft"
     rows = [{**row, "metrics": {"personal_points": 0}} for row in rows]
     result = event_editor.save(path,gid,eid,sid,SessionSave(revision=1,attendance_complete=True,roster_complete=True,registration_complete=True,results_complete=True,foundry_details={"main_count":1,"substitute_count":1},rows=rows))
     assert all(r["metrics"]["personal_points"] == 0 for r in result["sessions"][0]["rows"])
-    assert event_editor.publish(path,gid,eid)["status"] == "published"
+    assert event_editor.publish_legions(path,gid,eid,event_editor.LegionPublication(mode="partial",revisions={sid:2}))["status"] == "published"
     with pytest.raises(ValueError,match="draft"):
         event_editor.save(path,gid,eid,sid,SessionSave(revision=2,rows=[]))
 
@@ -78,7 +79,7 @@ def test_event_management_lifecycle(authenticated_client):
     assert session["started_at"].startswith("2026-11-26")
     assert client.put(root+"/sessions/"+sid,json={"revision":session["revision"],"rows":[{"fid":"p1","nickname":"Player","registration":"registered"}]}).status_code==200
     assert client.post(root+"/manage",json={"action":"date","confirmed":True,"occurred_on":"2026-11-27"}).status_code==409
-    assert client.post(root+"/publish").status_code==200
+    assert publish_saved(client,root).status_code==200
     assert client.post(root+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
     assert client.get(root).json()["status"]=="draft"
     assert client.get(root+"/editor").json()["sessions"][0]["rows"][0]["fid"]=="p1"
@@ -132,17 +133,20 @@ def test_finalize_complete_attendance(authenticated_client, settings, kind):
             db.execute("INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,source_type) VALUES ('academy-absent',?,?,'2026-11-01','manual')",(gid,academy))
     review={"roster":roster,"excused":["excused"],"no_duty":["no-duty"],"expected_sessions":len(keys),"revisions":revisions}
     if kind=="bear_trap":
-        assert c.post(root+"/publish",json=review).status_code==409
+        assert complete_cycle(c,root,review).status_code==409
         review["home_alliances"]={**{f:aid for f in roster},"visitor":academy}
-        assert c.post(root+"/publish",json={**review,"roster":roster+["academy-absent"],"home_alliances":{**review["home_alliances"],"academy-absent":academy}}).status_code==409
-        assert c.post(root+"/publish",json={**review,"roster":roster+["academy-absent"],"home_alliances":{**review["home_alliances"],"academy-absent":aid}}).status_code==409
-        assert c.post(root+"/publish",json={**review,"home_alliances":{**review["home_alliances"],"visitor":"outside"}}).status_code==409
-    assert c.post(root+"/publish",json={**review,"expected_sessions":len(keys)+1}).status_code==409
-    assert c.post(root+"/publish",json={**review,"revisions":{}}).status_code==409
-    assert c.post(root+"/publish",json={**review,"excused":["present"]}).status_code==409
-    assert c.post(root+"/publish",json={**review,"roster":roster+["outside-group"]}).status_code==409
+        assert complete_cycle(c,root,{**review,"roster":roster+["academy-absent"],"home_alliances":{**review["home_alliances"],"academy-absent":academy}}).status_code==409
+        assert complete_cycle(c,root,{**review,"roster":roster+["academy-absent"],"home_alliances":{**review["home_alliances"],"academy-absent":aid}}).status_code==409
+        assert complete_cycle(c,root,{**review,"home_alliances":{**review["home_alliances"],"visitor":"outside"}}).status_code==409
+    if kind=="bear_trap":
+        assert complete_cycle(c,root,{**review,"expected_sessions":len(keys)+1}).status_code==409
+    else:
+        assert c.post(root+"/publish",json={**review,"expected_sessions":len(keys)+1}).status_code==409
+    assert complete_cycle(c,root,{**review,"revisions":{}}).status_code==409
+    assert complete_cycle(c,root,{**review,"excused":["present"]}).status_code==409
+    assert complete_cycle(c,root,{**review,"roster":roster+["outside-group"]}).status_code==409
     assert c.get(root+"/editor").json()["status"]=="draft"
-    response=c.post(root+"/publish",json=review)
+    response=complete_cycle(c,root,review)
     assert response.status_code==200,response.text
     expected={"present":"positive","visitor":"positive","absent":"negative","excused":"excused","no-duty":"no_duty"}
     if kind=="bear_trap":
@@ -166,12 +170,17 @@ def test_finalize_complete_attendance(authenticated_client, settings, kind):
     assert report(settings.database_path,gid,aid,date(2026,11,25),date(2026,11,25))["published_events"]==0
     review["revisions"]={s["id"]:s["revision"] for s in reopened["sessions"]}
     review["excused"]=["excused","absent"]
-    response=c.post(root+"/publish",json=review)
+    response=complete_cycle(c,root,review)
     assert response.status_code==200,response.text
     assert next(r for r in response.json()["completion"] if r["fid"]=="absent")["outcome"]=="excused"
     assert c.post(root+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
-    assert c.post(root+"/publish").status_code==200
-    assert c.get(root+"/editor").json()["completion"]==[]
+    assert publish_saved(c,root).status_code==409
+    assert publish_saved(c,root,allow_downgrade=True,homes=review.get("home_alliances") if kind=="bear_trap" else None).status_code==200
+    completion=c.get(root+"/editor").json()["completion"]
+    if kind=="bear_trap":
+        assert all(r["outcome"]=="positive" and not r["roster_member"] for r in completion)
+    else:
+        assert completion==[]
 
 
 def test_foundry_cycle_registration_and_zero_vs_missing(authenticated_client, settings):
@@ -187,7 +196,7 @@ def test_foundry_cycle_registration_and_zero_vs_missing(authenticated_client, se
     root = f"/api/v1/groups/{gid}/events/{eid}"
     def row(fid, score, role="main"):
         return {"fid":fid,"nickname":fid,"registration":"registered","role":role,
-                "attendance":"confirmed_present","metrics":{} if score is None else {"personal_points":score}}
+                "attendance":"confirmed_present" if score is not None and score>0 else "unknown","metrics":{} if score is None else {"personal_points":score}}
     ids = []
     for key in ("legion_1","legion_2"):
         result = c.post(root+"/sessions", json={"session_key":key,"started_at":"2026-11-29T18:00:00Z"})
@@ -207,13 +216,14 @@ def test_foundry_cycle_registration_and_zero_vs_missing(authenticated_client, se
     draft = next(r for r in c.get(listing).json()["items"] if r["id"] == eid)
     assert (draft["participant_count"], draft["participant_label"], draft["participant_complete"]) == (3, "Registered", True)
     review={"roster":roster,"expected_sessions":2,"revisions":dict.fromkeys(ids,1)}
+    # Old API must not implicitly attest the evidence. The new review is explicit.
     assert c.post(root+"/publish",json=review).status_code==409
     assert save(ids[0],1,l1).status_code==200
     review["revisions"][ids[0]]=2
     assert c.post(root+"/publish",json=review).status_code==409
     assert save(ids[1],1,l2).status_code==200
     review["revisions"][ids[1]]=2
-    assert c.post(root+"/publish",json=review).status_code==200
+    assert complete_cycle(c,root,review).status_code==200
     data=report(settings.database_path,gid,aid,date(2026,11,29),date(2026,11,29))
     event=data["events"][0]
     assert event["activity_cells"]=={"attended":"positive","both":"present_no_show","no-show":"no_show","unselected":"not_registered"}
@@ -248,12 +258,12 @@ def test_foundry_partial_result_does_not_infer_cycle_absence(authenticated_clien
     rows=[{"fid":fid,"nickname":fid,"registration":"registered","role":"main"} for fid in ("selected","scored")]
     payload={"revision":0,"rows":rows,"registration_complete":True,"foundry_details":{"main_count":2,"substitute_count":0}}
     assert c.put(root+"/sessions/"+sid,json=payload).status_code==200
-    assert c.post(root+"/publish").status_code==409
+    assert publish_saved(c,root).status_code==409
     rows[0]["metrics"]={"personal_points":0}
     rows[1]["metrics"]={"personal_points":10}
     payload.update(revision=1,results_complete=True)
     assert c.put(root+"/sessions/"+sid,json=payload).status_code==200
-    assert c.post(root+"/publish").status_code==200
+    assert publish_saved(c,root).status_code==200
     event=report(settings.database_path,gid,aid,date(2026,11,29),date(2026,11,29))["events"][0]
     assert event["activity_cells"]=={"selected":"unknown","scored":"positive"}
     assert event["metrics"]["attendance"]["negative"]==0
@@ -276,7 +286,7 @@ def test_canyon_registration_counts_and_draft_gate(authenticated_client, setting
     assert result["sessions"][0]["foundry_details"]["main_count"] == 1
     assert result["sessions"][0]["registration_complete"]
     with pytest.raises(ValueError, match="Registration alone must remain a draft"):
-        event_editor.publish(path,gid,eid)
+        event_editor.publish_legions(path,gid,eid,event_editor.LegionPublication(mode="partial",revisions={sid:1}))
     assert event_editor.read(path,gid,eid)["status"] == "draft"
 
 
@@ -305,7 +315,7 @@ def test_complete_ranking_missing_and_zero_are_no_show(authenticated_client,sett
         revisions[sid]=1
     review={"roster":roster,"expected_sessions":2,"revisions":revisions}
     assert c.post(root+"/publish",json=review).status_code==409
-    assert c.post(root+"/publish").status_code==200
+    assert publish_saved(c,root).status_code==200
     partial=report(settings.database_path,gid,aid,date(2026,11,28),date(2026,11,28))
     missing=next(p for p in partial["players"] if p["fid"]=="missing")
     assert missing["metrics"][kind]["reliability"]["unknown"]==1
@@ -316,7 +326,7 @@ def test_complete_ranking_missing_and_zero_are_no_show(authenticated_client,sett
     payload["results_complete"]=True
     assert c.put(root+"/sessions/"+ids[0],json=payload).status_code==200
     review["revisions"]={s["id"]:s["revision"] for s in c.get(root+"/editor").json()["sessions"]}
-    result=c.post(root+"/publish",json=review)
+    result=complete_cycle(c,root,review)
     assert result.status_code==200,result.text
     data=report(settings.database_path,gid,aid,date(2026,11,28),date(2026,11,28))
     assert data["events"][0]["activity_cells"]=={"present":"positive","zero":"no_show","missing":"no_show","not-registered":"not_registered"}
@@ -372,7 +382,7 @@ def test_single_legion_evidence_attestation_is_atomic(authenticated_client, sett
         rows=[{"fid":fid,"nickname":fid,"registration":"registered","role":"main","metrics":{"personal_points":100} if i==0 else {}}]
         assert c.put(root+"/sessions/"+sid,json={"revision":0,"rows":rows,"foundry_details":{"main_count":1,"substitute_count":0}}).status_code==200
     review={"roster":["a","b","missing"],"expected_sessions":2,"revisions":dict.fromkeys(ids,1),"confirm_legion_evidence":True}
-    assert c.post(root+"/publish",json=review).status_code==409
+    assert complete_cycle(c,root,review).status_code==409
     draft=c.get(root+"/editor").json()
     assert draft["status"]=="draft" and all(not s["registration_complete"] and not s["results_complete"] for s in draft["sessions"])
     rows=[{"fid":"b","nickname":"b","registration":"registered","role":"main","metrics":{"personal_points":200}}]
@@ -380,16 +390,16 @@ def test_single_legion_evidence_attestation_is_atomic(authenticated_client, sett
         return c.put(root+"/sessions/"+ids[1],json={"revision":revision,"rows":rows,"foundry_details":{"main_count":count,"substitute_count":0}})
     assert save_second(1,rows,2).status_code==200
     review["revisions"][ids[1]]=2
-    assert c.post(root+"/publish",json=review).status_code==409
+    assert complete_cycle(c,root,review).status_code==409
     conflict=rows+[{"fid":"missing","nickname":"missing","metrics":{"personal_points":50}}]
     assert save_second(2,conflict,1).status_code==200
     review["revisions"][ids[1]]=3
-    assert c.post(root+"/publish",json=review).status_code==409
+    assert complete_cycle(c,root,review).status_code==409
     assert save_second(3,rows,1).status_code==200
-    assert c.post(root+"/publish",json=review).status_code==409  # stale revision
+    assert complete_cycle(c,root,review).status_code==409  # stale revision
     review["revisions"][ids[1]]=4
     assert c.post(root+"/publish",json={**review,"confirm_legion_evidence":False}).status_code==409
-    result=c.post(root+"/publish",json=review)
+    result=complete_cycle(c,root,review)
     assert result.status_code==200,result.text
     state=result.json()
     assert state["status"]=="published" and all(s["registration_complete"] and s["results_complete"] for s in state["sessions"])

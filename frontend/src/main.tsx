@@ -6,6 +6,7 @@ import { GroupProvider } from "./lib/group-context";
 import "./styles.css";
 import "./overview-theme.css";
 import "./calendar-theme.css";
+import "./players-theme.css";
 
 function SessionWorkspace(){
   const {role}=useAuth();

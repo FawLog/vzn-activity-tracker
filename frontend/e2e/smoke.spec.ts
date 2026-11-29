@@ -915,6 +915,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const rankingFilters=page.getByRole("group",{name:"Ranking filters",exact:true});
   await expect(rankingFilters).toHaveCSS("border-radius","16px");
   await expect(rankingFilters.getByLabel("Find player",{exact:true})).toHaveCSS("border-radius","12px");
+  await expect(rankingFilters.getByRole("combobox",{name:"Scope",exact:true})).toHaveCount(1);
+  await expect(rankingFilters.getByRole("combobox",{name:"Scope",exact:true})).toHaveCSS("border-radius","12px");
   const overallCoverage=page.getByRole("region",{name:"Overall evidence coverage",exact:true});
   await expect(overallCoverage.locator(".rankings-summary-card")).toHaveCount(4);
   await expect(overallCoverage.locator(".ranking-evidence-provisional")).toHaveText("2");
@@ -1008,8 +1010,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await expectRankingSelection(category);
     if(category==="Contribution")await page.getByLabel("Event / metric").selectOption("bear_damage");
     if(testInfo.project.name==="mobile-390"){
-      const metricWidth=await rankingFilters.getByLabel("Event / metric").evaluate(el=>el.getBoundingClientRect().width);
-      const scopeWidth=await rankingFilters.getByLabel("Scope",{exact:true}).evaluate(el=>el.getBoundingClientRect().width);
+      const metricControl=rankingFilters.getByRole("combobox",{name:/^Event \/ metric/});
+      const scopeControl=rankingFilters.getByRole("combobox",{name:"Scope",exact:true});
+      await expect(metricControl).toHaveCount(1);
+      await expect(scopeControl).toHaveCount(1);
+      const metricWidth=await metricControl.evaluate(el=>el.getBoundingClientRect().width,{},{timeout:5000});
+      const scopeWidth=await scopeControl.evaluate(el=>el.getBoundingClientRect().width,{},{timeout:5000});
       expect(metricWidth).toBeGreaterThanOrEqual(270);
       expect(scopeWidth).toBeGreaterThanOrEqual(270);
     }

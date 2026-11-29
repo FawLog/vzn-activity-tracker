@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("protected group workspace redirects anonymous visitors", async ({ page }, testInfo) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Officer sign-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in", exact:true })).toBeVisible();
   const protectedResponse = await page.request.get("/api/v1/groups");
   expect(protectedResponse.status()).toBe(401);
   await page.screenshot({ path: testInfo.outputPath("login.png"), fullPage: true });
@@ -144,7 +144,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.goto("/players");
   }
   await expect(rosterPlayer).toBeVisible();
-  await expect(page.getByText("Unconfirmed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("row").filter({has:rosterPlayer}).getByText("Unconfirmed", { exact: true })).toBeVisible();
   const affiliation = page.getByLabel("Roster affiliation");
   await affiliation.selectOption("unconfirmed");
   await expect(rosterPlayer).toBeVisible();
@@ -922,4 +922,96 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   page.once("dialog", dialog=>dialog.accept());
   await page.getByRole("button",{name:"Delete event",exact:true}).click();
   await expect(page).toHaveURL(/\/events$/);
+});
+
+
+test("member access renders read-only views and denies direct mutations", async ({page,browser},testInfo)=>{
+  const adminPassword=process.env.E2E_ADMIN_PASSWORD;
+  if(!adminPassword)throw new Error("Missing E2E admin password");
+  const memberPassword="test-only-member-access-"+testInfo.project.name;
+  await page.goto("/login");
+  await page.getByLabel("Password",{exact:true}).fill(adminPassword);
+  await page.getByRole("button",{name:"Sign in",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Operational overview"})).toBeVisible();
+  const auth=await page.request.get("/api/v1/auth/csrf");
+  const csrf=(await auth.json()).csrf_token;
+  const headers={"X-CSRF-Token":csrf};
+  let groups=(await (await page.request.get("/api/v1/groups")).json()).items;
+  if(!groups.length){
+    const made=await page.request.post("/api/v1/onboarding/groups",{headers,data:{name:"WZN",primary_alliance_name:"WZN",primary_alliance_tag:"WZN",primary_alliance_state_id:"1001",combined_statistics:false,assign_legacy_events:false,confirm_legacy_assignment:false}});
+    expect(made.status()).toBe(201);
+    groups=[await made.json()];
+  }
+  const group=groups.find((g:{status:string})=>g.status==="active");
+  expect(group).toBeTruthy();
+  const root="/api/v1/groups/"+group.id;
+  const alliances=(await (await page.request.get(root+"/alliances")).json()).items;
+  const aid=alliances.find((a:{alliance_type:string})=>a.alliance_type==="primary").id;
+  const dates:Record<string,string>={"desktop-1440":"2097-01-11","desktop-1280":"2097-01-12","mobile-390":"2097-01-13"};
+  const day=dates[testInfo.project.name]??"2097-01-14";
+  // Reuse the shared roster fixture across viewport projects; do not leave extra players.
+  const fid="e2e-roster-fid";
+  const nickname="Roster Scout";
+  if((await page.request.get(root+"/players/"+fid)).status()===404){
+    expect((await page.request.post(root+"/players",{headers,data:{fid,nickname}})).status()).toBe(201);
+  }
+  const make=async(type:string)=>{
+    const response=await page.request.post(root+"/alliances/"+aid+"/events",{headers,data:{event_type:type,occurred_on:day}});
+    expect(response.status(),await response.text()).toBe(201);
+    return (await response.json()).id as string;
+  };
+  const draftId=await make("foundry");
+  const publishedId=await make("alliance_championship");
+  const context=await browser.newContext({baseURL:testInfo.project.use.baseURL,viewport:page.viewportSize()??undefined});
+  const viewer=await context.newPage();
+  try{
+    const session=await page.request.get(root+"/events/"+publishedId+"/editor");
+    expect(session.status()).toBe(200);
+    const sid=(await session.json()).sessions[0].id;
+    expect((await page.request.put(root+"/events/"+publishedId+"/sessions/"+sid,{headers,data:{revision:0,rows:[{fid,nickname,registration:"registered"}]}})).status()).toBe(200);
+    expect((await page.request.post(root+"/events/"+publishedId+"/publish",{headers})).status()).toBe(200);
+    await page.goto("/admin?mode=access");
+    await expect(page.getByRole("heading",{name:"Member access",exact:true})).toBeVisible();
+    await page.getByLabel("Alliance group",{exact:true}).selectOption(group.id);
+    await page.getByLabel("Member password",{exact:true}).fill(memberPassword);
+    await page.getByRole("button",{name:/^(Enable member access|Replace member password)$/}).click();
+    await expect(page.getByText("Member access enabled. Previous member sessions have been revoked.",{exact:true})).toBeVisible();
+    await viewer.goto("/login");
+    await viewer.getByLabel("Password",{exact:true}).fill(memberPassword);
+    await viewer.getByRole("button",{name:"Sign in",exact:true}).click();
+    await expect(viewer.getByRole("heading",{name:"Operational overview"})).toBeVisible();
+    await expect(viewer.getByText("Read-only",{exact:true})).toBeVisible();
+    await expect(viewer.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Admin",exact:true})).toHaveCount(0);
+    await viewer.goto("/admin");
+    await expect(viewer).toHaveURL(/\/$/);
+    await viewer.goto("/players");
+    await expect(viewer.getByRole("heading",{name:"Players",exact:true})).toBeVisible();
+    await expect(viewer.getByRole("button",{name:"Add player",exact:true})).toHaveCount(0);
+    await viewer.goto("/calendar");
+    await expect(viewer.getByRole("heading",{name:"Event Calendar",exact:true})).toBeVisible();
+    await expect(viewer.getByRole("button",{name:"Add event",exact:true})).toHaveCount(0);
+    await viewer.goto("/events");
+    await expect(viewer.getByRole("heading",{name:"Event history",exact:true})).toBeVisible();
+    await expect(viewer.getByRole("button",{name:"Import historical event",exact:true})).toHaveCount(0);
+    await expect(viewer.getByLabel("Record status").getByRole("option",{name:"Draft",exact:true})).toHaveCount(0);
+    await viewer.goto("/events/"+publishedId);
+    await expect(viewer.getByRole("heading",{name:"Published results",exact:true})).toBeVisible();
+    const publishedRow=viewer.locator(".published-results").getByRole("row").filter({hasText:fid});
+    await expect(publishedRow).toHaveCount(1);
+    await expect(publishedRow.getByRole("cell",{name:/^Roster Scout\s*e2e-roster-fid$/})).toBeVisible();
+    await expect(publishedRow.getByRole("cell",{name:"Registered",exact:true})).toBeVisible();
+    await expect(viewer.getByRole("button",{name:"Reopen event",exact:true})).toHaveCount(0);
+    await expect(viewer.getByRole("button",{name:"Delete event",exact:true})).toHaveCount(0);
+    await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await viewer.screenshot({path:testInfo.outputPath("member-results.png"),fullPage:true});
+    const memberCsrf=(await (await viewer.request.get("/api/v1/auth/csrf")).json()).csrf_token;
+    expect((await viewer.request.get(root+"/events/"+draftId)).status()).toBe(404);
+    expect((await viewer.request.post(root+"/players",{headers:{"X-CSRF-Token":memberCsrf},data:{fid:"unauthorized",nickname:"Unauthorized"}})).status()).toBe(403);
+    expect((await page.request.delete("/api/v1/admin/member-access",{headers})).status()).toBe(200);
+    expect((await viewer.request.get(root+"/players")).status()).toBe(401);
+  }finally{
+    await context.close();
+    await page.request.delete("/api/v1/admin/member-access",{headers});
+    for(const id of [draftId,publishedId])await page.request.post(root+"/events/"+id+"/manage",{headers,data:{action:"delete",confirmed:true}});
+  }
 });

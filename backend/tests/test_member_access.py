@@ -1,0 +1,89 @@
+from fastapi.testclient import TestClient
+from app.database import connection
+from app.security import token_hash
+from test_api import create_onboarded_group, group_payload
+
+MEMBER_PASSWORD="a long test-only member password"
+NEW_PASSWORD="a different test-only member password"
+
+
+def sign_in(client,password):
+    csrf=client.get("/api/v1/auth/csrf").json()["csrf_token"]
+    return client.post("/api/v1/auth/login",json={"password":password},headers={"X-CSRF-Token":csrf})
+
+
+def test_member_access_is_scoped_read_only_and_revocable(authenticated_client,settings):
+    admin=authenticated_client
+    g=create_onboarded_group(admin); gid=g["id"]
+    other=admin.post("/api/v1/groups",json=group_payload("ABC")).json()["id"]
+    root=f"/api/v1/groups/{gid}"
+    aid=admin.get(root+"/alliances").json()["items"][0]["id"]
+    other_root=f"/api/v1/groups/{other}"
+    other_aid=admin.get(other_root+"/alliances").json()["items"][0]["id"]
+    access="/api/v1/admin/member-access"
+    member=TestClient(admin.app)
+    assert admin.get(access).json()=={"enabled":False,"group_id":None}
+    assert sign_in(member,MEMBER_PASSWORD).status_code==401
+    assert admin.put(access,json={"group_id":gid,"password":"a sufficiently long test password"}).status_code==409
+    assert admin.put(access,json={"group_id":gid,"password":MEMBER_PASSWORD},headers={"X-CSRF-Token":"wrong"}).status_code==403
+    assert admin.put(access,json={"group_id":gid,"password":MEMBER_PASSWORD}).json()=={"enabled":True,"group_id":gid}
+    assert admin.post(root+"/players",json={"fid":"member-fid","nickname":"Member"}).status_code==201
+    assert admin.post(other_root+"/players",json={"fid":"other-fid","nickname":"Private other group"}).status_code==201
+    def scheduled(day):
+        row=admin.post(root+"/calendar",json={"event_type":"alliance_championship","scope":"alliance","alliance_id":aid,"state_id":"1001","starts_at":day,"precision":"date"}).json()["items"][0]
+        linked=admin.post(root+"/calendar/"+row["id"]+"/draft",json={"revision":1,"confirmed":True}).json()["linked"]
+        session=admin.get(root+"/events/"+linked["id"]+"/editor").json()["sessions"][0]
+        return row["id"],linked["id"],session["id"]
+    draft_occ,draft_id,_=scheduled("2026-11-28")
+    pub_occ,pub_id,sid=scheduled("2026-11-27")
+    assert admin.put(root+"/events/"+pub_id+"/sessions/"+sid,json={"revision":0,"rows":[{"fid":"member-fid","nickname":"Member","registration":"registered"}]}).status_code==200
+    assert admin.post(root+"/events/"+pub_id+"/publish").status_code==200
+    login=sign_in(member,MEMBER_PASSWORD)
+    assert login.status_code==200,login.text
+    assert login.json()["role"]=="member"
+    member.headers["X-CSRF-Token"]=login.json()["csrf_token"]
+    assert member.get("/api/v1/auth/session").json()["role"]=="member"
+    with connection(settings.database_path) as db:
+        row=db.execute("SELECT is_authenticated,member_group_id FROM admin_sessions WHERE token_hash=?",(token_hash(member.cookies.get("vzn_session")),)).fetchone()
+        assert tuple(row)==(0,gid)
+        assert MEMBER_PASSWORD not in db.execute("SELECT password_hash FROM member_access").fetchone()[0]
+    assert [g["id"] for g in member.get("/api/v1/groups").json()["items"]]==[gid]
+    assert "last_sync_error" not in member.get(root+"/alliances").json()["items"][0]
+    assert member.get(root+"/players").json()["total"]==1
+    assert member.get(root+"/players/member-fid").status_code==200
+    assert member.get(root+"/players/other-fid").status_code==404
+    assert member.get(other_root).status_code==403
+    assert member.get(other_root+"/players").status_code==403
+    assert member.get(other_root+"/alliances/"+other_aid+"/events").status_code==403
+    assert member.get(root+"/analytics?start=2026-11-01&end=2026-11-30").status_code==200
+    assert member.get(root+"/players/member-fid/activity?start=2026-11-01&end=2026-11-30").status_code==200
+    overview=member.get(root+"/overview").json()
+    assert overview["events"]==overview["published_events"]==1
+    assert [e["id"] for e in overview["recent_events"]]==[pub_id]
+    assert [e["id"] for e in member.get(root+"/alliances/"+aid+"/events").json()["items"]]==[pub_id]
+    assert member.get(root+"/events/"+draft_id).status_code==404
+    assert member.get(root+"/events/"+draft_id+"/editor").status_code==404
+    assert member.get(root+"/events/"+pub_id).status_code==200
+    assert member.get(root+"/events/"+pub_id+"/editor").json()["sessions"][0]["rows"][0]["fid"]=="member-fid"
+    rows=member.get(root+"/calendar?start=2026-11-27&end=2026-11-29").json()["items"]
+    assert "review" not in next(r for r in rows if r["id"]==draft_occ)
+    assert next(r for r in rows if r["id"]==pub_occ)["review"]["event_id"]==pub_id
+    for path in (access,"/api/v1/admin/audit","/api/v1/ocr/status","/api/v1/onboarding",root+"/calendar/"+draft_occ+"/event-link",root+"/calendar/"+draft_occ+"/workspace",root+"/events/"+pub_id+"/calendar",root+"/alliances/"+aid+"/sync"):
+        assert member.get(path).status_code==403,path
+    writes=[("POST",root+"/players",{"fid":"injected","nickname":"Injected"}),("POST",root+"/events/"+pub_id+"/manage",{"action":"reopen","confirmed":True}),("PUT",root+"/events/"+pub_id+"/sessions/"+sid,{"revision":1,"rows":[]}),("POST",root+"/events/"+draft_id+"/publish",None),("PATCH",root,{"name":"Hijacked"}),("PUT",access,{"group_id":other,"password":NEW_PASSWORD}),("DELETE",access,None),("POST",root+"/events/"+draft_id+"/sessions/"+sid+"/ocr/preview",None)]
+    for method,path,payload in writes:
+        response=member.request(method,path,**({"json":payload} if payload is not None else {}))
+        assert response.status_code==403,(path,response.text)
+    assert admin.get(root+"/events/"+pub_id).json()["status"]=="published"
+    assert admin.put(access,json={"group_id":gid,"password":NEW_PASSWORD}).status_code==200
+    assert member.get(root+"/players").status_code==401
+    assert sign_in(member,MEMBER_PASSWORD).status_code==401
+    login=sign_in(member,NEW_PASSWORD); assert login.status_code==200
+    member.headers["X-CSRF-Token"]=login.json()["csrf_token"]
+    assert member.post("/api/v1/auth/logout").status_code==204
+    assert member.get(root+"/players").status_code==401
+    login=sign_in(member,NEW_PASSWORD); assert login.status_code==200
+    assert admin.delete(access).status_code==200
+    assert member.get(root+"/players").status_code==401
+    assert admin.get("/api/v1/auth/session").json()["role"]=="admin"
+    member.close()

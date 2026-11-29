@@ -37,8 +37,8 @@ export function LoginPage() {
         <div className="login-panel__rule" />
         <span className="system-state system-state--large"><i />System operational</span>
         <div className="login-panel__copy">
-          <h1>Officer sign-in</h1>
-          <p>Use the administrator credentials configured for this installation.</p>
+          <h1>Sign in</h1>
+          <p>Enter your administrator or alliance member password.</p>
         </div>
         <form onSubmit={submit} className="login-form">
           <label htmlFor="password">Password</label>

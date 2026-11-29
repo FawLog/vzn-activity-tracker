@@ -1,3 +1,4 @@
+import { useAuth } from "../lib/auth";
 import { EventIcon } from "../components/EventIcon";
 import { CalendarPlus, CheckCircle2, UserPlus, Shield } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -18,6 +19,7 @@ function AllianceEmblem({url,tag}:{url:string|null;tag:string}){
   return <div className="alliance-emblem">{allowed&&!failed?<img src={url!} alt={tag+" alliance flag"} onError={()=>setFailed(true)} />:<div className="alliance-emblem-fallback" role="img" aria-label={tag+" alliance emblem unavailable"}><Shield size={25} aria-hidden="true"/><span>{tag}</span></div>}</div>;
 }
 export function OverviewPage() {
+  const {canEdit}=useAuth();
   const { selectedGroup, selectedAlliance, alliances } = useGroupContext();
   const [data, setData] = useState<OverviewData | null>(null);
   const [error, setError] = useState("");
@@ -30,7 +32,7 @@ export function OverviewPage() {
     return ()=>{live=false};
   }, [selectedGroup, selectedAlliance]);
 
-  if (!selectedGroup) return <div className="page"><PageHeader title="Operational overview" description="Set up an alliance group before viewing scoped records." /><EmptyState title="No active group" description="Create the first primary alliance to start the evidence record." action={<button className="button button--primary" onClick={() => navigate("/onboarding")}>Start setup</button>} /></div>;
+  if (!selectedGroup) return <div className="page"><PageHeader title="Operational overview" description="Set up an alliance group before viewing scoped records." /><EmptyState title="No active group" description="Create the first primary alliance to start the evidence record." action={canEdit&&<button className="button button--primary" onClick={() => navigate("/onboarding")}>Start setup</button>} /></div>;
 
   const alliance=data?.alliance;
   const tag=alliance?.external_tag??selectedAlliance?.tag??"—";
@@ -59,7 +61,7 @@ export function OverviewPage() {
 
       <UpcomingEvents key={selectedGroup.id} groupId={selectedGroup.id} alliances={alliances} selectedAllianceId={selectedAlliance?.id} now={now}/>
       <AllianceAnalytics key={selectedGroup.id+":"+selectedAlliance?.id} groupId={selectedGroup.id} allianceId={selectedAlliance?.id??""} allianceLabel={selectedAlliance?.tag??"Selected alliance"}/>
-      {!data?.published_events&&<section className="foundation-banner">
+      {canEdit&&!data?.published_events&&<section className="foundation-banner">
         <div className="foundation-banner__content">
           <h2>The intelligence picture starts with verified records</h2>
           <p>Add alliance players and enter scheduled event data to build a trusted, reviewable history. Missing evidence is never converted to zero.</p>
@@ -72,9 +74,9 @@ export function OverviewPage() {
       {error ? <ErrorState message={error} /> : !data ? <LoadingState /> : (
         <div className="analytics-recent">
           <section className="data-panel">
-            <SectionHeader title="Recent event records" description="Actual drafts and published records, most recent first." action={<button className="button button--quiet" onClick={() => navigate("/events")}>Event history</button>} />
+            <SectionHeader title="Recent event records" description={canEdit?"Actual drafts and published records, most recent first.":"Published records, most recent first."} action={<button className="button button--quiet" onClick={() => navigate("/events")}>Event history</button>} />
             {data.recent_events.length === 0 ? (
-              <EmptyState compact title="No events yet" description="Enter data from a scheduled event in Calendar. Historical records are available in Event history." action={<button className="button button--secondary" onClick={() => navigate("/calendar")}>Open calendar</button>} />
+              <EmptyState compact title="No events yet" description={canEdit?"Enter data from a scheduled event in Calendar. Historical records are available in Event history.":"Published results will appear here when reviewed by an officer."} action={<button className="button button--secondary" onClick={() => navigate("/calendar")}>Open calendar</button>} />
             ) : (
               <div className="table-wrap">
                 <table>

@@ -1,0 +1,34 @@
+import {useEffect,useState} from "react";
+import {api} from "../lib/api";
+import type {ManualEvent} from "../lib/types";
+import {CanyonSummaryView} from "./CanyonSummaryView";
+import {ErrorState,LoadingState,EmptyState} from "./Feedback";
+
+const labels:Record<string,string>={personal_points:"Personal points",damage:"Damage",rank:"Rank",points:"Points",missions_completed:"Completed",missions_accepted:"Accepted"};
+const name=(value:string)=>value.replaceAll("_"," ").replace(/^./,s=>s.toUpperCase());
+const metricsByType:Record<string,string[]>={foundry:["personal_points","rank"],canyon:["personal_points","rank"],bear_trap:["damage"],alliance_mobilization:["missions_completed","missions_accepted","points"],alliance_championship:[]};
+export function PublishedEventResults({groupId,eventId}:{groupId:string;eventId:string}){
+  const [event,setEvent]=useState<ManualEvent|null>(null);
+  const [error,setError]=useState("");
+  useEffect(()=>{let live=true;api.eventEditor(groupId,eventId).then(r=>{if(live)setEvent(r)}).catch(e=>{if(live)setError(e.message)});return()=>{live=false}},[groupId,eventId]);
+  if(error)return <ErrorState message={error}/>;
+  if(!event)return <LoadingState label="Loading published results"/>;
+  if(!event.sessions.length)return <EmptyState title="No session results" description="No published session evidence is available."/>;
+  const battle=event.event_type==="foundry"||event.event_type==="canyon";
+  const registration=battle||event.event_type==="alliance_championship";
+  const attendance=battle||event.event_type==="bear_trap";
+  return <section className="data-panel data-panel--page published-results">
+    <div className="section-header"><div><h2>Published results</h2><p>Reviewed event records · read-only</p></div></div>
+    {event.sessions.map(s=>{
+      const metrics=(metricsByType[event.event_type]??[]).filter(key=>s.rows.some(r=>r.metrics[key]!==undefined));
+      const rows=[...s.rows].sort((a,b)=>(a.metrics.rank??Infinity)-(b.metrics.rank??Infinity)||((b.metrics.personal_points??b.metrics.damage??b.metrics.points??-1)-(a.metrics.personal_points??a.metrics.damage??a.metrics.points??-1))||a.nickname.localeCompare(b.nickname));
+      return <section className="manual-review" key={s.id}><h3>{name(s.session_key)}</h3>
+        {s.foundry_details?.canyon_summary&&<CanyonSummaryView summary={s.foundry_details.canyon_summary}/>}
+        {event.event_type==="foundry"&&s.foundry_details?.outcome&&<p>{name(s.foundry_details.outcome)} · {s.foundry_details.own_score?.toLocaleString()??"—"} / {s.foundry_details.opponent_score?.toLocaleString()??"—"}</p>}
+        <p>{s.rows.length} reviewed rows{battle&&!s.results_complete?" · Partial ranking":""}</p>
+        <div className="table-wrap"><table><thead><tr><th>Player</th>{registration&&<th>Registration</th>}{battle&&<th>Role</th>}{attendance&&<th>Recorded attendance</th>}{metrics.map(k=><th key={k} className="number-cell">{labels[k]??name(k)}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.fid}><td>{r.nickname}<small className="table-subline mono">{r.fid}</small></td>{registration&&<td>{name(r.registration)}</td>}{battle&&<td>{r.role?name(r.role):"—"}</td>}{attendance&&<td>{r.attendance?name(r.attendance):"—"}</td>}{metrics.map(k=><td className="number-cell" key={k}>{r.metrics[k]?.toLocaleString()??"—"}</td>)}</tr>)}</tbody></table></div>
+      </section>
+    })}
+    {!!event.completion?.length&&<section className="manual-review"><h3>Final attendance</h3><div className="table-wrap"><table><thead><tr><th>Player</th><th>Outcome</th></tr></thead><tbody>{event.completion.map(r=><tr key={r.fid}><td>{r.nickname}</td><td>{({positive:"Present",negative:"Absent",excused:"Excused",no_duty:"No duty"} as Record<string,string>)[r.outcome]??name(r.outcome)}</td></tr>)}</tbody></table></div></section>}
+  </section>;
+}

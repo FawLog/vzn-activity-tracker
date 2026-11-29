@@ -18,10 +18,10 @@ import { PlayerProfilePage } from "./pages/PlayerProfilePage";
 import { PlayersPage } from "./pages/PlayersPage";
 import { RankingsPage } from "./pages/RankingsPage";
 
-function Protected({ children }: { children: ReactNode }) {
-  const { authenticated, loading } = useAuth();
-  useEffect(() => { if (!loading && !authenticated) navigate("/login"); }, [authenticated, loading]);
-  if (loading || !authenticated) return <div className="page"><LoadingState label="Verifying access" /></div>;
+function Protected({ children, adminOnly=false }: { children: ReactNode; adminOnly?:boolean }) {
+  const { authenticated, loading, canEdit } = useAuth();
+  useEffect(() => { if (!loading && !authenticated) navigate("/login"); else if(!loading&&adminOnly&&!canEdit)navigate("/"); }, [authenticated, loading, adminOnly, canEdit]);
+  if (loading || !authenticated || adminOnly&&!canEdit) return <div className="page"><LoadingState label="Verifying access" /></div>;
   return children;
 }
 
@@ -41,9 +41,9 @@ export default function App() {
   if (path === "/login") return <LoginPage />;
   let content: ReactNode;
   if (path === "/") content = <Protected><OverviewPage /></Protected>;
-  else if (path === "/onboarding") content = <Protected><OnboardingPage /></Protected>;
-  else if (path === "/groups/new") content = <Protected><CreateGroupPage /></Protected>;
-  else if (path === "/groups") content = <Protected><GroupsPage /></Protected>;
+  else if (path === "/onboarding") content = <Protected adminOnly><OnboardingPage /></Protected>;
+  else if (path === "/groups/new") content = <Protected adminOnly><CreateGroupPage /></Protected>;
+  else if (path === "/groups") content = <Protected adminOnly><GroupsPage /></Protected>;
   else if (path === "/players") content = <Protected><PlayersPage /></Protected>;
   else if (path.startsWith("/players/")) content = <Protected><PlayerProfilePage fid={decodeURIComponent(path.slice(9))} /></Protected>;
   else if (path === "/calendar") content = <Protected><CalendarPage key={search} /></Protected>;
@@ -51,7 +51,7 @@ export default function App() {
   else if (path.startsWith("/events/")) content = <Protected><EventDetailPage id={decodeURIComponent(path.slice(8))} /></Protected>;
   else if (path === "/activity") content = <Protected><ActivityPage /></Protected>;
   else if (path === "/rankings") content = <Protected><RankingsPage /></Protected>;
-  else if (path === "/admin") content = <Protected><AdminPage /></Protected>;
+  else if (path === "/admin") content = <Protected adminOnly><AdminPage /></Protected>;
   else content = <NotFoundPage />;
   return <AppShell path={path}>{content}</AppShell>;
 }

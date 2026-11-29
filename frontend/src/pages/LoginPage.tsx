@@ -30,14 +30,13 @@ export function LoginPage() {
   };
 
   return (
-    <main className="login-page">
-      <div className="login-page__contours" aria-hidden="true" />
-      <section className="login-panel">
+    <main className="login-page login-theme">
+      <section className="login-panel" aria-labelledby="login-heading">
         <Brand />
         <div className="login-panel__rule" />
-        <span className="system-state system-state--large"><i />System operational</span>
+        
         <div className="login-panel__copy">
-          <h1>Sign in</h1>
+          <h1 id="login-heading">Sign in</h1>
           <p>Enter your administrator or alliance member password.</p>
         </div>
         <form onSubmit={submit} className="login-form">
@@ -50,20 +49,22 @@ export function LoginPage() {
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="current-password"
               required
+              aria-invalid={Boolean(error)}
+              aria-describedby={error?"login-error":undefined}
               autoFocus
             />
             <button type="button" onClick={() => setVisible((value) => !value)} aria-label={visible ? "Hide password" : "Show password"}>
               {visible ? <EyeOff /> : <Eye />}
             </button>
           </div>
-          {error && <div className="form-message form-message--error" role="alert">{error}</div>}
+          {error && <div id="login-error" className="form-message form-message--error" role="alert">{error}</div>}
           <button className="button button--primary button--large" type="submit" disabled={submitting}>
             {submitting ? "Signing in…" : "Sign in"}
           </button>
         </form>
-        <button className="back-link" onClick={() => navigate("/")}><ArrowLeft size={20} />Return to overview</button>
+        <button className="back-link" onClick={() => navigate("/")}><ArrowLeft size={16} />Return to overview</button>
+        <div className="login-security"><LockKeyhole size={16} aria-hidden="true"/>Protected by server-side sessions and CSRF validation.</div>
       </section>
-      <div className="login-security"><LockKeyhole size={20} />Protected by server-side sessions and CSRF validation.</div>
     </main>
   );
 }

@@ -11,6 +11,8 @@ import "./activity-theme.css";
 import "./rankings-theme.css";
 import "./events-theme.css";
 import "./groups-theme.css";
+import "./admin-theme.css";
+import "./login-theme.css";
 
 function SessionWorkspace(){
   const {role}=useAuth();

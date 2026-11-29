@@ -28,14 +28,14 @@ export function MemberAccessPanel({onChanged}:{onChanged:()=>void}){
     finally{setBusy(false)}
   };
   return <><SectionHeader title="Member access" description="A separate shared password for read-only access to one alliance group."/>
-    <div className="member-access-summary"><span className={access?.enabled?"member-access-enabled":"member-access-disabled"}>{access?access.enabled?"Enabled":"Disabled":"Loading access…"}</span>{access?.enabled&&<strong>{scope??access.group_id}</strong>}</div>
-    <p>Members can view the roster, calendar, published results and activity. They cannot edit records or access drafts, other groups, or Administration.</p>
+    <div className="member-access-summary"><span className={!access?"member-access-loading":access.enabled?"member-access-enabled":"member-access-disabled"}>{access?access.enabled?"Enabled":"Disabled":"Loading access…"}</span>{access?.enabled&&<strong>{scope??access.group_id}</strong>}</div>
+    <p className="member-access-description">Members can view the roster, calendar, published results and activity. They cannot edit records or access drafts, other groups, or Administration.</p>
     <form className="record-form" onSubmit={save}>
       <label>Alliance group<select aria-label="Alliance group" value={groupId} onChange={e=>setGroupId(e.target.value)} disabled={busy||!access} required>{groups.filter(g=>g.status==="active").map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
       <label>Member password<input aria-label="Member password" type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} minLength={14} maxLength={512} required disabled={busy||!access}/><small>At least 14 characters. Use a password different from your admin password. The password cannot be retrieved after saving.</small></label>
-      {access?.enabled&&<p>Saving a new password or changing the group signs out all current members.</p>}
+      {access?.enabled&&<p className="admin-form-note member-access-warning">Saving a new password or changing the group signs out all current members.</p>}
       {error&&<Notice tone="error">{error}</Notice>}{message&&<Notice tone="success">{message}</Notice>}
-      <div className="button-row"><button type="submit" className="button button--primary" disabled={busy||!access||!groupId}>{access?.enabled?"Replace member password":"Enable member access"}</button>{access?.enabled&&<button type="button" className="button button--secondary" disabled={busy} onClick={()=>void disable()}>Disable member access</button>}</div>
+      <div className="button-row"><button type="submit" className="button button--primary" disabled={busy||!access||!groupId}>{access?.enabled?"Replace member password":"Enable member access"}</button>{access?.enabled&&<button type="button" className="button button--secondary member-access-revoke" disabled={busy} onClick={()=>void disable()}>Disable member access</button>}</div>
     </form>
   </>;
 }

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { api, type OcrPreview } from "../lib/api";
 import { parseScreenshot, normalizeName, type FoundryImportInfo } from "../lib/ocrParser";
-import { matchPlayer } from "../lib/ocrMatching";
+import { matchPlayerWithRemembered,readRememberedNames,storeRememberedNames,clearRememberedNames } from "../lib/ocrMatching";
 import { reviewImportState, reviewRowIssue, canyonReviewRows, type ReviewRow } from "../lib/ocrReview";
 import type { Player } from "../lib/types";
 import {CanyonSummaryView} from "./CanyonSummaryView";
@@ -162,8 +162,9 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
       const overlap=new Set(page.rows.flatMap(r=>[...(knownRoles.get(normalizeName(r.nickname))??[])]));
       return page.rows.map(r=>{const direct=knownRoles.get(normalizeName(r.nickname));const role=direct?.size===1?[...direct][0]:!page.rows.some(v=>v.role)&&overlap.size===1?[...overlap][0]:undefined;return r.role||!role?r:{...r,role}});
     });
+    const remembered=readRememberedNames(groupId);
     for(const row of foundryResults?canyonReviewRows(batchRows,ends.length===1?ends[0]:undefined):batchRows){
-      const match=row.unreadableName?{fid:"",match:"unknown" as const}:matchPlayer(row.nickname,players);
+      const match=row.unreadableName?{fid:"",match:"unknown" as const}:matchPlayerWithRemembered(row.nickname,players,remembered);
       const key=normalizeName(row.nickname)+":"+JSON.stringify([row.damage,row.completed,row.total,row.points,row.role,row.rank]);
       const existing=unique.get(key);
       if(!existing)unique.set(key,{...row,...match,include:true});
@@ -180,6 +181,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
   const resetReview=()=>{baseline.current="[]";setReviewRows([]);setParseWarnings([]);setFoundryInfo({});setMetadataIssues([]);setEmptySources([]);setInitialExactIds(new Set());setShowExact(false)};
   const allowRebuild=()=>JSON.stringify(reviewRows)===baseline.current?Promise.resolve(true):confirmAction({title:"Rebuild OCR review?",message:"Changing this screenshot batch will reset manual corrections in its preview. Saved event results are unchanged.",confirmLabel:"Rebuild review"});
   const [imported,setImported]=useState(0);
+  const [rememberNotice,setRememberNotice]=useState("");
   const done=items.filter(i=>i.status==="done").length;
   const unfinished=items.length-done;
   const canyonSummary=eventType==="canyon_results"?foundryInfo.canyon_summary:undefined;
@@ -209,7 +211,8 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
     operation.current=true;setError("");setRunning(true);
     try{
       await onImport(confirmedRows,foundryReg||foundryResults?foundryInfo:undefined);
-      if(active.current){setImported(confirmedRows.length||-1);resetReview();setItems([])}
+      // Only a successful explicit import can teach aliases, not preview, retry, or selection alone.
+      if(active.current){storeRememberedNames(groupId,reviewRows,players);setImported(confirmedRows.length||-1);resetReview();setItems([])}
     }catch(e){if(active.current)setError(e instanceof Error?e.message:"Import failed")}
     finally{operation.current=false;if(active.current)setRunning(false)}
   };
@@ -237,8 +240,8 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
       {foundryResults&&<div className="ocr-card-score">{r.points===undefined?"Points missing":r.points.toLocaleString("en-US")}<small>Personal points</small></div>}
       {clash&&<small className="ocr-conflict-label">Conflicting results — keep one or correct values</small>}
       {r.include&&issue&&<small className="ocr-conflict-label">{issue}</small>}
-      <OcrPlayerPicker row={r} players={players} onChoose={fid=>editRow(i,{fid,match:fid?"manual":"unknown"})}/>
-      {foundryResults&&r.include&&(r.match==="unknown"||r.match==="suggested")&&r.avatarRegion&&avatarItems.length===1&&<AvatarMatchHint region={r.avatarRegion} image={avatarItems[0].prepared!} players={players} onChoose={fid=>editRow(i,{fid,match:"manual"})}/>}
+      <OcrPlayerPicker row={r} players={players} onChoose={fid=>editRow(i,{fid,match:fid?"manual":"unknown",remembered:false})}/>
+      {foundryResults&&r.include&&(r.match==="unknown"||r.match==="suggested")&&r.avatarRegion&&avatarItems.length===1&&<AvatarMatchHint region={r.avatarRegion} image={avatarItems[0].prepared!} players={players} onChoose={fid=>editRow(i,{fid,match:"manual",remembered:false})}/>}
       {eventType==="bear_trap"&&<label className="ocr-card-field">Damage<input aria-label={"Damage for "+r.nickname} type="number" min={1} value={r.damage??""} onChange={e=>editRow(i,{damage:e.target.value?Number(e.target.value):undefined})}/></label>}
       {foundryReg&&<label className="ocr-card-field">Role<select aria-label={"Role for "+r.nickname} value={r.role??""} onChange={e=>editRow(i,{role:(e.target.value||undefined) as ReviewRow["role"]})}><option value="">Confirm role</option><option value="main">Main</option><option value="substitute">Substitute</option></select></label>}
       {foundryResults&&<details className="ocr-metric-editor" open={needsMetrics||undefined}><summary>Edit rank / points</summary><div className="ocr-card-metrics">
@@ -257,6 +260,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
     <p className="manual-help">Select screenshots from this session. Images are sent to Google Vision one at a time. This preview does not change player results or publish the event.</p>
     {imported!==0&&<p role="status">{imported>0?"Imported and saved "+imported+" players.":"Imported and saved "+(eventType==="foundry_results"?"Foundry":"Canyon")+" battle summary."} Event remains a draft.</p>}
     {error&&<p role="alert">{error}</p>}
+    <details><summary>Remembered OCR names</summary><p className="manual-help">Successful imports remember confirmed name variants in this browser for this group for up to 90 days. They are not shared across devices. Conflicting names stay unresolved.</p><button type="button" className="button button--quiet" disabled={running||disabled} onClick={()=>setRememberNotice(clearRememberedNames(groupId)?"Remembered names cleared for future recognition. Current review is unchanged.":"Could not clear remembered names.")}>Forget remembered names</button>{rememberNotice&&<p role="status">{rememberNotice}</p>}</details>
     {config&&!config.configured&&<p className="manual-help">Google Vision is not configured on the server.</p>}
     {config?.configured&&<>
       <div className="ocr-upload"><input ref={fileInput} className="ocr-native-file" aria-label="Choose screenshots" type="file" accept="image/png,image/jpeg" multiple disabled={disabled||running} onChange={e=>{
@@ -281,7 +285,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
         {!running&&(reviewRows.length>0||!!canyonSummary||!!foundryReport)&&<fieldset disabled={disabled||running} className="ocr-review-panel">
           <legend>Review recognition</legend>
           <div className="ocr-review-counts" role="status">
-            <span>{clean.length} exact matches ready</span><span>{suggested.length} suggested</span><span>{issues.length} need correction</span><span>{reviewRows.filter(r=>!r.include).length} excluded</span>
+            <span>{clean.filter(({r})=>!r.remembered).length} exact matches ready</span>{clean.some(({r})=>r.remembered)&&<span>{clean.filter(({r})=>r.remembered).length} remembered matches ready</span>}<span>{suggested.length} suggested</span><span>{issues.length} need correction</span><span>{reviewRows.filter(r=>!r.include).length} excluded</span>
           </div>
           <p className="manual-help">{reviewRows.length} distinct recognized rows · {summary.rows.length} matched unique players.</p>
           {canyonSummary&&<CanyonSummaryView summary={canyonSummary}/>}

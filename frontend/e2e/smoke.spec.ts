@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { basename, resolve, dirname } from "node:path";
-import { existsSync } from "node:fs";
+import { existsSync,readFileSync } from "node:fs";
 
 // Seed confirmed membership only in the isolated local browser test database.
 // Never infer membership in the application or mutate an external test target.
@@ -1180,7 +1180,13 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     context.fillStyle="#123456";context.fillRect(0,0,32,24);
     return canvas.toDataURL("image/png").split(",")[1];
   }),"base64");
-  await chooser.setFiles([{name:"first.png",mimeType:"image/png",buffer:raster},{name:"second.png",mimeType:"image/png",buffer:raster}]);
+  const secondRaster=Buffer.from(await page.evaluate(()=>{
+    const canvas=document.createElement("canvas");canvas.width=32;canvas.height=24;
+    const context=canvas.getContext("2d");if(!context)throw new Error("Canvas unavailable");
+    context.fillStyle="#654321";context.fillRect(0,0,32,24);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }),"base64");
+  await chooser.setFiles([{name:"first.png",mimeType:"image/png",buffer:raster},{name:"second.png",mimeType:"image/png",buffer:secondRaster}]);
   await expect(registrationImport.getByText("2 screenshots selected",{exact:true})).toBeVisible();
   await expect(registrationImport.locator(".ocr-preview-status--pending")).toHaveCount(2);
   await expect(registrationImport.locator(".ocr-preview-status--pending").first()).toHaveCSS("color","rgb(166, 166, 173)");
@@ -1238,6 +1244,16 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByLabel("Roster Scout Attendance")).toHaveValue("unknown");
   await expect(page.getByLabel("Roster Scout Registered",{exact:true})).not.toBeChecked();
   await expect(reviewImport).toBeEnabled();
+  await expect.poll(()=>registrationImport.locator(".ocr-review-table").first().evaluate(el=>el.scrollWidth<=el.clientWidth+1||window.innerWidth>820)).toBe(true);
+  await registrationImport.getByText("OCR diagnostics",{exact:true}).click();
+  const [diagnostics]=await Promise.all([page.waitForEvent("download"),registrationImport.getByRole("button",{name:"Export OCR diagnostics"}).click()]);
+  expect(diagnostics.suggestedFilename()).toBe("vzn-ocr-diagnostics.json");
+  const diagnosticPath=await diagnostics.path();
+  const exported=JSON.parse(readFileSync(diagnosticPath,"utf8"));
+  expect(exported.format).toBe("vzn-ocr-diagnostics");
+  expect(exported.pages.map((p:{name:string})=>p.name)).toEqual(["first.png","second.png"]);
+  expect(exported.pages[0].preview.tokens.length).toBeGreaterThan(0);
+  await registrationImport.getByText("OCR diagnostics",{exact:true}).click();
   await page.screenshot({path:testInfo.outputPath("ocr-review-by-exception.png")});
   const [ocrSave]=await Promise.all([
     page.waitForResponse(r=>r.request().method()==="PUT"&&/\/events\/[^/]+\/sessions\/[^/]+$/.test(r.url())),
@@ -1250,6 +1266,14 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(registrationImport.getByText("Imported and saved 1 players. Event remains a draft.")).toBeVisible();
   await expect(registrationImport.getByText("No screenshots selected",{exact:true})).toBeVisible();
   await expect(page.getByLabel("Roster Scout Registered",{exact:true})).toBeChecked();
+  // A byte-identical image in the same authenticated session reuses
+  // recognized tokens, but still opens a fresh review and never auto-imports.
+  await registrationImport.locator("input[type=file]").setInputFiles({name:"same-bytes.png",mimeType:"image/png",buffer:raster});
+  await registrationImport.getByRole("button",{name:"Recognize screenshots"}).click();
+  await expect(registrationImport.getByText("done · cached",{exact:true})).toBeVisible();
+  expect(ocrCalls).toBe(3);
+  await expect(registrationImport.getByRole("group",{name:"Review recognition"})).toBeVisible();
+  await registrationImport.getByRole("button",{name:"Clear screenshots"}).click();
   // Restore the original unregistered fixture for the manual-results test below.
   await page.getByLabel("Roster Scout Registered",{exact:true}).uncheck();
   await page.unroute("**/ocr/preview");

@@ -41,7 +41,7 @@ def test_managed_roster_overview_and_profiles(authenticated_client, settings):
         assert response.json()["total"] == len(expected)
     assert c.get(root + "/players?affiliation=tracked&q=former").json()["total"] == 1
     assert c.get(root + "/players?affiliation=tracked&limit=1").json()["total"] == 4
-    assert c.get(root + "/players?affiliation=tracked", params={"alliance_id": host}).status_code == 404
+    assert c.get(root + "/players", params={"affiliation": "tracked", "alliance_id": host}).status_code == 404
     assert c.get(root + "/players/former?managed=true").status_code == 200
     assert c.get(root + "/players/academy?managed=true").status_code == 404
     assert c.get(root + "/players/unknown?managed=true").status_code == 404

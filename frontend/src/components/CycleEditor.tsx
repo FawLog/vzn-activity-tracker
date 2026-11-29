@@ -10,9 +10,9 @@ import type {Alliance} from "../lib/types";
 import {CycleReconcileEditor} from "./CycleReconcileEditor";
 type Props={onAdvanced?:(type:string)=>void;onEvent?:(type:string)=>void;initialKind?:CycleKind;groupId:string;alliances:Alliance[];preferred?:string;day:string;onClose:()=>void;onSaved:(day:string)=>void};
 export function CycleEditor({initialKind="canyon",onAdvanced,onEvent,groupId,alliances,preferred,day,onClose,onSaved}:Props){
-  const active=alliances.filter(a=>a.group_id===groupId&&a.status==="active");
+  const active=alliances.filter(a=>a.group_id===groupId&&a.status==="active"&&a.alliance_type==="primary");
   const [kind,setKind]=useState<CycleKind>(initialKind);
-  const [owner,setOwner]=useState(active.find(a=>a.id===preferred)?.id??active[0]?.id??"");
+  const owner=active.find(a=>a.id===preferred)?.id??active[0]?.id??"";
   const [anchor,setAnchor]=useState(weekStart(day));
   const [phases,setPhases]=useState<ScheduleFields[]>([]);
   const [count,setCount]=useState(3);
@@ -58,7 +58,7 @@ export function CycleEditor({initialKind="canyon",onAdvanced,onEvent,groupId,all
     <h2>Add event cycle</h2><p>Review every phase. This creates linked calendar entries only, never actual event results.</p>
     <fieldset disabled={busy} className="calendar-editor-fields">
       <label>Event type<select value={"cycle:"+kind} onChange={e=>{const type=e.target.value;if(onEvent){onEvent(type);return;}if(cycleTypes[type]){setKind(cycleTypes[type]);invalidate();}}}>{creationEventOptions.filter(([type])=>onEvent||cycleTypes[type]).map(([type,label])=><option key={type} value={type}>{label}</option>)}</select></label>
-      <label>{kind==="svs"?"State (via active alliance)":"Alliance"}<select value={owner} onChange={e=>{setOwner(e.target.value);invalidate();}}>{active.map(a=><option key={a.id} value={a.id}>{a.tag} · #{a.state_id}</option>)}</select></label>
+      <p className="manual-help">{kind==="svs"?"State":"Primary alliance"}: {active.find(a=>a.id===owner)?.tag??"Not configured"} · #{active.find(a=>a.id===owner)?.state_id??"—"}</p>
       <label>{kind==="svs"?"Preparation starts (Monday, 00:00 UTC)":"Event starts (Monday, 00:00 UTC)"}<input type="date" value={anchor} onChange={e=>{setAnchor(e.target.value);invalidate();}}/></label>
       {canRoll&&<label className="calendar-checkbox"><input type="checkbox" checked={autoRenew} onChange={e=>{setRolling(e.target.checked);setReview("");}}/>Automatically maintain full cycles</label>}
       {!autoRenew&&<label>Cycles to schedule (including first)<input type="number" min={1} max={interval?Math.min(14,1+Math.floor(366/interval)):1} value={count} onChange={e=>{setCount(Number(e.target.value));setReview("");}}/></label>}

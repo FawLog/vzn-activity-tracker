@@ -29,9 +29,9 @@ export type CanyonTeam={rank:number;state:string;legion:number;tag:string;name:s
 export type CanyonStat={label:string;value:string;mvp?:string;mvp_value?:string};
 export type CanyonSummary={rank:number;legion:number;reported_at?:string;teams:CanyonTeam[];stats:CanyonStat[]};
 export type FoundryStat={label:string;value:string;mvp?:string;mvp_value?:number};
-export type FoundryReport={legion?:number;own_tag?:string;own_name?:string;own_state?:string;reported_at?:string;stats:FoundryStat[]};
+export type FoundryReport={legion?:number;own_tag?:string;own_name?:string;own_state?:string;reported_at?:string;ranking_size?:number;stats:FoundryStat[]};
 export type FoundryImportInfo = {foundry_report?:FoundryReport;canyon_summary?:CanyonSummary;main_count?:number;substitute_count?:number;outcome?:"victory"|"defeat";own_score?:number;opponent_score?:number;opponent_state?:string;opponent_tag?:string;opponent_name?:string};
-type ParsedScreenshot = {rows:ParsedRow[];warnings:string[];foundry?:FoundryImportInfo};
+type ParsedScreenshot = {rows:ParsedRow[];warnings:string[];foundry?:FoundryImportInfo;rankingEnd?:number};
 function numericRuns(line:Line):Array<Word & {value:number}> {
   const groups:Word[]=[];
   for(const w of line.words){
@@ -186,7 +186,7 @@ function foundryBattleReport(lines:Line[],sessionKey:string,source:string):Parse
   for(let i=0;i<anchors.length;i++){
     const {l,label}=anchors[i];
     const end=anchors[i+1]?.l.y??heading?.y??Infinity;
-    const region=tally.filter(v=>v.y>=l.y&&v.y<end&&v.y<=l.y+l.height*8);
+    const region=tally.filter(v=>v.y>=l.y&&v.y<end&&v.y<=l.y+l.height*12);
     const mvpLine=region.find(v=>/\bMVP\b/u.test(lineText(v)));
     const totals=region.filter(v=>!mvpLine||v.y<mvpLine.y);
     const duration=label===labels[0]?totals.map(lineText).join(" ").match(/\b\d{1,3}:\d{2}:\d{2}\b/u)?.[0]:undefined;
@@ -210,7 +210,9 @@ function foundryBattleReport(lines:Line[],sessionKey:string,source:string):Parse
   const isTally=anchors.length>0||/Legion Tally|\bMVP\b/iu.test(text);
   if(!heading&&(outcomeLine||isTally))return {rows:[],warnings:[...warnings,...(!report.legion&&!report.stats.length?["No readable Foundry report evidence."]:[])],foundry};
   const ranking=personalRanking(lines,sessionKey,source,/Personal\s+Arsenal\s+Points/iu);
-  return {rows:ranking.rows,warnings:[...warnings,...ranking.warnings],foundry};
+  const last=ranking.rows.at(-1);
+  const rankingEnd=/Expires\s+at/iu.test(text)&&last?.rank!==undefined&&last.points!==undefined?last.rank:undefined;
+  return {rows:ranking.rows,warnings:[...warnings,...ranking.warnings],foundry,...(rankingEnd!==undefined?{rankingEnd}:{})};
 }
 // Canyon mail has a left rank column and a two-line name/score column.
  // Preserve numeric evidence even when a decorative or invisible name defeats OCR.

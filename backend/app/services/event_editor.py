@@ -93,6 +93,7 @@ class FoundryReport(BaseModel):
     own_name: str = Field(min_length=1,max_length=120)
     own_state: str = Field(pattern=r"^\d{1,6}$")
     reported_at: str | None = Field(default=None,pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$")
+    ranking_size: StrictInt | None = Field(default=None,ge=1,le=40)
     stats: list[FoundryStat] = Field(default_factory=list,max_length=6)
 
 
@@ -421,6 +422,13 @@ def finalize_attendance(db, event, group_id, review, empty_rankings=()):
     if kind in ("foundry", "canyon"):
         for s in sessions:
             details = foundry_details(db, s["id"])
+            size=(details.get("foundry_report") or {}).get("ranking_size")
+            if size:
+                ranks=[r["raw_value"] for r in db.execute("""SELECT r.raw_value FROM event_session_metrics r
+                    JOIN event_session_metrics p ON p.session_id=r.session_id AND p.player_fid=r.player_fid AND p.metric_key='personal_points'
+                    WHERE r.session_id=? AND r.metric_key='rank'""",(s["id"],))]
+                if sorted(ranks)!=list(range(1,size+1)):
+                    raise ValueError("Resolve missing or duplicate positions in the reviewed Foundry ranking: "+s["session_key"])
             selected = db.execute("SELECT role, COUNT(*) AS n FROM event_session_roster WHERE session_id=? AND registration='registered' GROUP BY role", (s["id"],)).fetchall()
             by_role = {r["role"]: r["n"] for r in selected}
             if None in by_role or details.get("main_count") != by_role.get("main", 0) or details.get("substitute_count") != by_role.get("substitute", 0):

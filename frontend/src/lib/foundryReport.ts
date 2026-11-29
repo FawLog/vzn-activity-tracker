@@ -9,7 +9,7 @@ export function mergeFoundryReports(reports:FoundryReport[]){
  const report:FoundryReport={stats:[]};
  const stats=new Map<string,FoundryStat>();
  for(const page of reports){
-  for(const key of ["legion","own_tag","own_name","own_state","reported_at"] as const){
+  for(const key of ["legion","own_tag","own_name","own_state","reported_at","ranking_size"] as const){
    const value=page[key];if(value===undefined||value===null)continue;
    if(report[key]!==undefined&&report[key]!==value)conflicts.push("Conflicting Foundry report "+key);
    else Object.assign(report,{[key]:value});

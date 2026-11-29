@@ -142,7 +142,10 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
       if(k in metadata&&JSON.stringify(metadata[k])!==JSON.stringify(v))conflicting.add(k);else metadata[k]=v;
     }
     for(const k of conflicting)delete metadata[k];
+    const ends=[...new Set(parsed.flatMap(page=>page.rankingEnd===undefined?[]:[page.rankingEnd]))];
     const combined=mergeFoundryReports(parsed.flatMap(page=>page.foundry?.foundry_report?[page.foundry.foundry_report]:[]));
+    if(combined.report&&ends.length===1)combined.report.ranking_size=ends[0];
+    if(ends.length>1)combined.conflicts.push("Conflicting final ranking positions; verify screenshots belong to one battle.");
     if(combined.report)metadata.foundry_report=combined.report;
     setMetadataIssues(eventType==="foundry_results"?[...combined.conflicts,...Array.from(conflicting,k=>"Conflicting report field: "+k),...(combined.report&&!foundryReportReady(combined.report)?["Include the full Foundry battle banner to identify the tally."]:[])]:[]);
     setFoundryInfo(metadata as FoundryImportInfo);
@@ -153,7 +156,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
       const overlap=new Set(page.rows.flatMap(r=>[...(knownRoles.get(normalizeName(r.nickname))??[])]));
       return page.rows.map(r=>{const direct=knownRoles.get(normalizeName(r.nickname));const role=direct?.size===1?[...direct][0]:!page.rows.some(v=>v.role)&&overlap.size===1?[...overlap][0]:undefined;return r.role||!role?r:{...r,role}});
     });
-    for(const row of foundryResults?canyonReviewRows(batchRows):batchRows){
+    for(const row of foundryResults?canyonReviewRows(batchRows,ends.length===1?ends[0]:undefined):batchRows){
       const match=row.unreadableName?{fid:"",match:"unknown" as const}:matchPlayer(row.nickname,players);
       const key=normalizeName(row.nickname)+":"+JSON.stringify([row.damage,row.completed,row.total,row.points,row.role,row.rank]);
       const existing=unique.get(key);
@@ -213,7 +216,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
     <div className="manual-import-heading"><h3>{foundryReg?"Import registration screenshots":foundryResults?"Import battle result screenshots":"Import screenshots (OCR preview)"}</h3><p className="manual-help">{foundryReg?"Upload registration mail or final in-game Combatants lists for the selected legion. Keep the legion header, counts and Participants only footer visible.":"Upload screenshots for the selected session."}</p></div>
     {!supported&&<p className="manual-help">Automatic table parsing for this event is not available yet.</p>}
     <p className="manual-help">Select screenshots from this session. Images are sent to Google Vision one at a time. This preview does not change player results or publish the event.</p>
-    {imported!==0&&<p role="status">{imported>0?"Imported and saved "+imported+" players.":"Imported and saved Canyon battle summary."} Event remains a draft.</p>}
+    {imported!==0&&<p role="status">{imported>0?"Imported and saved "+imported+" players.":"Imported and saved "+(eventType==="foundry_results"?"Foundry":"Canyon")+" battle summary."} Event remains a draft.</p>}
     {error&&<p role="alert">{error}</p>}
     {config&&!config.configured&&<p className="manual-help">Google Vision is not configured on the server.</p>}
     {config?.configured&&<>
@@ -244,7 +247,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
           {canyonSummary&&<CanyonSummaryView summary={canyonSummary}/>}
           {foundryReport&&<FoundryReportView report={foundryReport}/>}
           {metadataIssues.length>0&&<div role="alert" className="notice notice--error">{metadataIssues.map(issue=><p key={issue}>{issue}</p>)}</div>}
-          {foundryResults&&reviewRows.length>0&&<p className="manual-help">{new Set(reviewRows.filter(r=>r.include&&r.rank!==undefined).map(r=>r.rank)).size} distinct selected ranks · {reviewRows.filter(r=>r.include&&r.points===0).length} explicit zero rows. Check ranking coverage against the original mail.</p>}
+          {foundryResults&&reviewRows.length>0&&<p className="manual-help">{new Set(reviewRows.filter(r=>r.include&&r.rank!==undefined).map(r=>r.rank)).size}{foundryReport?.ranking_size?" / "+foundryReport.ranking_size:""} distinct selected ranks · {reviewRows.filter(r=>r.include&&r.points===0).length} explicit zero rows. Check ranking coverage against the original mail.</p>}
           {(foundryReg||foundryResults)&&<p className="manual-help">{Object.entries(foundryInfo).filter(([k,v])=>v!==undefined&&k!=="canyon_summary"&&k!=="foundry_report").map(([k,v])=>k.replaceAll("_"," ")+": "+v).join(" · ")||(canyonSummary?"Canyon report recognized.":"No complete screenshot header detected; verify metadata manually.")}</p>}
           {foundryReg&&reviewRows.some(r=>r.include&&!r.role)&&<div className="manual-controls"><button type="button" className="button button--quiet" onClick={()=>setReviewRows(old=>old.map(r=>r.role||!r.include?r:{...r,role:"main"}))}>Assign unresolved as main</button><button type="button" className="button button--quiet" onClick={()=>setReviewRows(old=>old.map(r=>r.role||!r.include?r:{...r,role:"substitute"}))}>Assign unresolved as substitute</button></div>}
           {attention.length>0&&<><h4>Needs attention / reviewed rows ({attention.length})</h4><p className="manual-help">Check suggested identities against the original screenshot. Resolve missing values and conflicting results; explicitly exclude a row only if it should not be imported.</p>{renderRows(attention)}</>}

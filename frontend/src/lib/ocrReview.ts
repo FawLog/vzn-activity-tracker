@@ -24,9 +24,9 @@ export function canyonReviewRows(rows:ParsedRow[],end?:number):ParsedRow[]{
  // evidence at the same rank. Contradictions remain separate for review.
  for(let i=result.length-1;i>=0;i--){
   const row=result[i];if(row.rank===undefined||(!row.unreadableName&&row.points!==undefined))continue;
-  const compatible=result.filter((r,j)=>j!==i&&r.rank===row.rank&&!r.unreadableName&&r.points!==undefined&&(row.points===undefined||r.points===row.points)&&(row.unreadableName||normalizeName(row.nickname)===normalizeName(r.nickname)));
-  const identities=new Set(compatible.map(r=>normalizeName(r.nickname)+":"+r.points));
-  if(compatible.length&&identities.size===1){const chosen=compatible[0];chosen.source=[...new Set([chosen.source,row.source])].join("; ");result.splice(i,1)}
+  const compatible=result.filter((r,j)=>j!==i&&r.rank===row.rank&&!r.unreadableName&&(r.points!==undefined||row.points!==undefined)&&(row.points===undefined||r.points===undefined||r.points===row.points)&&(row.unreadableName||normalizeName(row.nickname)===normalizeName(r.nickname)));
+  const identities=new Set(compatible.map(r=>normalizeName(r.nickname)+":"+(r.points??row.points)));
+  if(compatible.length&&identities.size===1){const chosen=compatible[0];chosen.points=chosen.points??row.points;chosen.avatarRegion=chosen.avatarRegion??row.avatarRegion;chosen.source=[...new Set([chosen.source,row.source])].join("; ");result.splice(i,1)}
  }
  const ranks=result.flatMap(r=>r.rank===undefined?[]:[r.rank]);
  if(ranks.length){

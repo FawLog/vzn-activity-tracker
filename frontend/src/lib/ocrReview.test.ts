@@ -98,3 +98,10 @@ it("reconciles clipped overlapping rows, keeps contradictory scores and marks ev
  expect(rows.filter(r=>r.rank===4)).toHaveLength(2);
  expect(rows.filter(r=>[1,3,5].includes(r.rank??0)).every(r=>r.unreadableName&&r.points===undefined)).toBe(true);
 });
+
+it("combines independent partial observations at one rank without inventing a zero",()=>{
+ const rows=canyonReviewRows([{nickname:"A",rank:37,source:"a"},{nickname:"Unknown",rank:37,points:0,unreadableName:true,source:"b"}]);
+ expect(rows).toHaveLength(1);
+ expect(rows[0]).toMatchObject({nickname:"A",rank:37,points:0});
+ expect(canyonReviewRows([{nickname:"A",rank:37,source:"a"}])[0].points).toBeUndefined();
+});

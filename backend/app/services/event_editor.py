@@ -7,6 +7,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 from ..database import connection, transaction
+from .alliance_scope import resolve_alliance_scope
 
 SESSION_KEYS = {
     "alliance_mobilization": {"main"},
@@ -175,7 +176,9 @@ def create_session(path, group_id, event_id, payload):
         host = payload.host_alliance_id or event["alliance_id"]
         if event["event_type"] != "bear_trap" and host != event["alliance_id"]:
             raise ValueError("Only Bear Hunt supports cross-alliance sessions")
-        if not db.execute("SELECT 1 FROM alliances WHERE id=? AND group_id=? AND status='active'", (host,group_id)).fetchone():
+        if event["event_type"] == "bear_trap":
+            resolve_alliance_scope(db, group_id).require_bear_host(host)
+        elif not db.execute("SELECT 1 FROM alliances WHERE id=? AND group_id=? AND status='active'", (host,group_id)).fetchone():
             raise ValueError("Host alliance must be active in the selected group")
         db.execute("INSERT INTO event_sessions(id,event_id,session_key,started_at,host_alliance_id) VALUES (?,?,?,?,?)", (uuid.uuid4().hex, event_id, payload.session_key, payload.started_at.isoformat(),host))
         if event["event_type"] == "bear_trap":

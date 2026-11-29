@@ -51,7 +51,7 @@ Bear Hunt, Alliance Championship and Alliance Mobilization first. Foundry and Ca
 Only published session evidence contributes. Date range is inclusive, max 366 days, alliance scoped; player history may span alliances in the same group. Current roster is display context, never a historical denominator. Registration and attendance counts distinguish positive, negative, excused, unknown; percentages are known eligible outcomes only and paired with coverage counts. Missing rows are not absences, and no-duty is excluded. Bear cycle is one event: present if either trap confirms presence, absent only when both traps explicitly confirm eligible absence, otherwise unknown (both excused/no-duty is excused). Foundry/Canyon reliability is per registered legion, independent of registration rate and raw points. Mobilization scores are observed samples, not a measure of attendance; no cross-type point sums. Legacy events without session evidence remain visible as uncovered events, not invented statistics. Raw metric totals use decimal strings to preserve integer precision. Draft/reopened/deleted events are excluded immediately. No cached materialized rankings or new migrations in this phase.
 
 ## Group Bear cycles
-New Bear events are anchored to the active primary alliance, one per group/date; each trap has its own active host alliance, up to 30 traps. Existing records are not merged or deleted. Group trap numbers are independent of the local in-game trap number. Historical home alliance is derived only from observed primary-alliance intervals, never from current membership or host. Unknown historical homes are included in group analytics only. Attendance is once per cycle; absence requires explicit evidence for every recorded trap (and at least the original two slots); incomplete cycles remain unknown. Additional trap planning/completeness and historical roster correction need further UI support before negative attendance can be treated as exhaustive.
+New Bear events are anchored to the active primary alliance, one per group/date; each trap has its own active host alliance, up to 30 traps. Existing records are not merged or deleted. Group trap numbers are independent of the local in-game trap number. Historical home alliance is derived only from observed primary-alliance intervals, never from current membership or host. Unknown historical homes were included in legacy group analytics only; see Alliance Architecture v2 for the replacement policy. Attendance is once per cycle; absence requires explicit evidence for every recorded trap (and at least the original two slots); incomplete cycles remain unknown. Additional trap planning/completeness and historical roster correction need further UI support before negative attendance can be treated as exhaustive.
 
 Bear cycle completeness is explicitly confirmed at publication. Legacy cycles default to incomplete; positive attendance counts, negative cycle outcomes remain unknown until complete. Date-only historical attribution excludes same-day newly observed memberships rather than guessing intra-day affiliation.
 
@@ -61,7 +61,7 @@ An explicit final review snapshots the selected event-date roster and all actual
 ## Overall Activity screening (officer-approved)
 Overall is the default Rankings view for active current members in the selected scope. It is an advisory index, not a measure of worth, and never triggers sanctions. Attendance 50%, recorded contribution 30%, registered reliability 20%; renormalize over available dimensions and display effective weight and provisional coverage. Attendance combines known event attendance and Championship registration; excused/no duty and unknown are excluded. Registered no-shows also reduce reliability. Contribution uses per-event midrank percentile of recorded Mobilization points among recorded peers, averages across events, preserves explicit zero, and labels incomplete peer lists provisional. No Bear damage, Foundry/Canyon points, power or spending in the index. SvS and Showdown are not yet supported. Missing events remain unobserved, never absences, including for new joiners. Last activity includes confirmed registration, attendance or positive recorded contribution. A score with limited evidence is labeled provisional, no evidence is unscored. Current membership limits the screening list, not historical eligibility. Keep individual rankings available. No schema change.
 
-Group Bear final review proposes active members of every recorded host alliance, with historical homes preferred; officers must verify event-date eligibility. A missing historical home requires explicit officer assignment for eligible players; known historical homes cannot be overridden by the request. Non-attendees in the confirmed roster of either host are absent unless excused/no-duty. Reopen and finalize again to repair an earlier incomplete roster; prior exceptions and session evidence remain available. Overview scope permits every active alliance separately or the whole group.
+Legacy group Bear final review (superseded by Alliance Architecture v2; retained here to document the pre-rollout behavior) proposes active members of every recorded host alliance, with historical homes preferred; officers must verify event-date eligibility. A missing historical home requires explicit officer assignment for eligible players; known historical homes cannot be overridden by the request. Non-attendees in the confirmed roster of either host are absent unless excused/no-duty. Reopen and finalize again to repair an earlier incomplete roster; prior exceptions and session evidence remain available. Legacy Overview scope permits every active alliance separately or the whole group until the v2 analytics rollout.
 
 ## Foundry Battle registration and results workflow (approved November 27, 2026)
 
@@ -85,3 +85,46 @@ Group Bear final review proposes active members of every recorded host alliance,
 ## Shared read-only member access (approved November 28, 2026)
 - One optional shared member password per installation, scoped to one explicitly selected active alliance group (including its linked alliances). Admin credentials remain independent; no individual member identities or per-player revocation yet. Access is disabled until an admin enables it via Administration → Member access. Passwords are stored only as salted scrypt hashes; existing session cookie, CSRF and throttling remain in use. Member sessions never set the legacy admin flag. Rotate/disable access to revoke every member session; archiving the group also revokes access. Restoring a historical database disables member access so revoked credentials cannot be resurrected.
 - Members may read group roster and profiles, calendar schedules, overview, activity/rankings, and published event results only. Drafts (including calendar-linked evidence), private officer/admin data, sync settings, editing workspaces, OCR, audit and all data mutations remain unavailable. API authorization is mandatory; the UI also hides edit controls. No attendance, scoring, membership or deployment policy changes.
+
+## Alliance Architecture v2 (owner-approved November 29, 2026)
+
+This section supersedes conflicting legacy product rules above. Roll out in
+compatible stages; the Core Domain stage introduces shared resolution and
+does not yet activate all target restrictions or change existing analytics/UI.
+
+- One managed primary alliance per group, resolved by configured role and ID,
+  never tag or display name. Existing `additional` alliances are auxiliary
+  Bear hosts and membership observation sources, not independently managed
+  alliances. Keep synchronization and the existing 48-hour transition policy.
+- Ordinary events and Bear cycle ownership belong to the primary alliance.
+  Only individual Bear sessions may select an active host from the same
+  group. No standalone academy events, schedules, or analytics in the target
+  architecture. State-wide calendar entries remain supported for the primary
+  alliance's state.
+- The event-date home alliance, not the current observed roster or trap host,
+  determines eligibility. Bear final review must only assess the historical
+  primary roster; known auxiliary-only players are excluded, ambiguous or
+  unknown historical homes require review and cannot create inferred absences.
+  Present across any host counts once; damage sums across verified sessions.
+  Incomplete evidence stays unknown; preserve all existing completeness and
+  explicit exception rules. Never recalculate historical home from today's
+  membership or silently modify published evidence.
+- Overview, Players, Activity, Rankings, Event History, search and member
+  access must consistently use the managed primary scope. Current / Former /
+  All tracked refer to current and former primary members only. Historical
+  analytics uses event-date eligibility; Overall uses current active home
+  members with the unchanged 50/30/20 formula and coverage rules.
+- Calendar and Upcoming Events show primary events, primary state events and
+  auxiliary Bear traps. Retain prior records and relationships; exclude
+  legacy standalone auxiliary records from ordinary views and prevent their
+  recurring series from generating new standalone events at the events
+  rollout. Do not delete, merge or reassign records automatically.
+- Remove global alliance choice and Combined / Separate UI; hide the group
+  selector for a single accessible group. Host selection remains in Bear
+  configuration only. Keep role authorization, CSRF, private notes and
+  existing read-only Member restrictions; scope is not authorization.
+- Core Domain: share active primary/host resolution; preserve compatibility
+  while remaining APIs and UI still use legacy scope. Next: Players/Analytics,
+  Events/Bear/Calendar, final shell/config integration. Activate dependent
+  API/UI restrictions atomically. No schema change for the core resolver.
+  Production legacy inventory and complete rollout verification remain open.

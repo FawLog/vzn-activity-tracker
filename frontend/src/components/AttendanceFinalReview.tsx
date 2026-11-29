@@ -11,10 +11,12 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const suggested=candidates.filter(p=>allowed(p.fid)&&(historical[p.fid]===allianceId||p.group_status==="active"&&p.primary_alliance_id===allianceId)).map(p=>p.fid);
  const selected=new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered").map(r=>r.fid)));
  const present=new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.metrics.personal_points>0).map(r=>r.fid)));
- const [roster,setRoster]=useState(()=>[...new Set([...(prior.length?prior.filter(r=>r.roster_member).map(r=>r.fid):suggested),...selected])].filter(allowed));
+ const previouslyComplete=event.previous_publication?.mode==="complete";
+ const priorRoster=event.previous_publication?.roster??prior.filter(r=>r.roster_member).map(r=>r.fid);
+ const [roster,setRoster]=useState(()=>[...new Set(previouslyComplete&&priorRoster.length?priorRoster:[...(prior.length?priorRoster:suggested),...selected])].filter(allowed));
  const [excused,setExcused]=useState(prior.filter(r=>r.outcome==="excused").map(r=>r.fid));
  const [noDuty,setNoDuty]=useState(prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid));
- const [mode,setMode]=useState<"partial"|"complete">("partial");
+ const [mode,setMode]=useState<"partial"|"complete">(previouslyComplete?"complete":"partial");
  const [emptyRankings,setEmptyRankings]=useState<string[]>([]);
  const [query,setQuery]=useState("");
  const fingerprint=JSON.stringify({roster,excused,noDuty,emptyRankings});
@@ -31,7 +33,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const partialReady=event.sessions.some(s=>event.event_type==="foundry"?(!!s.foundry_details?.outcome||s.rows.some(r=>r.metrics.personal_points!==undefined)):(s.attendance_complete||s.rows.some(r=>r.metrics.personal_points>0||r.attendance==="confirmed_present")));
  const summary=legionCyclePreview(event.sessions,roster,exceptions,ineligible,allianceId,historical,mode==="complete"&&fullReady,[...conflicts]);
  const previewReady=mode==="complete"&&fullReady;
- const publish=()=>onPublish({mode,revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyRankings.includes(l.session.id)).map(l=>l.session!.id)}:{})});
+ const publish=()=>onPublish({mode,...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyRankings.includes(l.session.id)).map(l=>l.session!.id)}:{})});
  const rosterRows=candidates.filter(p=>allowed(p.fid)&&(query.trim()?((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase()):eligible.has(p.fid))).sort((a,b)=>(a.nickname??a.fid).localeCompare(b.nickname??b.fid));
  return <section className="manual-review legion-publication" aria-label="Battle publication">
    <h3>Review &amp; publish</h3>
@@ -44,7 +46,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
    </div>)}</div>
    <fieldset disabled={disabled} className="legion-mode"><legend>Publication</legend>
      <label><input type="radio" name="legion-publication" checked={mode==="partial"} onChange={()=>setMode("partial")}/> Publish recorded results</label>
-     <p>No new automatic cycle absences. Previously verified per-legion evidence remains unchanged.</p>
+     <p>{previouslyComplete&&mode==="partial"?"This removes the previous complete-cycle claim. ":""}No new automatic cycle absences. Previously verified per-legion evidence remains unchanged.</p>
      <label><input type="radio" name="legion-publication" checked={mode==="complete"} onChange={()=>setMode("complete")}/> Publish complete battle</label>
      <p>Confirm both registration lists, complete rankings and the historical roster.</p>
    </fieldset>

@@ -643,7 +643,7 @@ def publish_single(path, group_id, event_id, payload: SinglePublication):
                 AND substr(effective_observed_at,1,10)<?
                 AND (ended_observed_at IS NULL OR substr(ended_observed_at,1,10)>?)""",
                 (group_id,event["alliance_id"],event["occurred_on"],event["occurred_on"]))}
-            if roster & conflicts:
+            if roster & conflicts or any(historical_home_sets(db,group_id,event["occurred_on"]).get(fid,set()) not in (set(),{None},{event["alliance_id"]}) for fid in roster):
                 raise ValueError("Reviewed roster conflicts with historical primary membership")
             condition, args = managed_roster_condition("tracked", event["alliance_id"])
             tracked = {r["player_fid"] for r in db.execute(
@@ -683,6 +683,7 @@ def publish_single(path, group_id, event_id, payload: SinglePublication):
             registration_complete=complete and kind == "alliance_championship",
             results_complete=complete and kind == "alliance_mobilization"))
         _publish_event(db, group_id, event_id)
+        db.execute("UPDATE events SET previous_publication_json=? WHERE id=?", (json.dumps({"mode":payload.mode,"roster":sorted(roster),"expected_registered":payload.expected_registered}),event_id))
     return read(path, group_id, event_id)
 
 
@@ -796,7 +797,7 @@ def manage_event(path, group_id, event_id, action, confirmed, occurred_on=None, 
         if action == "reopen":
             if event["status"] != "published":
                 raise ValueError("Only published events can be reopened")
-            baseline=_publication_baseline(db,event)
+            baseline=json.loads(event["previous_publication_json"]) if event["previous_publication_json"] else _publication_baseline(db,event)
             db.execute("UPDATE events SET status='draft',bear_cycle_complete=0,previous_publication_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (json.dumps(baseline),event_id))
             db.execute("UPDATE event_sessions SET revision=revision+1 WHERE event_id=?", (event_id,))
         elif action == "date":

@@ -1,6 +1,6 @@
 import {useActionDialog} from "../lib/action-dialog";
 import { useNavigationGuard } from "../lib/navigation-guard";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { api, type OcrPreview } from "../lib/api";
 import { parseScreenshot, normalizeName, type FoundryImportInfo, type ScoreRegion } from "../lib/ocrParser";
@@ -83,7 +83,7 @@ function OriginalScreenshot({file,label="Original screenshot"}:{file:File;label?
   </>}</details>;
 }
 
-export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,eventType,sessionKey,players,onImport}:{groupId:string;eventId:string;sessionId:string;disabled:boolean;onBusy:(busy:boolean)=>void;eventType:string;sessionKey:string;players:Player[];onImport:(rows:ReviewRow[],info?:FoundryImportInfo)=>Promise<void>}) {
+export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPendingChange,eventType,sessionKey,players,onImport}:{groupId:string;eventId:string;sessionId:string;disabled:boolean;onBusy:(busy:boolean)=>void;onPendingChange?:(key:string,pending:boolean)=>void;eventType:string;sessionKey:string;players:Player[];onImport:(rows:ReviewRow[],info?:FoundryImportInfo)=>Promise<void>}) {
   const [config,setConfig]=useState<{configured:boolean;max_image_bytes:number}|null>(null);
   const [error,setError]=useState("");
   const [items,setItems]=useState<Item[]>([]);
@@ -102,6 +102,9 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
     return ()=>{active.current=false;stop.current=true};
   },[]);
   useNavigationGuard(items.length>0,running||retrying);
+  const pendingKey=JSON.stringify([groupId,eventId,sessionId,eventType]);
+  const pending=items.length>0;
+  useLayoutEffect(()=>{onPendingChange?.(pendingKey,pending);return ()=>onPendingChange?.(pendingKey,false)},[pendingKey,pending,onPendingChange]);
   const patch=(id:number,value:Partial<Item>)=>{if(active.current)setItems(old=>old.map(item=>item.id===id?{...item,...value}:item))};
   const recognize=async()=>{
     if(!config?.configured||running||disabled||operation.current)return;

@@ -1317,7 +1317,14 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     context.fillStyle="#403020";context.font="20px sans-serif";context.fillText("0",306,531);
     return canvas.toDataURL("image/png").split(",")[1];
   }),"base64");
-  await resultsImport.locator("input[type=file]").setInputFiles([{name:"summary.png",mimeType:"image/png",buffer:secondRaster},{name:"ranking.png",mimeType:"image/png",buffer:rankingRaster}]);
+  // Distinct upload bytes avoid reusing the cached registration preview.
+  const summaryRaster=Buffer.from(await page.evaluate(()=>{
+    const canvas=document.createElement("canvas");canvas.width=832;canvas.height=1000;
+    const context=canvas.getContext("2d");if(!context)throw new Error("Canvas unavailable");
+    context.fillStyle="#aabbcc";context.fillRect(0,0,832,1000);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }),"base64");
+  await resultsImport.locator("input[type=file]").setInputFiles([{name:"summary.png",mimeType:"image/png",buffer:summaryRaster},{name:"ranking.png",mimeType:"image/png",buffer:rankingRaster}]);
   await resultsImport.getByRole("button",{name:"Recognize screenshots"}).click();
   const battlePreview=resultsImport.getByRole("region",{name:"Recognized battle result"});
   await expect(battlePreview).toBeVisible();

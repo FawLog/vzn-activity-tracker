@@ -330,10 +330,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(groupSettings).toHaveCSS("border-radius","16px");
   await expect(groupSettings.getByLabel("Group name",{exact:true})).toHaveCSS("border-radius","12px");
   await expect(groupSettings.getByRole("button",{name:"Save settings",exact:true})).toHaveCSS("background-color","rgb(36, 95, 168)");
-  await expect(page.getByRole("button", { name: "WZN WZN" })).toBeVisible();
-  const academy = page.getByRole("button", { name: /^WZN Academy(?: Updated)? WZNA$/ });
+  const linked=page.getByRole("region",{name:"Linked alliances",exact:true});
+  await expect(linked.getByRole("row").filter({hasText:"Primary"})).toHaveCount(1);
+  await expect(page.getByText("Combine future statistics across linked alliances")).toHaveCount(0);
+  const academy = linked.getByRole("row").filter({hasText:/WZN Academy(?: Updated)?/});
   if (await academy.count() === 0) {
-    await page.getByRole("button", { name: "Add alliance" }).click();
+    await page.getByRole("button", { name: "Add Bear Trap host" }).click();
     await expect(page.getByPlaceholder("Alliance name")).toHaveCSS("border-radius","12px");
     await page.getByPlaceholder("Alliance name").fill("WZN Academy");
     await page.getByPlaceholder("Tag").fill("WZNA");
@@ -351,17 +353,19 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.getByRole("button", { name: "Save alliance" }).click();
     await expect(page.getByText("Alliance settings saved.")).toBeVisible();
     await expect(page.getByText("Alliance settings saved.",{exact:true})).toHaveCSS("color","rgb(81, 214, 138)");
-    await expect(page.getByRole("button", { name: "WZN Academy Updated WZNA" })).toBeVisible();
+    await expect(academy.filter({hasText:"WZN Academy Updated"})).toBeVisible();
   }
-  const allianceSwitcher = page.getByLabel("Current alliance");
-  const academyOption = allianceSwitcher.locator("option").filter({ hasText: "WZNA" });
-  await allianceSwitcher.selectOption(await academyOption.first().getAttribute("value") ?? "");
-  await expect(allianceSwitcher.locator("option:checked")).toContainText("WZNA");
+  await expect(academy.getByText("Bear Trap host",{exact:true})).toBeVisible();
+  const configuredGroups=(await (await page.request.get("/api/v1/groups")).json()).items;
+  await expect(page.getByLabel("Current group",{exact:true})).toHaveCount(configuredGroups.length>1?1:0);
+  await expect(page.getByLabel("Current alliance",{exact:true})).toHaveCount(0);
+  await page.evaluate(()=>localStorage.setItem("vzn-active-alliance","obsolete-academy-selection"));
   await page.goto("/players");
   await expect(page.getByRole("button",{name:"Roster Scout",exact:true})).toBeVisible();
   await expect(page.getByLabel("Current alliance",{exact:true})).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem("vzn-active-alliance"))).toBeNull();
   await page.goto("/groups");
-  await expect(allianceSwitcher.locator("option:checked")).toContainText("WZNA");
+  await expect(page.getByLabel("Current alliance",{exact:true})).toHaveCount(0);
   await expect(page.locator(".group-sync-card")).toHaveCount(2);
   await expect(page.locator(".group-sync-card").first()).toHaveCSS("border-radius","16px");
   await expect(page.locator(".group-sync-card").first()).toHaveCSS("background-color","rgb(37, 37, 37)");
@@ -391,7 +395,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const defaultCalendarView=testInfo.project.name==="mobile-390"?"Agenda":"Week";
   await expect(page.getByRole("button",{name:defaultCalendarView,exact:true})).toHaveAttribute("aria-pressed","true");
   await expect(page.getByRole("region",{name:defaultCalendarView+" schedule",exact:true})).toBeVisible();
-  const currentGroupId=await page.getByRole("combobox",{name:"Current group",exact:true}).inputValue();
+  const currentGroupId=(await (await page.request.get("/api/v1/groups")).json()).items.find((g:{name:string})=>g.name==="WZN").id;
   const currentAllianceId=(await (await page.request.get(`/api/v1/groups/${currentGroupId}/alliances`)).json()).items.find((a:{alliance_type:string})=>a.alliance_type==="primary").id;
   await page.route("**/api/v1/groups/*/calendar?*",async route=>{
     const response=await route.fetch();

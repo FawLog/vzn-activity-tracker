@@ -34,8 +34,7 @@ const navItems = [
 
 export function AppShell({ path, children }: { path: string; children: ReactNode }) {
   const { authenticated, logout, canEdit, role } = useAuth();
-  const { groups, alliances, selectedGroup, selectedAlliance, selectGroup, selectAlliance } = useGroupContext();
-  const managedReadPage = path === "/" || path === "/players" || path.startsWith("/players/") || path === "/activity" || path === "/rankings" || path === "/calendar" || path === "/admin" || path === "/events" || path.startsWith("/events/");
+  const { groups, selectedGroup, primaryAlliance, selectGroup, loading } = useGroupContext();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -109,8 +108,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
           {authenticated ? (
             <div className="topbar__workspace-tools">
               {selectedGroup ? <>
-                <label className="context-select"><span>Group</span><select value={selectedGroup.id} onChange={(event) => selectGroup(event.target.value)} aria-label="Current group">{groups.map((group) => <option key={group.id} value={group.id}>{group.name}{group.status === "archived" ? " · archived" : ""}</option>)}</select></label>
-                {!managedReadPage && <label className="context-select"><span>Alliance</span><select value={selectedAlliance?.id ?? ""} onChange={(event) => selectAlliance(event.target.value)} aria-label="Current alliance">{alliances.map((alliance) => <option key={alliance.id} value={alliance.id}>{alliance.name} · {alliance.tag}</option>)}</select></label>}
+                {groups.length>1 ? <label className="context-select"><span>Group</span><select disabled={loading} value={selectedGroup.id} onChange={(event) => selectGroup(event.target.value)} aria-label="Current group">{groups.map((group) => <option key={group.id} value={group.id}>{group.name}{group.status === "archived" ? " · archived" : ""}</option>)}</select></label> : <span className="topbar__setup" aria-label="Managed workspace">{primaryAlliance?.name??selectedGroup.name}{selectedGroup.status==="archived"?" · archived":""}</span>}
               </> : <span className="topbar__setup">Set up a group to begin</span>}
               <form className="global-search" onSubmit={submitSearch} role="search"><Search size={18} /><input ref={searchRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search players by ID or nickname" aria-label="Search players" /><kbd>/</kbd></form>
             </div>
@@ -124,7 +122,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
             )}
           </div>
         </header>
-        <main className="main-content">{path==="/calendar"||path.startsWith("/events/")?<Fragment key={(selectedGroup?.id??"")+":"+(selectedAlliance?.id??"")}>{children}</Fragment>:children}</main>
+        <main className="main-content">{path==="/calendar"||path==="/groups"||path==="/admin"||path.startsWith("/events/")||path.startsWith("/players/")?<Fragment key={selectedGroup?.id??""}>{children}</Fragment>:children}</main>
         <footer className="statusbar">
           <span>Alliance workspace</span>
           {authenticated && canEdit && <ProductionVersion />}

@@ -142,20 +142,45 @@ def _audit(db, event_id, action):
     db.execute("INSERT INTO audit_log(action, entity_type, entity_id, actor) VALUES (?, 'event', ?, 'admin')", (action, event_id))
 
 
-def historical_homes(db, group_id, occurred_on):
+def historical_home_sets(db, group_id, occurred_on):
     homes = {}
     for row in db.execute("""SELECT player_fid, alliance_id FROM player_primary_alliance_history
         WHERE group_id=? AND substr(effective_observed_at,1,10)<?
         AND (ended_observed_at IS NULL OR substr(ended_observed_at,1,10)>?)""",
         (group_id, occurred_on, occurred_on)):
         homes.setdefault(row["player_fid"], set()).add(row["alliance_id"])
-    return {fid: next(iter(ids)) for fid, ids in homes.items() if len(ids) == 1}
+    return homes
+
+
+def historical_homes(db, group_id, occurred_on):
+    return {fid: next(iter(ids)) for fid, ids in historical_home_sets(db, group_id, occurred_on).items() if len(ids) == 1}
+
+
+def bear_plan(db, group_id, event):
+    """Explicit calendar grouping only; unmaterialized forecasts are blockers."""
+    from .calendar import missing_bear_forecasts
+    slots = [dict(r) for r in db.execute("""SELECT c.id,c.entry_session_key AS key,c.alliance_id AS host_alliance_id,
+        a.tag,c.starts_at,c.precision,c.confidence,c.schedule_status,c.revision,
+        CASE WHEN l.event_id=? AND s.event_id=l.event_id AND s.session_key=c.entry_session_key
+        AND s.host_alliance_id=c.alliance_id AND c.precision='minute'
+        AND substr(s.started_at,1,16)=substr(c.starts_at,1,16) THEN 1 ELSE 0 END AS linked
+        FROM calendar_occurrences c JOIN alliances a ON a.id=c.alliance_id
+        LEFT JOIN calendar_event_links l ON l.occurrence_id=c.id
+        LEFT JOIN event_sessions s ON s.id=l.session_id
+        WHERE c.group_id=? AND c.event_type='bear_trap' AND c.entry_cycle_date=?
+        ORDER BY c.starts_at,c.id""",(event["id"],group_id,event["occurred_on"]))]
+    cancelled = {s["key"] for s in slots if s["schedule_status"]=="cancelled"}
+    active = {s["key"] for s in slots if s["schedule_status"]=="scheduled"}
+    actual = {s["session_key"] for s in db.execute("SELECT session_key FROM event_sessions WHERE event_id=?",(event["id"],))}
+    forecasts = missing_bear_forecasts(db,group_id,event["occurred_on"])
+    expected = ({"trap_1","trap_2"} | active | actual | set(forecasts)) - (cancelled-active)
+    return {"slots":slots,"expected_keys":sorted(expected,key=lambda k:int(k.split("_")[1])),
+            "missing_forecasts":forecasts,"revisions":{s["id"]:s["revision"] for s in slots}}
 
 
 def read(path, group_id, event_id, *, published_only=False):
     with connection(path) as db:
-        if published_only:
-            db.execute("BEGIN")
+        db.execute("BEGIN")
         event = _event(db, group_id, event_id)
         if published_only and (event["status"] != "published" or not db.execute(
                 "SELECT 1 FROM alliances WHERE id=? AND alliance_type='primary'",(event["alliance_id"],)).fetchone()):
@@ -181,7 +206,11 @@ def read(path, group_id, event_id, *, published_only=False):
         completion = [dict(r) for r in db.execute("SELECT player_fid AS fid,nickname,outcome,roster_member,home_alliance_id FROM event_completion_roster WHERE event_id=? ORDER BY nickname COLLATE NOCASE,player_fid",(event_id,))]
         if eligible is not None:
             completion = [row for row in completion if row["fid"] in eligible]
-        return {"event_id": event_id, "event_type": event["event_type"], "status": event["status"], "bear_cycle_complete": bool(event["bear_cycle_complete"]), "sessions": sessions, "completion": completion, "historical_homes": historical_homes(db, group_id, event["occurred_on"]) if not published_only and event["event_type"] in SESSION_KEYS else {}}
+        result = {"event_id": event_id, "event_type": event["event_type"], "status": event["status"], "bear_cycle_complete": bool(event["bear_cycle_complete"]), "sessions": sessions, "completion": completion, "historical_homes": historical_homes(db, group_id, event["occurred_on"]) if not published_only and event["event_type"] in SESSION_KEYS else {}}
+        if not published_only and event["event_type"]=="bear_trap" and event["status"]=="draft":
+            result["bear_plan"] = bear_plan(db,group_id,event)
+            result["historical_conflicts"] = sorted(fid for fid,ids in historical_home_sets(db,group_id,event["occurred_on"]).items() if len(ids)>1)
+        return result
 
 
 def create_session(path, group_id, event_id, payload):
@@ -512,6 +541,91 @@ def publish_single(path, group_id, event_id, payload: SinglePublication):
             results_complete=complete and kind == "alliance_mobilization"))
         _publish_event(db, group_id, event_id)
     return read(path, group_id, event_id)
+
+
+class BearPublication(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: Literal["partial","complete"]
+    revisions: dict[str, StrictInt] = Field(min_length=1,max_length=30)
+    plan_revisions: dict[str, StrictInt] = Field(default_factory=dict,max_length=100)
+    expected_keys: list[str] = Field(default_factory=list,max_length=30)
+    roster: list[str] = Field(default_factory=list,max_length=500)
+    home_alliances: dict[str,str] = Field(default_factory=dict,max_length=500)
+    excused: list[str] = Field(default_factory=list,max_length=500)
+    no_duty: list[str] = Field(default_factory=list,max_length=500)
+
+
+def publish_bear(path,group_id,event_id,payload: BearPublication):
+    """A positive-only review for partial cycles; absences require full evidence."""
+    with transaction(path) as db:
+        event = _event(db,group_id,event_id,editable=True)
+        if event["event_type"]!="bear_trap":
+            raise ValueError("This publication mode only supports Bear Trap")
+        sessions = list(db.execute("SELECT * FROM event_sessions WHERE event_id=?",(event_id,)))
+        if not sessions or payload.revisions!={s["id"]:s["revision"] for s in sessions}:
+            raise ValueError("Sessions changed; reload cycle review")
+        plan = bear_plan(db,group_id,event)
+        if payload.plan_revisions!=plan["revisions"]:
+            raise ValueError("Calendar changed; reload cycle review")
+        present = {}
+        for r in db.execute("""SELECT r.*,m.raw_value AS damage FROM event_session_roster r
+            JOIN event_sessions s ON s.id=r.session_id LEFT JOIN event_session_metrics m
+            ON m.session_id=s.id AND m.player_fid=r.player_fid AND m.metric_key='damage'
+            WHERE s.event_id=?""",(event_id,)):
+            if r["attendance"]=="confirmed_present" or (r["damage"] or 0)>0:
+                if r["eligibility"]=="no_duty" or r["attendance"] in ("excused","no_duty","confirmed_absent"):
+                    raise ValueError("Positive trap evidence conflicts with a recorded exception: "+r["player_fid"])
+                present[r["player_fid"]]=r["nickname"]
+        if not present:
+            raise ValueError("Record actual participants before publication")
+        complete = payload.mode=="complete"
+        roster=set(payload.roster)
+        if not complete and (roster or payload.excused or payload.no_duty or payload.expected_keys):
+            raise ValueError("Partial publication cannot attest absences or a complete roster")
+        known = historical_home_sets(db,group_id,event["occurred_on"])
+        valid_homes={r["id"] for r in db.execute("SELECT id FROM alliances WHERE group_id=?",(group_id,))}
+        if not set(payload.home_alliances)<=set(present)|roster or not set(payload.home_alliances.values())<=valid_homes:
+            raise ValueError("Invalid reviewed home alliance")
+        homes={}
+        for fid in set(present)|roster:
+            history=known.get(fid,set())
+            reviewed=payload.home_alliances.get(fid)
+            if reviewed and history not in (set(),{None},{reviewed}):
+                raise ValueError("Reviewed home conflicts with historical membership: "+fid)
+            homes[fid]=next(iter(history)) if len(history)==1 and None not in history else reviewed if history in (set(),{None}) else None
+        if complete:
+            actual={s["session_key"] for s in sessions}
+            expected=set(payload.expected_keys)
+            if len(expected)!=len(payload.expected_keys) or expected!=actual or not set(plan["expected_keys"])<=expected:
+                raise ValueError("Record every expected trap; original traps require explicit calendar cancellation if omitted")
+            if plan["missing_forecasts"] or any(s["schedule_status"]=="scheduled" and (not s["linked"] or s["confidence"]!="confirmed") for s in plan["slots"]):
+                raise ValueError("Resolve missing or unconfirmed planned traps in Calendar")
+            if any(s["schedule_status"]=="cancelled" and s["key"] in actual for s in plan["slots"]):
+                raise ValueError("Recorded session conflicts with a cancelled planned trap")
+            if any(not db.execute("""SELECT 1 FROM event_session_roster r LEFT JOIN event_session_metrics m
+                ON m.session_id=r.session_id AND m.player_fid=r.player_fid AND m.metric_key='damage'
+                WHERE r.session_id=? AND (r.attendance='confirmed_present' OR m.raw_value>0)""",(s["id"],)).fetchone() for s in sessions):
+                raise ValueError("Every expected trap needs actual participant evidence")
+            if any(homes[fid] is None for fid in present):
+                raise ValueError("Resolve historical home for every recorded participant before complete publication")
+            if any(homes[fid]!=event["alliance_id"] for fid in roster):
+                raise ValueError("Confirm primary home for every reviewed roster member")
+            review=CompletionReview(revisions=payload.revisions,roster=payload.roster,
+                home_alliances={f:h for f,h in homes.items() if h},excused=payload.excused,
+                no_duty=payload.no_duty,expected_sessions=len(expected))
+            _publish_event(db,group_id,event_id,completion=review)
+        else:
+            # Persist reviewed identities using the existing completion snapshot,
+            # but keep bear_cycle_complete false. No negative or roster claim.
+            db.execute("DELETE FROM event_completion_roster WHERE event_id=?",(event_id,))
+            for fid,nickname in sorted(present.items()):
+                db.execute("""INSERT INTO event_completion_roster
+                    (event_id,player_fid,nickname,outcome,home_alliance_id,roster_member)
+                    VALUES (?,?,?,'positive',?,0)""",(event_id,fid,nickname,homes[fid]))
+            db.execute("INSERT INTO event_completion_reviews(event_id) VALUES (?) ON CONFLICT(event_id) DO UPDATE SET completed_at=CURRENT_TIMESTAMP",(event_id,))
+            db.execute("UPDATE events SET status='published',bear_cycle_complete=0,updated_at=CURRENT_TIMESTAMP WHERE id=?",(event_id,))
+            _audit(db,event_id,"bear_partial_review_published")
+    return read(path,group_id,event_id)
 
 
 def check_ocr_scope(path, group_id, event_id, session_id):

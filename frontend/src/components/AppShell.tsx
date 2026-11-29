@@ -108,7 +108,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
           {authenticated ? (
             <div className="topbar__workspace-tools">
               {selectedGroup ? <>
-                {groups.length>1 ? <label className="context-select"><span>Group</span><select disabled={loading} value={selectedGroup.id} onChange={(event) => selectGroup(event.target.value)} aria-label="Current group">{groups.map((group) => <option key={group.id} value={group.id}>{group.name}{group.status === "archived" ? " · archived" : ""}</option>)}</select></label> : <span className="topbar__setup" aria-label="Managed workspace">{primaryAlliance?.name??selectedGroup.name}{selectedGroup.status==="archived"?" · archived":""}</span>}
+                {groups.length>1 ? <label className="context-select"><span>Group</span><select disabled={loading} value={selectedGroup.id} onChange={(event) => selectGroup(event.target.value)} aria-label="Current group">{groups.map((group) => <option key={group.id} value={group.id}>{group.name}{group.status === "archived" ? " · archived" : ""}</option>)}</select></label> : <span className="topbar__managed-workspace" aria-label="Managed workspace">{primaryAlliance?.name??selectedGroup.name}{selectedGroup.status==="archived"?" · archived":""}</span>}
               </> : <span className="topbar__setup">Set up a group to begin</span>}
               <form className="global-search" onSubmit={submitSearch} role="search"><Search size={18} /><input ref={searchRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search players by ID or nickname" aria-label="Search players" /><kbd>/</kbd></form>
             </div>

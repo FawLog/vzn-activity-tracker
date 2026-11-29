@@ -13,10 +13,14 @@
 .action-dialog-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding-top:16px; border-top:1px solid var(--line); }
 .action-dialog-actions button { min-height:44px; min-width:0; padding:10px 12px; font:inherit; font-size:13px; font-weight:650; border:1px solid var(--line); border-radius:var(--radius); cursor:pointer; overflow-wrap:anywhere; }
 .action-dialog-cancel { background:var(--surface-raised); color:var(--text); }
-.action-dialog-cancel:hover { background:var(--surface-hover); }
 .action-dialog-approve { background:var(--action); color:#fff; border-color:var(--action-line)!important; }
-.action-dialog-approve:hover { background:var(--action-hover); }
 .action-dialog-danger { background:#963e46; border-color:#bd5963!important; }
-.action-dialog-danger:hover { background:#aa4852; }
+/* Touch browsers may retain a synthetic :hover after opening a modal.
+   Only hover-capable primary pointers should receive hover styling. */
+@media (hover:hover) and (pointer:fine) {
+  .action-dialog-cancel:hover { background:var(--surface-hover); }
+  .action-dialog-approve:hover { background:var(--action-hover); }
+  .action-dialog-danger:hover { background:#aa4852; }
+}
 .action-dialog :is(button,input):focus-visible { outline:2px solid var(--cyan-bright); outline-offset:3px; }
 @media(max-width:620px) { .action-dialog-content { padding:18px; } }

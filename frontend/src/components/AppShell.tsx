@@ -115,7 +115,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
             </div>
           ) : <div className="topbar__spacer" />}
           <div className="topbar__actions">
-            <span className="system-state"><i />System operational</span>{role==="member"&&<span className="member-access-label">Read-only</span>}
+            {role==="member"&&<span className="member-access-label">Read-only</span>}
             {authenticated ? (
               <button className="utility-button" onClick={signOut}><LogOut size={17} />Sign out</button>
             ) : (
@@ -125,7 +125,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
         </header>
         <main className="main-content">{path==="/calendar"||path.startsWith("/events/")?<Fragment key={(selectedGroup?.id??"")+":"+(selectedAlliance?.id??"")}>{children}</Fragment>:children}</main>
         <footer className="statusbar">
-          <span><i />System operational</span>
+          <span>Alliance workspace</span>
           {authenticated && canEdit && <ProductionVersion />}
           <span className="statusbar__note">Verified records only · no inferred absences</span>
         </footer>

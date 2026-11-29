@@ -1288,6 +1288,60 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   // Restore the original unregistered fixture for the manual-results test below.
   await page.getByLabel("Roster Scout Registered",{exact:true}).uncheck();
   await page.unroute("**/ocr/preview");
+  // Exercise the real Foundry review controls and explicit missing-score retry.
+  // This is preview-only: no new data is applied to the saved session.
+  let scoreCalls=0;
+  await page.route("**/ocr/preview",async route=>{
+    scoreCalls++;
+    const words:[string,number,number,number][]=scoreCalls===1?[
+      ["Mail",110,140,80],["2026-11-29 23:00:01",522,250,275],
+      ["Congratulations! Your alliance [Legion 1] prevailed in the",58,462,700],
+      ["[Foundry Battle] against your enemy",58,502,600],
+      ["VICTORY!",328,693,180],["#1001",170,749,100],["#1002",568,749,100],
+      ["[ABC]AlphaAlliance",64,786,280],["[XYZ]BetaAlliance",528,786,180],
+      ["310,246",185,832,110],["210,652",582,832,110],["Rewards",352,913,140]
+    ]:scoreCalls===2?[
+      ["Personal Arsenal Points",250,120,340],
+      ["1",80,300,24],["Alpha",306,275,90],["500",306,345,60],
+      ["2",80,466,24],["Roster Scout",306,441,120],
+      ["3",80,632,24],["Beta",306,607,90],["0",306,677,18],
+      ["Delete",410,760,85]
+    ]:[["0",30,20,20]];
+    await route.fulfill({json:{provider:"google_vision",text:words.map(w=>w[0]).join("\n"),tokens:words.map(([text,x,y,w])=>({text,vertices:[{x,y},{x:x+w,y},{x:x+w,y:y+20},{x,y:y+20}]})),warnings:[]}});
+  });
+  await page.getByRole("button",{name:"Legion 1 · Battle results",exact:true}).click();
+  const rankingRaster=Buffer.from(await page.evaluate(()=>{
+    const canvas=document.createElement("canvas");canvas.width=832;canvas.height=1000;
+    const context=canvas.getContext("2d");if(!context)throw new Error("Canvas unavailable");
+    context.fillStyle="#efe2d4";context.fillRect(0,0,832,1000);
+    context.fillStyle="#403020";context.font="20px sans-serif";context.fillText("0",306,531);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }),"base64");
+  await resultsImport.locator("input[type=file]").setInputFiles([{name:"summary.png",mimeType:"image/png",buffer:secondRaster},{name:"ranking.png",mimeType:"image/png",buffer:rankingRaster}]);
+  await resultsImport.getByRole("button",{name:"Recognize screenshots"}).click();
+  const battlePreview=resultsImport.getByRole("region",{name:"Recognized battle result"});
+  await expect(battlePreview).toBeVisible();
+  await expect(battlePreview.getByText("310,246",{exact:true})).toBeVisible();
+  const scoreCard=resultsImport.getByRole("article",{name:"OCR row Roster Scout",exact:true});
+  await expect(scoreCard.getByRole("button",{name:"Retry score OCR",exact:true})).toBeVisible();
+  await expect(scoreCard.getByLabel("Points for Roster Scout",{exact:true})).toHaveValue("");
+  await expect.poll(()=>scoreCard.evaluate(el=>{
+    const bounds=el.getBoundingClientRect();
+    const controls=[...el.querySelectorAll("input,select,button,summary")].filter(v=>v.getClientRects().length).map(v=>v.getBoundingClientRect());
+    return controls.every(r=>r.bottom<=bounds.bottom+1&&r.top>=bounds.top-1&&r.right<=bounds.right+1&&r.left>=bounds.left-1)
+      &&controls.every((r,i)=>controls.slice(i+1).every(s=>r.bottom<=s.top+1||s.bottom<=r.top+1||r.right<=s.left+1||s.right<=r.left+1));
+  })).toBe(true);
+  await scoreCard.getByRole("button",{name:"Retry score OCR",exact:true}).click();
+  await expect(scoreCard.getByText("Suggested score: 0. Compare with the original.")).toBeVisible();
+  expect(scoreCalls).toBe(3);
+  await expect(scoreCard.getByLabel("Points for Roster Scout",{exact:true})).toHaveValue("");
+  await scoreCard.getByRole("button",{name:"Use suggested score",exact:true}).click();
+  await expect(scoreCard.locator(".ocr-card-score")).toContainText("0");
+  await expect(page.getByLabel("Roster Scout Personal points")).toHaveValue("");
+  await page.screenshot({path:testInfo.outputPath("foundry-score-retry-native-cards.png")});
+  await resultsImport.getByRole("button",{name:"Clear screenshots"}).click();
+  await page.getByRole("button",{name:"Legion 1 · Registration",exact:true}).click();
+  await page.unroute("**/ocr/preview");
   await page.unroute("**/api/v1/ocr/status");
   await page.getByLabel("List type").selectOption("metrics");
   await expect(page.getByLabel("Paste player list")).toHaveCSS("border-radius","12px");

@@ -1,9 +1,9 @@
 import {useState} from "react";
 import type {ScoreRegion} from "../lib/ocrParser";
-import {makeScoreCrop,readScoreCandidate} from "../lib/ocrScoreRetry";
+import {readScoreCandidate} from "../lib/ocrScoreRetry";
 import type {OcrPreview} from "../lib/api";
 
-export function OcrScoreRetry({image,region,recognize,onChoose}:{image:Blob;region:ScoreRegion;recognize:(crop:Blob)=>Promise<OcrPreview>;onChoose:(points:number)=>void}){
+export function OcrScoreRetry({image,region,recognize,onChoose}:{image:Blob;region:ScoreRegion;recognize:(image:Blob,region:ScoreRegion)=>Promise<OcrPreview>;onChoose:(points:number)=>void}){
  const [running,setRunning]=useState(false);
  const [candidate,setCandidate]=useState<number>();
  const [note,setNote]=useState("");
@@ -11,8 +11,7 @@ export function OcrScoreRetry({image,region,recognize,onChoose}:{image:Blob;regi
   if(running)return;
   setRunning(true);setCandidate(undefined);setNote("");
   try{
-   const crop=await makeScoreCrop(image,region);
-   const preview=await recognize(crop);
+   const preview=await recognize(image,region);
    const score=readScoreCandidate(preview);
    setCandidate(score);
    if(score===undefined)setNote("No unambiguous number found. Enter the visible score manually.");

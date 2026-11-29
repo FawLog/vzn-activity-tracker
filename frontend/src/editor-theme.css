@@ -96,3 +96,6 @@
 }
 
 .ocr-score-retry {grid-column:1/-1;display:grid;gap:6px;min-width:0;}
+
+.app-shell .manual-editor .ocr-card-field {align-items:stretch;}
+.app-shell .manual-editor .ocr-review-card .ocr-card-include {align-items:center;}

@@ -86,7 +86,7 @@ export function matchPlayerWithRemembered(name:string,players:Candidate[],rememb
  if(!player?.nickname||normalizeName(player.nickname)!==normalizeName(record.nickname))return normal;
  // A remembered alias must not override a currently used nickname, a
  // competing historical alias, or a strong new fuzzy match.
- const competing=players.some(p=>p.fid!==player.fid&&aliases(p).some(a=>normalizeName(a)===key||!!nameCompact&&compact(a)===nameCompact));
+ const competing=players.some(p=>p.fid!==player.fid&&aliases(p).some(a=>normalizeName(a)===key||!!nameCompact&&compact(a)===nameCompact||score(name,a)>=.70));
  if(competing||normal.fid&&normal.fid!==player.fid)return {fid:"",match:"unknown"};
  return normal.match==="exact"?normal:{fid:player.fid,match:"exact",remembered:true};
 }

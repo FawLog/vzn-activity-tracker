@@ -3,7 +3,8 @@ import { useNavigationGuard } from "../lib/navigation-guard";
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { api, type OcrPreview } from "../lib/api";
-import { parseScreenshot, normalizeName, type FoundryImportInfo } from "../lib/ocrParser";
+import { parseScreenshot, normalizeName, type FoundryImportInfo, type ScoreRegion } from "../lib/ocrParser";
+import {makeScoreCrop} from "../lib/ocrScoreRetry";
 import { matchPlayerWithRemembered,readRememberedNames,storeRememberedNames,clearRememberedNames } from "../lib/ocrMatching";
 import { reviewImportState, reviewRowIssue, canyonReviewRows, type ReviewRow } from "../lib/ocrReview";
 import type { Player } from "../lib/types";
@@ -208,11 +209,14 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
   const zeroRanks=new Set(selectedRankRows.filter(r=>r.points===0).map(r=>r.rank));
   const missingRanks=foundryReport?.ranking_size?Array.from({length:foundryReport.ranking_size},(_,i)=>i+1).filter(rank=>!selectedRankRows.some(r=>r.rank===rank&&r.fid&&Number.isSafeInteger(r.points)&&(r.points??-1)>=0&&!summary.conflicts.has(r.fid))):[];
   const {information:infoWarnings,attention:attentionWarnings}=classifyOcrWarnings(parseWarnings,reviewRows,eventType,summary.conflicts,foundryReport);
-  const retryScore=async(crop:Blob)=>{
-    if(!config?.configured||disabled||running||operation.current||crop.size>config.max_image_bytes)throw new Error("Score retry is unavailable.");
+  const retryScore=async(image:Blob,region:ScoreRegion)=>{
+    if(!config?.configured||disabled||running||operation.current||!active.current)throw new Error("Score retry is unavailable.");
     operation.current=true;setRetrying(true);onBusy(true);
-    try{return (await cachedOcrPreview(JSON.stringify([groupId,eventId,sessionId,"score-crop"]),crop,()=>api.ocrPreview(groupId,eventId,sessionId,crop))).preview}
-    finally{operation.current=false;if(active.current){setRetrying(false);onBusy(false)}}
+    try{
+      const crop=await makeScoreCrop(image,region);
+      if(!active.current||crop.size>config.max_image_bytes)throw new Error("Score crop is unavailable.");
+      return (await cachedOcrPreview(JSON.stringify([groupId,eventId,sessionId,"score-crop"]),crop,()=>api.ocrPreview(groupId,eventId,sessionId,crop))).preview;
+    }finally{operation.current=false;if(active.current){setRetrying(false);onBusy(false)}}
   };
   const importResults=async()=>{
     if(!canImport||operation.current)return;
@@ -220,7 +224,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
     try{
       await onImport(confirmedRows,foundryReg||foundryResults?foundryInfo:undefined);
       // Only a successful explicit import can teach aliases, not preview, retry, or selection alone.
-      if(active.current){storeRememberedNames(groupId,reviewRows,players);setImported(confirmedRows.length||-1);resetReview();setItems([])}
+      if(active.current){if(!storeRememberedNames(groupId,reviewRows,players))setRememberNotice("Draft saved, but this browser could not remember OCR names.");setImported(confirmedRows.length||-1);resetReview();setItems([])}
     }catch(e){if(active.current)setError(e instanceof Error?e.message:"Import failed")}
     finally{operation.current=false;if(active.current)setRunning(false)}
   };
@@ -308,7 +312,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
           {foundryReg&&reviewRows.some(r=>r.include&&!r.role)&&<div className="manual-controls"><button type="button" className="button button--quiet" onClick={()=>setReviewRows(old=>old.map(r=>r.role||!r.include?r:{...r,role:"main"}))}>Assign unresolved as main</button><button type="button" className="button button--quiet" onClick={()=>setReviewRows(old=>old.map(r=>r.role||!r.include?r:{...r,role:"substitute"}))}>Assign unresolved as substitute</button></div>}
           {attention.length>0&&<><h4>Needs attention / reviewed rows ({attention.length})</h4><p className="manual-help">Check suggested identities against the original screenshot. Resolve missing values and conflicting results; explicitly exclude a row only if it should not be imported.</p>{renderRows(attention)}</>}
           {exactSection.length>0&&<details open={showExact||exactNeedsAttention} onToggle={e=>setShowExact(e.currentTarget.open)}>
-            <summary>Show {exactSection.length} exact matches{exactNeedsAttention?" · needs attention":""}</summary>
+            <summary>Show {exactSection.length} {exactSection.some(({r})=>r.remembered)?"exact / remembered matches":"exact matches"}{exactNeedsAttention?" · needs attention":""}</summary>
             {(showExact||exactNeedsAttention)&&renderRows(exactSection)}
           </details>}
           {summary.duplicates>0&&<p role="status">{summary.duplicates} duplicate records will be merged automatically.</p>}

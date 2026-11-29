@@ -1,5 +1,5 @@
 import { expect,it } from "vitest";
-import { canyonReviewRows, summarizeReview,type ReviewRow } from "./ocrReview";
+import { canyonReviewRows, summarizeReview, reviewRowIssue, reviewImportState,type ReviewRow } from "./ocrReview";
 const row=(fid:string,nickname:string,extra:Partial<ReviewRow>={}):ReviewRow=>({fid,nickname,source:"a.png",include:true,match:"exact",...extra});
 it("deduplicates by FID rather than OCR name for championship",()=>{
  const r=summarizeReview([row("1","Sora"),row("1","Sora #2",{source:"b.png"}),row("2","Fox")],"alliance_championship");
@@ -44,4 +44,39 @@ it("retains unreadable Canyon rank and fills internal gaps without inventing sco
  expect(rows.find(r=>r.rank===3)?.points).toBeUndefined();
  expect(canyonReviewRows([...rows,{nickname:"B",rank:2,points:90,source:"b"}]).filter(r=>r.rank===2)).toHaveLength(1);
  expect(summarizeReview([row("1","A",{rank:1,points:100}),row("2","B",{rank:1,points:100})],"canyon_results").conflicts.size).toBe(2);
+});
+
+
+it("confirms visible suggestions only through the final import, without mutating preview or excluded rows",()=>{
+ const exact=row("1","Fox"),suggested=row("2","Scou",{match:"suggested"}),excluded=row("3","Excluded",{include:false,match:"unknown"});
+ const input=[exact,suggested,excluded];
+ const state=reviewImportState(input,"alliance_championship");
+ expect(state.ready).toBe(true);
+ expect(state.suggested).toEqual([suggested]);
+ expect(state.confirmedRows.map(r=>[r.fid,r.match])).toEqual([["1","exact"],["2","manual"]]);
+ expect(suggested.match).toBe("suggested");
+ expect(reviewImportState([...input,row("","Unknown",{match:"unknown"})],"alliance_championship").ready).toBe(false);
+});
+it("requires a real identity and complete row metrics even for exact matches",()=>{
+ expect(reviewRowIssue(row("1","Fox"),"bear_trap")).toBe("Enter damage");
+ expect(reviewRowIssue(row("1","Fox",{damage:0}),"bear_trap")).toBe("Enter damage");
+ expect(reviewRowIssue(row("1","Fox",{damage:100}),"bear_trap")).toBeNull();
+ expect(reviewRowIssue(row("1","Fox"),"foundry_registration")).toBe("Choose role");
+ expect(reviewRowIssue(row("1","Fox",{points:0,rank:1}),"canyon_results")).toBeNull();
+ expect(reviewRowIssue(row("1","Fox",{rank:1}),"canyon_results")).not.toBeNull();
+ expect(reviewRowIssue(row("1","Fox",{points:0,rank:41}),"foundry_results")).not.toBeNull();
+ expect(reviewRowIssue(row("1","Fox",{points:0,completed:0,total:0}),"alliance_mobilization")).toBeNull();
+ expect(reviewRowIssue(row("1","Fox",{points:0,completed:1}),"alliance_mobilization")).not.toBeNull();
+});
+it("blocks conflicting results even if the suggested identity is confirmed at import",()=>{
+ const a=row("1","Fox",{damage:100}),b=row("1","F ox",{damage:200,match:"suggested"});
+ expect(reviewImportState([a,b],"bear_trap").ready).toBe(false);
+ expect(reviewImportState([a,{...b,include:false}],"bear_trap").confirmedRows).toEqual([a]);
+ const identical=reviewImportState([a,{...b,damage:100}],"bear_trap");
+ expect(identical.ready).toBe(true);expect(identical.confirmedRows).toHaveLength(1);
+});
+it("allows a recognized Canyon summary alone, but not unresolved personal rows",()=>{
+ expect(reviewImportState([],"canyon_results",true).ready).toBe(true);
+ expect(reviewImportState([],"canyon_results").ready).toBe(false);
+ expect(reviewImportState([row("","Unreadable",{match:"unknown",rank:2})],"canyon_results",true).ready).toBe(false);
 });

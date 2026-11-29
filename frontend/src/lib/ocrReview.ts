@@ -29,3 +29,27 @@ export function canyonReviewRows(rows:ParsedRow[]):ParsedRow[]{
  }
  return result;
 }
+
+
+// Exact identity is not enough: missing metrics and roles still need review.
+export function reviewRowIssue(row:ReviewRow,eventType:string):string|null {
+ if(!row.include)return null;
+ if(!row.fid||row.match==="unknown")return "Choose player";
+ if(eventType==="bear_trap"&&(!Number.isSafeInteger(row.damage)||(row.damage??0)<=0))return "Enter damage";
+ if((eventType==="foundry_registration"||eventType==="canyon_registration")&&!row.role)return "Choose role";
+ if((eventType==="foundry_results"||eventType==="canyon_results")&&(!Number.isSafeInteger(row.points)||(row.points??-1)<0||(row.rank!==undefined&&(!Number.isInteger(row.rank)||row.rank<1||row.rank>40))))return "Check personal points and rank";
+ if(eventType==="alliance_mobilization"&&(!Number.isSafeInteger(row.completed)||!Number.isSafeInteger(row.total)||!Number.isSafeInteger(row.points)||(row.completed??-1)<0||(row.total??-1)<0||(row.points??-1)<0||(row.completed??0)>(row.total??-1)))return "Check missions and points";
+ return null;
+}
+
+export function reviewImportState(rows:ReviewRow[],eventType:string,hasCanyonReport=false){
+ const summary=summarizeReview(rows,eventType);
+ const selected=rows.filter(r=>r.include);
+ const issues=selected.filter(r=>reviewRowIssue(r,eventType)!==null);
+ const suggested=selected.filter(r=>r.match==="suggested");
+ // The final Review & import action attests the visible suggestions, not
+ // the OCR algorithm. Never promote unknown identities or excluded rows.
+ const ready=(summary.rows.length>0||hasCanyonReport)&&!summary.conflicts.size&&!issues.length;
+ const confirmedRows=ready?summarizeReview(rows.map(r=>r.include&&r.match==="suggested"?{...r,match:"manual" as const}:r),eventType).rows:[];
+ return {summary,issues,suggested,ready,confirmedRows};
+}

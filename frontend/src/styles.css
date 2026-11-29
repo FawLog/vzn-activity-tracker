@@ -584,6 +584,13 @@ td strong { color: var(--text); font-weight: 650; }
 
 .ocr-conflict-row { background:rgba(239,68,68,.07); }
 .ocr-conflict-label { display:block; color:#f4a5a5; font-size:12px; }
+.ocr-review-panel { display:grid; gap:12px; min-width:0; margin:0; padding:14px; border:1px solid var(--line); border-radius:var(--radius); }
+.ocr-review-panel legend { padding:0 6px; font-size:14px; font-weight:600; }
+.ocr-review-panel summary { cursor:pointer; color:var(--text-soft); overflow-wrap:anywhere; }
+.ocr-review-panel h4 { margin:0; font-size:13px; }
+.ocr-review-counts { display:flex; flex-wrap:wrap; gap:8px 16px; font-size:12px; }
+.ocr-original img { display:block; max-width:100%; max-height:480px; width:auto; height:auto; object-fit:contain; margin-top:8px; }
+@media (max-width:820px) { .ocr-review-panel { padding:10px; } .ocr-review-panel > .button { width:100%; } }
 
 .activity-toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin:14px 0; }
 .activity-toolbar label { display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--text-soft); }

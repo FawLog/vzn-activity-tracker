@@ -1,5 +1,7 @@
 import { describe,it,expect } from "vitest";
 import { parseScreenshot } from "./ocrParser";
+import {canyonReviewRows,summarizeReview} from "./ocrReview";
+import {mergeFoundryReports} from "./foundryReport";
 import type { OcrPreview } from "./api";
 function fixture(words:[string,number,number,number][]):OcrPreview {
  return {provider:"google_vision",text:"",warnings:[],tokens:words.map(([text,x,y,w])=>({text,vertices:[{x,y},{x:x+w,y},{x:x+w,y:y+20},{x,y:y+20}]}))};
@@ -82,7 +84,7 @@ it("reads explicit zero and personal score, excluding tally MVP and supporting m
 it("reads a reviewed team summary without creating player results",()=>{
  const parsed=parseScreenshot(fixture([["Legion 2",60,80,100],["DEFEAT!",340,150,145],["#4284",170,190,65],["#4271",570,190,65],["[AAA]Alpha",100,230,200],["[BBB]Beta",500,230,180],["254,292",180,280,100],["263,311",575,280,100],["Legion Tally",300,340,180]]),"foundry_results","legion_2","summary");
  expect(parsed.rows).toEqual([]);
- expect(parsed.foundry).toEqual({outcome:"defeat",own_score:254292,opponent_score:263311,opponent_tag:"BBB",opponent_name:"Beta",opponent_state:"4271"});
+ expect(parsed.foundry).toMatchObject({outcome:"defeat",own_score:254292,opponent_score:263311,opponent_tag:"BBB",opponent_name:"Beta",opponent_state:"4271",foundry_report:{legion:2,own_tag:"AAA",own_name:"Alpha",own_state:"4284",stats:[]}});
 });
 
 
@@ -210,4 +212,73 @@ it("reads wrapped Canyon team names and fragmented comma scores with icon digits
  const parsed=parseScreenshot(fixture(words),"canyon_results","legion_1","summary");
  expect(parsed.foundry?.canyon_summary?.teams.map(t=>[t.tag,t.score])).toEqual([["DON",576430],["VZN",531763],["GAM",408137]]);
  expect(parsed.foundry?.canyon_summary?.rank).toBe(2);
+});
+
+
+// Reconstructed text boxes from IMG_9453–IMG_9460 (29 Nov 2026).
+// These are deterministic geometry fixtures, not a live Google Vision response.
+it("reads the complete eight-image Foundry report, all 40 positions, tally and nine zero scores",()=>{
+ const names=["","Lethe Aurora","NOVA EBRU","Ultron","Darksideᴬᴹᴷ","DrunnaNyx","༺Waxeyᶻᴺ༻","♜『T KsA』♜","༺ Piro ༻","Aya_luna","ZackeriNeutron","Bagel","M&R","Harissa","Eslam","Ventura","DraC Void","Essam123","Nastyaa","Kalin","Night King","Saint_Erken","Reaper Hound","Nima","Callum","KIRIKOU","Queeny","REHAM","LadyShinê","InvBlue","MBG","MehmetyImzs","DAYI","Basel梦","#4282Ghost","FALCON","BaRda AzReal","Alex777","ABU MOHAMAD","FTAOOY"];
+ const points=[3082530,1579605,1159748,806895,533598,405777,394358,394093,389794,372893,350122,304647,302904,299637,289680,262358,248499,245843,214158,205836,201323,196305,157676,140816,117160,115572,102886,91574,84408,73326,23155,0,0,0,0,0,0,0,0,0];
+ const chrome:[string,number,number,number][]=[["Mail",110,140,80],["Delete",410,1690,85]];
+ const banner:[string,number,number,number][]=[...chrome,["2026-11-29 23:00:01",522,250,275],["Congratulations! Your alliance [Legion 1] prevailed in the",58,462,700],["[Foundry Battle] against your enemy",58,502,600],["VICTORY!",328,693,180],["#4284",170,749,100],["#4170",568,749,100],["[VZN]ValiantZenith",64,786,280],["[JTF]Tensura",528,786,180],["310,246",185,832,110],["210,652",582,832,110],["Rewards",352,913,140],["100",312,1000,60],["6",365,1090,20],["2,800",150,1090,75],["4",695,1090,20],["10",140,1170,35],["Legion Tally",330,1505,180]];
+ const tally:[string,number,number,number][]=[...chrome,["Legion Tally",330,296,180],["Imperial Foundry Control Duration",207,404,510],["00:02:00",207,451,160],["Control Rewards",207,578,250],["173,974",246,626,135],["Callum",414,714,110],["MVP",272,734,50],["66,120",446,752,105],["Gathering Rewards",207,847,270],["87,796",246,895,120],["Nastyaa",414,985,125],["MVP",272,1006,50],["16,808",446,1025,105],["Loot Rewards",207,1112,190],["48,476",246,1160,120],["KIRIKOU",424,1250,130],["MVP",280,1272,50],["7,605",458,1290,100],["KO Rewards",207,1380,180],["12,300,880",246,1428,185],["MVP",244,1536,50],["3,061,640",420,1554,165]];
+ const ranges=[[1,7],[8,15],[16,23],[24,31],[32,39],[33,40]];
+ const rankingPages=ranges.map(([from,to],page)=>{
+  const words:[string,number,number,number][]=[...chrome];
+  if(page===0)words.push(["Sieges by Mercenaries",207,290,320],["1",207,340,20],["Personal Arsenal Points",250,470,340]);
+  if(page===5)words.push(["Expires at 2027-01-28 23:00:01",195,1590,400]);
+  for(let rank=from;rank<=to;rank++){
+   const y=(page===0?565:255)+(rank-from)*166;
+   // Podium numerals are not available in this fixture. Rank 4 anchors them.
+   if(rank>3)words.push([String(rank),80,y+20,28]);
+   if(names[rank-1])words.push([names[rank-1],rank===7||rank===8?285:306,y,Math.max(80,names[rank-1].length*13)]);
+   words.push([points[rank-1].toLocaleString("en-US"),306,y+45,Math.max(18,points[rank-1].toLocaleString("en-US").length*15)]);
+  }
+  return words;
+ });
+ const pages=[banner,tally,...rankingPages].map((words,i)=>parseScreenshot(fixture(words),"foundry_results","legion_1","IMG_"+(9453+i)));
+ expect(pages.every(p=>p.rows.length||p.foundry?.foundry_report)).toBe(true);
+ expect(pages[0].foundry).toMatchObject({outcome:"victory",own_score:310246,opponent_score:210652,opponent_state:"4170",opponent_tag:"JTF",opponent_name:"Tensura"});
+ expect(pages[7].rankingEnd).toBe(40);
+ const combined=mergeFoundryReports(pages.flatMap(p=>p.foundry?.foundry_report?[p.foundry.foundry_report]:[]));
+ expect(combined.conflicts).toEqual([]);
+ expect(combined.report).toMatchObject({legion:1,own_tag:"VZN",own_name:"ValiantZenith",own_state:"4284",reported_at:"2026-11-29T23:00:01",stats:[
+  {label:"Imperial Foundry Control Duration",value:"00:02:00"},
+  {label:"Control Rewards",value:"173974",mvp:"Callum",mvp_value:66120},
+  {label:"Gathering Rewards",value:"87796",mvp:"Nastyaa",mvp_value:16808},
+  {label:"Loot Rewards",value:"48476",mvp:"KIRIKOU",mvp_value:7605},
+  {label:"KO Rewards",value:"12300880",mvp_value:3061640},
+  {label:"Sieges by Mercenaries",value:"1"}]});
+ expect(combined.report?.stats.find(s=>s.label==="KO Rewards")?.mvp).toBeUndefined();
+ const rows=canyonReviewRows(pages.flatMap(p=>p.rows),40);
+ const top=rows.find(r=>r.rank===1);
+ expect(top).toMatchObject({rank:1,points:3082530,unreadableName:true});
+ const unique=summarizeReview(rows.map(r=>({...r,fid:String(r.rank),match:"manual" as const,include:true})),"foundry_results");
+ expect(unique.conflicts.size).toBe(0);
+ expect(unique.rows.sort((a,b)=>a.rank!-b.rank!).map(r=>r.rank)).toEqual(Array.from({length:40},(_,i)=>i+1));
+ expect(unique.rows.map(r=>r.points)).toEqual(points);
+ expect(unique.rows.filter(r=>r.points===0)).toHaveLength(9);
+ expect(unique.duplicates).toBe(7);
+ expect(parseScreenshot(fixture(banner),"foundry_results","legion_2","wrong").foundry).toBeUndefined();
+ expect(parseScreenshot(fixture(banner),"canyon_results","legion_1","wrong").rows).toEqual([]);
+});
+
+
+it("reads offset MVP names inside their own tally card without borrowing from a neighboring card",()=>{
+ const preview=fixture([
+  ["Legion Tally",330,100,180],
+  ["Control Rewards",207,200,250],["173,974",246,245,135],
+  ["Player",414,332,70],["One",491,332,50],["MVP",272,364,50],["66,120",446,385,105],
+  ["Gathering Rewards",207,468,270],["87,796",246,515,120],
+  ["MVP",272,618,50],["16,808",446,640,105],
+  ["Loot Rewards",207,735,190],["48,476",246,780,120],
+  ["Another",414,864,105],["MVP",272,886,50],["7,605",446,906,100],
+  ["Delete",410,1100,85]]);
+ const parsed=parseScreenshot(preview,"foundry_results","legion_1","offset");
+ expect(parsed.rows).toEqual([]);
+ expect(parsed.foundry?.foundry_report?.stats).toEqual([
+  {label:"Control Rewards",value:"173974",mvp:"Player One",mvp_value:66120},
+  {label:"Gathering Rewards",value:"87796",mvp_value:16808},
+  {label:"Loot Rewards",value:"48476",mvp:"Another",mvp_value:7605}]);
 });

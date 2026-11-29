@@ -8,6 +8,8 @@ import { matchPlayer, rankedPlayers } from "../lib/ocrMatching";
 import { reviewImportState, reviewRowIssue, canyonReviewRows, type ReviewRow } from "../lib/ocrReview";
 import type { Player } from "../lib/types";
 import {CanyonSummaryView} from "./CanyonSummaryView";
+import {FoundryReportView} from "./FoundryReportView";
+import {mergeFoundryReports,foundryReportReady} from "../lib/foundryReport";
 
 type Item = { id: number; file: File; status: "pending" | "running" | "done" | "error"; result?: OcrPreview; error?: string };
 const MAX_FILES = 30;
@@ -128,6 +130,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
   const mobilization=eventType==="alliance_mobilization";
   const foundryReg=eventType==="foundry_registration"||eventType==="canyon_registration",foundryResults=eventType==="foundry_results"||eventType==="canyon_results";
   const [foundryInfo,setFoundryInfo]=useState<FoundryImportInfo>({});
+  const [metadataIssues,setMetadataIssues]=useState<string[]>([]);
   const supported=eventType==="bear_trap"||eventType==="alliance_championship"||mobilization||foundryReg||foundryResults;
   const buildReview=(batch:Item[])=>{
     const parsed=batch.flatMap(i=>i.status==="done"&&i.result?[{file:i.file.name,providerWarnings:i.result.warnings,...parseScreenshot(i.result,eventType,sessionKey,i.file.name)}]:[]);
@@ -135,10 +138,18 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
     const unique=new Map<string,typeof reviewRows[number]>();
     const metadata:Record<string,unknown>={},conflicting=new Set<string>();
     for(const page of parsed)for(const [k,v] of Object.entries(page.foundry??{})){
-      if(v===undefined)continue;
+      if(v===undefined||k==="foundry_report")continue;
       if(k in metadata&&JSON.stringify(metadata[k])!==JSON.stringify(v))conflicting.add(k);else metadata[k]=v;
     }
     for(const k of conflicting)delete metadata[k];
+    const ends=[...new Set(parsed.flatMap(page=>page.rankingEnd===undefined?[]:[page.rankingEnd]))];
+    const combined=mergeFoundryReports(parsed.flatMap(page=>page.foundry?.foundry_report?[page.foundry.foundry_report]:[]));
+    if(combined.report&&ends.length===1)combined.report.ranking_size=ends[0];
+    const maxObserved=Math.max(0,...parsed.flatMap(page=>page.rows.flatMap(row=>row.rank===undefined?[]:[row.rank])));
+    if(ends.length===1&&maxObserved>ends[0])combined.conflicts.push("A ranking page exceeds the observed final rank; check the battle identity.");
+    if(ends.length>1)combined.conflicts.push("Conflicting final ranking positions; verify screenshots belong to one battle.");
+    if(combined.report)metadata.foundry_report=combined.report;
+    setMetadataIssues(eventType==="foundry_results"?[...combined.conflicts,...Array.from(conflicting,k=>"Conflicting report field: "+k),...(combined.report&&!foundryReportReady(combined.report)?["Include the full Foundry battle banner to identify the tally."]:[])]:[]);
     setFoundryInfo(metadata as FoundryImportInfo);
     const knownRoles=new Map<string,Set<"main"|"substitute">>();
     for(const page of parsed)for(const r of page.rows){if(r.role){const k=normalizeName(r.nickname);const roles=knownRoles.get(k)??new Set();roles.add(r.role);knownRoles.set(k,roles)}}
@@ -147,7 +158,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
       const overlap=new Set(page.rows.flatMap(r=>[...(knownRoles.get(normalizeName(r.nickname))??[])]));
       return page.rows.map(r=>{const direct=knownRoles.get(normalizeName(r.nickname));const role=direct?.size===1?[...direct][0]:!page.rows.some(v=>v.role)&&overlap.size===1?[...overlap][0]:undefined;return r.role||!role?r:{...r,role}});
     });
-    for(const row of eventType==="canyon_results"?canyonReviewRows(batchRows):batchRows){
+    for(const row of foundryResults?canyonReviewRows(batchRows,ends.length===1?ends[0]:undefined):batchRows){
       const match=row.unreadableName?{fid:"",match:"unknown" as const}:matchPlayer(row.nickname,players);
       const key=normalizeName(row.nickname)+":"+JSON.stringify([row.damage,row.completed,row.total,row.points,row.role,row.rank]);
       const existing=unique.get(key);
@@ -162,17 +173,19 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
     setReviewRows(built);
     setParseWarnings([...parsed.flatMap(p=>[...p.warnings,...p.providerWarnings].map(w=>p.file+": "+w)),...Array.from(conflicting,k=>"Conflicting screenshot metadata: "+k+"; verify and enter it manually.")]);
   };
-  const resetReview=()=>{baseline.current="[]";setReviewRows([]);setParseWarnings([]);setFoundryInfo({});setEmptySources([]);setInitialExactIds(new Set());setShowExact(false)};
+  const resetReview=()=>{baseline.current="[]";setReviewRows([]);setParseWarnings([]);setFoundryInfo({});setMetadataIssues([]);setEmptySources([]);setInitialExactIds(new Set());setShowExact(false)};
   const allowRebuild=()=>JSON.stringify(reviewRows)===baseline.current?Promise.resolve(true):confirmAction({title:"Rebuild OCR review?",message:"Changing this screenshot batch will reset manual corrections in its preview. Saved event results are unchanged.",confirmLabel:"Rebuild review"});
   const [imported,setImported]=useState(0);
   const done=items.filter(i=>i.status==="done").length;
   const unfinished=items.length-done;
   const canyonSummary=eventType==="canyon_results"?foundryInfo.canyon_summary:undefined;
-  const {summary,issues,suggested,ready,confirmedRows}=reviewImportState(reviewRows,eventType,!!canyonSummary);
+  const foundryReport=eventType==="foundry_results"?foundryInfo.foundry_report:undefined;
+  const hasReport=!!canyonSummary||foundryReportReady(foundryReport);
+  const {summary,issues,suggested,ready,confirmedRows}=reviewImportState(reviewRows,eventType,hasReport);
   const conflict=summary.conflicts.size>0;
   const ordered=reviewRows.map((r,i)=>({r,i})).sort((a,b)=>{
     const priority=(r:ReviewRow)=>!r.include?5:summary.conflicts.has(r.fid)?0:reviewRowIssue(r,eventType)?1:r.match==="suggested"?2:r.match==="manual"?3:4;
-    return priority(a.r)-priority(b.r)||(eventType==="canyon_results"?(a.r.rank??99)-(b.r.rank??99):0)||a.i-b.i;
+    return priority(a.r)-priority(b.r)||(foundryResults?(a.r.rank??99)-(b.r.rank??99):0)||a.i-b.i;
   });
   const clean=ordered.filter(({r})=>r.include&&r.match==="exact"&&!summary.conflicts.has(r.fid)&&!reviewRowIssue(r,eventType));
   // Stable sections prevent focus from jumping while correcting a score or
@@ -180,7 +193,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
   const exactSection=ordered.filter(({i})=>initialExactIds.has(i));
   const attention=ordered.filter(({i})=>!initialExactIds.has(i));
   const exactNeedsAttention=exactSection.some(({r})=>r.include&&(!!reviewRowIssue(r,eventType)||summary.conflicts.has(r.fid)||r.match==="suggested"));
-  const canImport=ready&&!unfinished&&!emptySources.length&&!disabled&&!running;
+  const canImport=ready&&!unfinished&&!emptySources.length&&!metadataIssues.length&&!disabled&&!running;
   const importResults=async()=>{
     if(!canImport||operation.current)return;
     operation.current=true;setError("");setRunning(true);
@@ -200,12 +213,12 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
     }catch(e){resetReview();setError(e instanceof Error?e.message:"Unable to rebuild review");
     }finally{operation.current=false}
   };
-  const renderRows=(rows:typeof ordered)=><div className="table-wrap"><table><thead><tr><th>Include</th><th>Detected name / source</th><th>Player</th>{eventType==="bear_trap"&&<th>Damage</th>}{mobilization&&<><th>Missions</th><th>Points</th></>}{foundryReg&&<th>Role</th>}{foundryResults&&<><th>Rank</th><th>Personal points</th></>}</tr></thead><tbody>{rows.map(({r,i})=><tr key={i} className={r.include&&summary.conflicts.has(r.fid)?"ocr-conflict-row":""}><td><input type="checkbox" aria-label={"Include "+r.nickname} checked={r.include} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,include:e.target.checked}:v))}/></td><td>{eventType==="canyon_results"&&r.rank!==undefined?"#"+r.rank+" · ":""}{r.nickname}<small className="table-subline">{r.source}</small>{r.include&&summary.conflicts.has(r.fid)&&<small className="ocr-conflict-label">Conflicting results — keep one or correct values</small>}{r.include&&reviewRowIssue(r,eventType)&&<small className="ocr-conflict-label">{reviewRowIssue(r,eventType)}</small>}</td><td><select className={r.match==="suggested"?"ocr-match-warning":r.match==="unknown"?"ocr-match-unresolved":""} aria-label={"Match "+r.nickname} title={r.match==="suggested"?"Suggested match — verify":r.match==="unknown"?"No reliable match": "Confirmed match"} value={r.fid} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,fid:e.target.value,match:e.target.value?"manual":"unknown"}:v))}><option value="">Choose player</option>{rankedPlayers(r.unreadableName?"":r.nickname,players).map(p=><option key={p.fid} value={p.fid}>{p.nickname??p.fid} · {p.fid}</option>)}</select></td>{eventType==="bear_trap"&&<td><input aria-label={"Damage for "+r.nickname} type="number" min={1} value={r.damage??""} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,damage:e.target.value?Number(e.target.value):undefined}:v))}/></td>}{foundryReg&&<td><select aria-label={"Role for "+r.nickname} value={r.role??""} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,role:(e.target.value||undefined) as ReviewRow["role"]}:v))}><option value="">Confirm role</option><option value="main">Main</option><option value="substitute">Substitute</option></select></td>}{foundryResults&&<><td><input aria-label={"Rank for "+r.nickname} type="number" min={1} max={40} value={r.rank??""} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,rank:e.target.value===""?undefined:Number(e.target.value)}:v))}/></td><td><input aria-label={"Points for "+r.nickname} type="number" min={0} value={r.points??""} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,points:e.target.value===""?undefined:Number(e.target.value)}:v))}/></td></>}{mobilization&&<><td><input aria-label={"Completed for "+r.nickname} type="number" min={0} value={r.completed??""} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,completed:e.target.value===""?undefined:Number(e.target.value)}:v))}/> / {r.total??"—"}</td><td><input aria-label={"Points for "+r.nickname} type="number" min={0} value={r.points??""} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,points:e.target.value===""?undefined:Number(e.target.value)}:v))}/></td></>}</tr>)}</tbody></table></div>;
+  const renderRows=(rows:typeof ordered)=><div className="table-wrap"><table><thead><tr><th>Include</th><th>Detected name / source</th><th>Player</th>{eventType==="bear_trap"&&<th>Damage</th>}{mobilization&&<><th>Missions</th><th>Points</th></>}{foundryReg&&<th>Role</th>}{foundryResults&&<><th>Rank</th><th>Personal points</th></>}</tr></thead><tbody>{rows.map(({r,i})=><tr key={i} className={r.include&&summary.conflicts.has(r.fid)?"ocr-conflict-row":""}><td><input type="checkbox" aria-label={"Include "+r.nickname} checked={r.include} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,include:e.target.checked}:v))}/></td><td>{foundryResults&&r.rank!==undefined?"#"+r.rank+" · ":""}{r.nickname}<small className="table-subline">{r.source}</small>{r.include&&summary.conflicts.has(r.fid)&&<small className="ocr-conflict-label">Conflicting results — keep one or correct values</small>}{r.include&&reviewRowIssue(r,eventType)&&<small className="ocr-conflict-label">{reviewRowIssue(r,eventType)}</small>}</td><td><select className={r.match==="suggested"?"ocr-match-warning":r.match==="unknown"?"ocr-match-unresolved":""} aria-label={"Match "+r.nickname} title={r.match==="suggested"?"Suggested match — verify":r.match==="unknown"?"No reliable match": "Confirmed match"} value={r.fid} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,fid:e.target.value,match:e.target.value?"manual":"unknown"}:v))}><option value="">Choose player</option>{rankedPlayers(r.unreadableName?"":r.nickname,players).map(p=><option key={p.fid} value={p.fid}>{p.nickname??p.fid} · {p.fid}</option>)}</select></td>{eventType==="bear_trap"&&<td><input aria-label={"Damage for "+r.nickname} type="number" min={1} value={r.damage??""} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,damage:e.target.value?Number(e.target.value):undefined}:v))}/></td>}{foundryReg&&<td><select aria-label={"Role for "+r.nickname} value={r.role??""} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,role:(e.target.value||undefined) as ReviewRow["role"]}:v))}><option value="">Confirm role</option><option value="main">Main</option><option value="substitute">Substitute</option></select></td>}{foundryResults&&<><td><input aria-label={"Rank for "+r.nickname} type="number" min={1} max={40} value={r.rank??""} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,rank:e.target.value===""?undefined:Number(e.target.value)}:v))}/></td><td><input aria-label={"Points for "+r.nickname} type="number" min={0} value={r.points??""} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,points:e.target.value===""?undefined:Number(e.target.value)}:v))}/></td></>}{mobilization&&<><td><input aria-label={"Completed for "+r.nickname} type="number" min={0} value={r.completed??""} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,completed:e.target.value===""?undefined:Number(e.target.value)}:v))}/> / {r.total??"—"}</td><td><input aria-label={"Points for "+r.nickname} type="number" min={0} value={r.points??""} onChange={e=>setReviewRows(old=>old.map((v,j)=>i===j?{...v,points:e.target.value===""?undefined:Number(e.target.value)}:v))}/></td></>}</tr>)}</tbody></table></div>;
   return <div className="manual-import ocr-import">
     <div className="manual-import-heading"><h3>{foundryReg?"Import registration screenshots":foundryResults?"Import battle result screenshots":"Import screenshots (OCR preview)"}</h3><p className="manual-help">{foundryReg?"Upload registration mail or final in-game Combatants lists for the selected legion. Keep the legion header, counts and Participants only footer visible.":"Upload screenshots for the selected session."}</p></div>
     {!supported&&<p className="manual-help">Automatic table parsing for this event is not available yet.</p>}
     <p className="manual-help">Select screenshots from this session. Images are sent to Google Vision one at a time. This preview does not change player results or publish the event.</p>
-    {imported!==0&&<p role="status">{imported>0?"Imported and saved "+imported+" players.":"Imported and saved Canyon battle summary."} Event remains a draft.</p>}
+    {imported!==0&&<p role="status">{imported>0?"Imported and saved "+imported+" players.":"Imported and saved "+(eventType==="foundry_results"?"Foundry":"Canyon")+" battle summary."} Event remains a draft.</p>}
     {error&&<p role="alert">{error}</p>}
     {config&&!config.configured&&<p className="manual-help">Google Vision is not configured on the server.</p>}
     {config?.configured&&<>
@@ -226,15 +239,18 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
         {!running&&unfinished>0&&done>0&&<p role="status">Recognize or remove the {unfinished} unfinished screenshots before importing.</p>}
         {!running&&emptySources.length>0&&<p role="alert">No usable rows or report in: {emptySources.join(", ")}. Remove or replace these screenshots before importing.</p>}
         {!running&&parseWarnings.length>0&&<details open><summary>Recognition warnings ({parseWarnings.length})</summary>{parseWarnings.map((w,i)=><p key={i}>{w}</p>)}</details>}
-        {!running&&supported&&done>0&&!reviewRows.length&&!canyonSummary&&<p role="status">No importable rows recognized. Check the original screenshots and warnings.</p>}
-        {!running&&(reviewRows.length>0||!!canyonSummary)&&<fieldset disabled={disabled||running} className="ocr-review-panel">
+        {!running&&supported&&done>0&&!reviewRows.length&&!canyonSummary&&!foundryReport&&<p role="status">No importable rows recognized. Check the original screenshots and warnings.</p>}
+        {!running&&(reviewRows.length>0||!!canyonSummary||!!foundryReport)&&<fieldset disabled={disabled||running} className="ocr-review-panel">
           <legend>Review recognition</legend>
           <div className="ocr-review-counts" role="status">
             <span>{clean.length} exact matches ready</span><span>{suggested.length} suggested</span><span>{issues.length} need correction</span><span>{reviewRows.filter(r=>!r.include).length} excluded</span>
           </div>
           <p className="manual-help">{reviewRows.length} distinct recognized rows · {summary.rows.length} matched unique players.</p>
           {canyonSummary&&<CanyonSummaryView summary={canyonSummary}/>}
-          {(foundryReg||foundryResults)&&<p className="manual-help">{Object.entries(foundryInfo).filter(([k,v])=>v!==undefined&&k!=="canyon_summary").map(([k,v])=>k.replaceAll("_"," ")+": "+v).join(" · ")||(canyonSummary?"Canyon report recognized.":"No complete screenshot header detected; verify metadata manually.")}</p>}
+          {foundryReport&&<FoundryReportView report={foundryReport}/>}
+          {metadataIssues.length>0&&<div role="alert" className="notice notice--error">{metadataIssues.map(issue=><p key={issue}>{issue}</p>)}</div>}
+          {foundryResults&&reviewRows.length>0&&<p className="manual-help">{new Set(reviewRows.filter(r=>r.include&&r.rank!==undefined).map(r=>r.rank)).size}{foundryReport?.ranking_size?" / "+foundryReport.ranking_size:""} distinct selected ranks · {reviewRows.filter(r=>r.include&&r.points===0).length} explicit zero rows. Check ranking coverage against the original mail.</p>}
+          {(foundryReg||foundryResults)&&<p className="manual-help">{Object.entries(foundryInfo).filter(([k,v])=>v!==undefined&&k!=="canyon_summary"&&k!=="foundry_report").map(([k,v])=>k.replaceAll("_"," ")+": "+v).join(" · ")||(canyonSummary?"Canyon report recognized.":"No complete screenshot header detected; verify metadata manually.")}</p>}
           {foundryReg&&reviewRows.some(r=>r.include&&!r.role)&&<div className="manual-controls"><button type="button" className="button button--quiet" onClick={()=>setReviewRows(old=>old.map(r=>r.role||!r.include?r:{...r,role:"main"}))}>Assign unresolved as main</button><button type="button" className="button button--quiet" onClick={()=>setReviewRows(old=>old.map(r=>r.role||!r.include?r:{...r,role:"substitute"}))}>Assign unresolved as substitute</button></div>}
           {attention.length>0&&<><h4>Needs attention / reviewed rows ({attention.length})</h4><p className="manual-help">Check suggested identities against the original screenshot. Resolve missing values and conflicting results; explicitly exclude a row only if it should not be imported.</p>{renderRows(attention)}</>}
           {exactSection.length>0&&<details open={showExact||exactNeedsAttention} onToggle={e=>setShowExact(e.currentTarget.open)}>
@@ -243,8 +259,8 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
           </details>}
           {summary.duplicates>0&&<p role="status">{summary.duplicates} duplicate records will be merged automatically.</p>}
           {conflict&&<div role="alert" className="notice notice--error">Conflicting results: {[...summary.conflicts].map(fid=>players.find(p=>p.fid===fid)?.nickname??fid).join(", ")}. Correct or exclude the conflicting rows.</div>}
-          {eventType==="canyon_results"&&reviewRows.some(r=>r.unreadableName||r.points===undefined)&&<p role="alert">Some ranking rows could not be fully read. Resolve them against the original before treating the ranking as complete.</p>}
-          <p className="manual-help">By selecting Review &amp; import, you confirm the displayed results{suggested.length?` and ${suggested.length} suggested player matches`:""}{canyonSummary?", including the Canyon team placement, scores and statistics":""}{parseWarnings.length?", after checking the recognition warnings":""}{reviewRows.some(r=>!r.include)?" and the explicit exclusions":""}. This saves a draft only; it does not confirm full coverage or publish the event.</p>
+          {foundryResults&&reviewRows.some(r=>r.unreadableName||r.points===undefined)&&<p role="alert">Some ranking rows could not be fully read. Resolve them against the original before treating the ranking as complete.</p>}
+          <p className="manual-help">By selecting Review &amp; import, you confirm the displayed results{suggested.length?` and ${suggested.length} suggested player matches`:""}{canyonSummary?", including the Canyon team placement, scores and statistics":foundryReport?", including the Foundry report and tally statistics":""}{parseWarnings.length?", after checking the recognition warnings":""}{reviewRows.some(r=>!r.include)?" and the explicit exclusions":""}. This saves a draft only; it does not confirm full coverage or publish the event.</p>
           <button type="button" className="button button--primary" disabled={!canImport} onClick={()=>void importResults()}>Review &amp; import</button>
         </fieldset>}
         {items.map(item=><div className="ocr-preview-item" key={item.id}>

@@ -28,8 +28,10 @@ function numberFrom(text:string):number|undefined {
 export type CanyonTeam={rank:number;state:string;legion:number;tag:string;name:string;score:number};
 export type CanyonStat={label:string;value:string;mvp?:string;mvp_value?:string};
 export type CanyonSummary={rank:number;legion:number;reported_at?:string;teams:CanyonTeam[];stats:CanyonStat[]};
-export type FoundryImportInfo = {canyon_summary?:CanyonSummary;main_count?:number;substitute_count?:number;outcome?:"victory"|"defeat";own_score?:number;opponent_score?:number;opponent_state?:string;opponent_tag?:string;opponent_name?:string};
-type ParsedScreenshot = {rows:ParsedRow[];warnings:string[];foundry?:FoundryImportInfo};
+export type FoundryStat={label:string;value:string;mvp?:string;mvp_value?:number};
+export type FoundryReport={legion?:number;own_tag?:string;own_name?:string;own_state?:string;reported_at?:string;ranking_size?:number;stats:FoundryStat[]};
+export type FoundryImportInfo = {foundry_report?:FoundryReport;canyon_summary?:CanyonSummary;main_count?:number;substitute_count?:number;outcome?:"victory"|"defeat";own_score?:number;opponent_score?:number;opponent_state?:string;opponent_tag?:string;opponent_name?:string};
+type ParsedScreenshot = {rows:ParsedRow[];warnings:string[];foundry?:FoundryImportInfo;rankingEnd?:number};
 function numericRuns(line:Line):Array<Word & {value:number}> {
   const groups:Word[]=[];
   for(const w of line.words){
@@ -143,66 +145,91 @@ function foundryScreenshot(lines:Line[],mode:string,sessionKey:string,source:str
     if(rows.some(r=>!r.role))warnings.push("Section header not visible; verify main/substitute role or use overlap matching.");
     return {rows,warnings,foundry};
   }
-  if(headers.length||/\bselected as a combatant\b/iu.test(mailText))return {rows,warnings:["Registration mail is not a battle result list."]};
+  return foundryBattleReport(lines,sessionKey,source);
+}
+
+// A report banner, tally and personal ranking are separate evidence lanes.
+// Rewards are never candidates for team scores.
+function foundryBattleReport(lines:Line[],sessionKey:string,source:string):ParsedScreenshot {
+  const text=lines.map(lineText).join(" ");
+  const empty=(warning:string):ParsedScreenshot=>({rows:[],warnings:[warning]});
+  if(/Canyon\s+Clash|Personal\s+Point\s+Ranking|Combatants\s*:|Substitutes\s*:|selected as a combatant/iu.test(text))return empty("Mail belongs to a different event or registration stage.");
+  const legion=text.match(/\bLegion\s*([12])\b/iu)?.[1];
+  if(legion&&sessionKey!=="legion_"+legion)return empty("Mail belongs to a different legion.");
+  const foundry:FoundryImportInfo={},warnings:string[]=[],report:FoundryReport={stats:[]};
+  const maxX=Math.max(1,...lines.flatMap(l=>l.words.map(w=>w.right)));
+  const heading=lines.find(l=>/Personal\s+Arsenal\s+Points/iu.test(lineText(l)));
   const outcomeLine=lines.find(l=>/^\s*(VICTORY|DEFEAT)\s*!?\s*$/iu.test(lineText(l)));
   if(outcomeLine){
-    foundry.outcome=/VICTORY/iu.test(lineText(outcomeLine))?"victory":"defeat";
-    const tally=lines.find(l=>l.y>outcomeLine.y&&/Legion Tally/iu.test(lineText(l)));
-    const banner=lines.filter(l=>l.y>=outcomeLine.y-outcomeLine.height*3&&l.y<(tally?.y??outcomeLine.y+outcomeLine.height*12));
-    const side=(right:boolean)=>banner.map(l=>({...l,words:l.words.filter(w=>(w.x>=maxX*.5)===right)})).filter(l=>l.words.length);
+    const footer=lines.find(l=>l.y>outcomeLine.y&&/^(?:Rewards|Legion Tally|Personal Arsenal Points)\b/iu.test(lineText(l)));
+    const banner=lines.filter(l=>l.y>outcomeLine.y&&l.y<(footer?.y??outcomeLine.y+outcomeLine.height*10));
     const readSide=(right:boolean)=>{
-      const ls=side(right);
+      const ls=banner.map(l=>({...l,words:l.words.filter(w=>(w.x>=maxX*.5)===right)})).filter(l=>l.words.length);
       const team=ls.find(l=>/\[[^\]]+\]\s*\S/u.test(lineText(l)));
       const m=team&&lineText(team).match(/\[\s*([^\]]+?)\s*\]\s*(.+)$/u);
       const state=ls.map(lineText).join(" ").match(/#\s*(\d{1,6})\b/u)?.[1];
       const scores=team?ls.filter(l=>l.y>team.y).flatMap(numericRuns):[];
-      return {tag:m?.[1].replace(/\s+/g,""),name:m?.[2].trim(),state,score:scores.length===1?scores[0].value:undefined};
+      return {tag:m?.[1].replace(/\s+/gu,""),name:m?.[2].trim(),state,score:scores.length===1?scores[0].value:undefined};
     };
-    const own=readSide(false),opp=readSide(true);
-    if(own.tag&&opp.tag){
-      foundry.own_score=own.score;foundry.opponent_score=opp.score;
-      foundry.opponent_tag=opp.tag;foundry.opponent_name=opp.name;foundry.opponent_state=opp.state;
+    const own=readSide(false),opp=readSide(true),outcome=/VICTORY/iu.test(lineText(outcomeLine))?"victory":"defeat";
+    if(!legion||!own.tag||!own.name||!own.state||!opp.tag||!opp.name||!opp.state||own.score===undefined||opp.score===undefined||(outcome==="victory"?own.score<=opp.score:own.score>=opp.score))
+      return empty("Incomplete or contradictory Foundry battle banner. Replace with a readable full report.");
+    Object.assign(foundry,{outcome,own_score:own.score,opponent_score:opp.score,opponent_tag:opp.tag,opponent_name:opp.name,opponent_state:opp.state});
+    Object.assign(report,{legion:Number(legion),own_tag:own.tag,own_name:own.name,own_state:own.state});
+    const timestamp=lines.filter(l=>l.y<outcomeLine.y).map(lineText).join(" ").match(/\b(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})\b/u);
+    if(timestamp)report.reported_at=timestamp[1]+"T"+timestamp[2];
+    else warnings.push("Report timestamp unreadable; verify date against the mail.");
+  }
+  const tally=lines.filter(l=>l.y<(heading?.y??Infinity));
+  const labels=["Imperial Foundry Control Duration","Control Rewards","Gathering Rewards","Loot Rewards","KO Rewards","Sieges by Mercenaries"];
+  const anchors=tally.flatMap(l=>{const label=labels.find(s=>lineText(l).toLowerCase().includes(s.toLowerCase()));return label?[{l,label}]:[]});
+  for(let i=0;i<anchors.length;i++){
+    const {l,label}=anchors[i];
+    const end=anchors[i+1]?.l.y??heading?.y??Infinity;
+    const region=tally.filter(v=>v.y>=l.y&&v.y<end&&v.y<=l.y+l.height*12);
+    const mvpLine=region.find(v=>/\bMVP\b/u.test(lineText(v)));
+    const totals=region.filter(v=>!mvpLine||v.y<mvpLine.y);
+    const duration=label===labels[0]?totals.map(lineText).join(" ").match(/\b\d{1,3}:\d{2}:\d{2}\b/u)?.[0]:undefined;
+    const nums=totals.flatMap(v=>numericRuns(v).filter(n=>n.x>=maxX*.24&&v.y>=l.y));
+    const value=label===labels[0]?duration:nums.length===1?String(nums[0].value):undefined;
+    if(value===undefined){warnings.push(label+": total unreadable; replace the screenshot.");continue}
+    const stat:FoundryStat={label,value};
+    if(mvpLine){
+      // MVP sits beside the avatar, not necessarily on the name baseline.
+      // Bound the name search by the actual MVP score and the category total;
+      // never borrow a name from a neighboring tally category.
+      const mvpRegion=region.filter(v=>v.y>=mvpLine.y-mvpLine.height*2.5&&v.y<end&&v.y<=mvpLine.y+mvpLine.height*3.5);
+      const mvpNumbers=mvpRegion.flatMap(v=>numericRuns(v).filter(n=>n.x>=maxX*.35&&v.y>=mvpLine.y-mvpLine.height*.55));
+      if(mvpNumbers.length===1){
+        const score=mvpNumbers[0];
+        stat.mvp_value=score.value;
+        const marker=mvpLine.words.find(w=>/\bMVP\b/u.test(w.text));
+        const nameLeft=Math.max(maxX*.35,score.x-score.height*2.7,(marker?.right??0)+score.height*.5);
+        const totalBottom=Math.max(l.y,...nums.map(n=>n.y+n.height*.5));
+        const names=mvpRegion.filter(v=>v.y>totalBottom&&v.y>=score.y-score.height*4.5&&v.y<=score.y-score.height*.45).map(v=>v.words.filter(w=>w.x>=nameLeft&&w.right>score.x-score.height*.8&&!/\bMVP\b/u.test(w.text)).map(w=>w.text).join(" ").trim()).filter(n=>/[\p{L}\p{N}]/u.test(n)&&numberFrom(n)===undefined&&!/^(?:Mail|Delete)$/iu.test(n));
+        if(names.length===1)stat.mvp=names[0];
+        else warnings.push(label+": MVP nickname unreadable; score retained without identity.");
+      }else warnings.push(label+": MVP score unreadable.");
     }
+    report.stats.push(stat);
   }
-  if(!personal&&(/Legion Tally|Control Rewards|Gathering Rewards|Loot Rewards|KO Rewards|Sieges by Mercenaries|\bMVP\b/iu.test(mailText)||outcomeLine)){
-    return {rows,warnings:["Team summary only; no personal ranking rows imported."],foundry};
-  }
-  const area=lines.filter(l=>l.y>(personal?.y??-Infinity));
-  const rankWords=area.flatMap(l=>l.words).filter(w=>w.x<maxX*.25&&numberFrom(w.text)!==undefined&&numberFrom(w.text)!>=1&&numberFrom(w.text)!<=40);
-  if(!personal&&!rankWords.length)return {rows,warnings:["Personal ranking header or rank anchors missing; review this screenshot."],foundry};
-  for(const line of area){
-    for(const n of numericRuns(line).filter(w=>w.x>=maxX*.25)){
-      const above=area.filter(l=>l.y<line.y-n.height*.65&&line.y-l.y<=n.height*4.5).reverse();
-      const names=above.map(l=>{
-        const words=l.words.filter(w=>w.x>=n.x-n.height*.75&&w.x<maxX&&w.right>n.x-n.height*.25);
-        const first=words[0],name=words.map(w=>w.text).join(" ").trim();
-        return {l,first,name};
-      }).filter(v=>v.first&&Math.abs(v.first.x-n.x)<=n.height*1.1&&/[\p{L}]/u.test(v.name)&&!/(?:Personal Arsenal Points|Personal Point Ranking|Legion Tally|MVP|Rewards|Expires at|Mail|Delete)/iu.test(v.name));
-      const best=names[0];
-      if(!best)continue;
-      // A score must be in the nickname column, on its own line. Never use a
-      // rank, team total, date, avatar label or the previous player's nickname.
-      if(line.words.some(w=>w.x>=n.x-n.height*.4&&w.right>n.right+n.height*.4&&/[\p{L}]/u.test(w.text)))continue;
-      const ranks=rankWords.filter(w=>w.y>=best.l.y-n.height&&w.y<=line.y+n.height);
-      if(ranks.length>1)continue;
-      const rank=ranks.length===1?numberFrom(ranks[0].text):undefined;
-      if(rank===undefined&&!personal&&!rankWords.length)continue;
-      rows.push({nickname:best.name,points:n.value,...(rank!==undefined?{rank}:{}),source});
-    }
-  }
-  if(!rows.length)warnings.push("No complete personal points rows recognized; verify screenshot.");
-  else warnings.push("Personal results: "+rows.length+" rows including "+rows.filter(r=>r.points===0).length+" explicit zeros. Review all matches.");
-  return {rows,warnings,foundry};
+  if(report.legion||report.stats.length)foundry.foundry_report=report;
+  const isTally=anchors.length>0||/Legion Tally|\bMVP\b/iu.test(text);
+  if(!heading&&(outcomeLine||isTally))return {rows:[],warnings:[...warnings,...(!report.legion&&!report.stats.length?["No readable Foundry report evidence."]:[])],foundry};
+  const ranking=personalRanking(lines,sessionKey,source,/Personal\s+Arsenal\s+Points/iu);
+  const last=ranking.rows.at(-1);
+  const rankingEnd=/Expires\s+at/iu.test(text)&&last?.rank!==undefined&&last.points!==undefined?last.rank:undefined;
+  return {rows:ranking.rows,warnings:[...warnings,...ranking.warnings],foundry,...(rankingEnd!==undefined?{rankingEnd}:{})};
 }
 // Canyon mail has a left rank column and a two-line name/score column.
  // Preserve numeric evidence even when a decorative or invisible name defeats OCR.
-function canyonRanking(lines:Line[],sessionKey:string,source:string):ParsedScreenshot {
+function personalRanking(lines:Line[],sessionKey:string,source:string,headingPattern=/Personal\s+Point\s+Ranking/iu):ParsedScreenshot {
   const mailText=lines.map(lineText).join(" ");
   const empty=(warning:string):ParsedScreenshot=>({rows:[],warnings:[warning]});
   const legion=mailText.match(/\bLegion\s*([12])\b/iu)?.[1];
   if(legion&&sessionKey!=="legion_"+legion)return empty("Mail belongs to a different legion.");
   if(/Combatants\s*:|Substitutes\s*:|Participants\s+only|selected as a combatant/iu.test(mailText))return empty("Registration is not a personal ranking.");
-  const heading=lines.find(l=>/Personal\s+Point\s+Ranking/iu.test(lineText(l)));
+  const heading=lines.find(l=>headingPattern.test(lineText(l)));
   const footer=lines.find(l=>/Expires\s+at|^\s*Delete\s*$/iu.test(lineText(l))&&l.y>(heading?.y??0));
   const area=lines.filter(l=>l.y>(heading?.y??-Infinity)&&l.y<(footer?.y??Infinity)&&!/^\s*(Mail|Delete)\s*$/iu.test(lineText(l)));
   const all=area.flatMap(l=>l.words);
@@ -258,7 +285,7 @@ function canyonRanking(lines:Line[],sessionKey:string,source:string):ParsedScree
       // lane but never pull text from the avatar or rank lane.
       const words=l.words.filter(w=>w.x>=x-h*2.7&&w.right>x-h*.8);
       return {l,words,name:words.map(w=>w.text).join(" ").trim()};
-    }).filter(v=>v.words.length&&/[\p{L}\p{N}]/u.test(v.name)&&numberFrom(v.name)===undefined&&!/Personal\s+Point\s+Ranking|Expires\s+at|^\s*(Mail|Delete)\s*$/iu.test(v.name));
+    }).filter(v=>v.words.length&&/[\p{L}\p{N}]/u.test(v.name)&&numberFrom(v.name)===undefined&&!/Personal\s+(?:Point\s+Ranking|Arsenal\s+Points)|Expires\s+at|^\s*(Mail|Delete)\s*$/iu.test(v.name));
     const best=candidates.at(-1);
     // Include detached superscripts/decorative glyphs on the same baseline.
     const name=best&&x!==undefined?candidates.filter(v=>Math.abs(v.l.y-best.l.y)<=Math.max(v.l.height,best.l.height)*.85).flatMap(v=>v.words).sort((a,b)=>a.x-b.x).map(w=>w.text).join(" ").trim():"";
@@ -279,7 +306,7 @@ function canyonScreenshot(lines:Line[],sessionKey:string,source:string):ParsedSc
   const heading=mailText.match(/\[?\s*Legion\s*([12])\s*\]?\s+of\s+your\s+alliance\s+ranked\s+No\s*\.?\s*([123])\b/iu);
   if(!heading){
     if(/ranked\s+No|Total Fuel Used|Enemy Squads Defeated|Occupied Buildings/iu.test(mailText))return empty("Incomplete Canyon summary header; use the complete report.");
-    return canyonRanking(lines,sessionKey,source);
+    return personalRanking(lines,sessionKey,source);
   }
   if(sessionKey!=="legion_"+heading[1])return empty("Canyon report belongs to a different legion.");
   if(!/Canyon\s+Clash/iu.test(mailText))return empty("Cannot verify Canyon report title.");

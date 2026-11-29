@@ -67,3 +67,11 @@ it("distinguishes unique attendees, separate legion obligations and not register
  const full=legionCyclePreview([s1,s2],roster,["d"],["e"],"primary",home,true,["conflict"]);
  expect(full.present).toEqual(["a"]);expect(full.noShows).toEqual([{fid:"b",session_key:"legion_1"},{fid:"a",session_key:"legion_2"}]);expect(full.notRegistered).toEqual(["c"]);
 });
+
+
+it("blocks complete Foundry review when the observed terminal ranking has missing positions",()=>{
+ const s=savedLegion("legion_1",[{...selected("a"),metrics:{rank:1,personal_points:100}},selected("b")],2);
+ const details={...s.foundry_details,foundry_report:{legion:1,own_tag:"VZN",own_name:"ValiantZenith",own_state:"4284",ranking_size:2,stats:[]}};
+ expect(legionReview({...s,foundry_details:details})).toMatchObject({rankingReady:false});
+ expect(legionReview({...s,foundry_details:details,rows:[s.rows[0],{...s.rows[1],metrics:{rank:2,personal_points:0}}]})).toMatchObject({rankingReady:true});
+});

@@ -1,4 +1,4 @@
-import type { ParsedRow } from "./ocrParser";
+import {normalizeName,type ParsedRow} from "./ocrParser";
 export type ReviewRow=ParsedRow & {fid:string;include:boolean;match:"exact"|"suggested"|"unknown"|"manual"};
 export function summarizeReview(rows:ReviewRow[],eventType:string){
  const byFid=new Map<string,ReviewRow>();
@@ -13,17 +13,24 @@ export function summarizeReview(rows:ReviewRow[],eventType:string){
    duplicates++;
    byFid.set(row.fid,{...first,...((eventType==="foundry_results"||eventType==="canyon_results")&&first.rank===undefined&&row.rank!==undefined?{rank:row.rank}:{}),source:[...new Set([first.source,row.source])].join("; ")});
  }
- if(eventType==="canyon_results"){const rankOwners=new Map<number,string>();for(const row of byFid.values()){if(row.rank===undefined)continue;const prior=rankOwners.get(row.rank);if(prior&&prior!==row.fid){conflicts.add(prior);conflicts.add(row.fid)}else rankOwners.set(row.rank,row.fid)}}
+ if(eventType==="canyon_results"||eventType==="foundry_results"){const rankOwners=new Map<number,string>();for(const row of byFid.values()){if(row.rank===undefined)continue;const prior=rankOwners.get(row.rank);if(prior&&prior!==row.fid){conflicts.add(prior);conflicts.add(row.fid)}else rankOwners.set(row.rank,row.fid)}}
  return {rows:[...byFid.values()],conflicts,duplicates};
 }
 
 /** Reconcile visible rank anchors without discarding unreadable evidence. */
-export function canyonReviewRows(rows:ParsedRow[]):ParsedRow[]{
- const known=rows.filter(r=>r.rank!==undefined);
- const result=rows.filter(r=>!r.unreadableName||!known.some(k=>!k.unreadableName&&k.rank===r.rank&&k.points===r.points));
- const ranks=known.map(r=>r.rank!);
+export function canyonReviewRows(rows:ParsedRow[],end?:number):ParsedRow[]{
+ const result=rows.map(r=>({...r}));
+ // A clipped/unreadable row can be resolved only by compatible overlapping
+ // evidence at the same rank. Contradictions remain separate for review.
+ for(let i=result.length-1;i>=0;i--){
+  const row=result[i];if(row.rank===undefined||(!row.unreadableName&&row.points!==undefined))continue;
+  const compatible=result.filter((r,j)=>j!==i&&r.rank===row.rank&&!r.unreadableName&&r.points!==undefined&&(row.points===undefined||r.points===row.points)&&(row.unreadableName||normalizeName(row.nickname)===normalizeName(r.nickname)));
+  const identities=new Set(compatible.map(r=>normalizeName(r.nickname)+":"+r.points));
+  if(compatible.length&&identities.size===1){const chosen=compatible[0];chosen.source=[...new Set([chosen.source,row.source])].join("; ");result.splice(i,1)}
+ }
+ const ranks=result.flatMap(r=>r.rank===undefined?[]:[r.rank]);
  if(ranks.length){
-  for(let rank=Math.min(...ranks);rank<=Math.max(...ranks);rank++){
+  for(let rank=end?1:Math.min(...ranks);rank<=Math.max(...ranks,end??0);rank++){
    if(!ranks.includes(rank))result.push({nickname:"Unreadable nickname · rank "+rank,unreadableName:true,rank,source:"Gap between recognized ranks"});
   }
  }
@@ -49,7 +56,7 @@ export function reviewImportState(rows:ReviewRow[],eventType:string,hasCanyonRep
  const suggested=selected.filter(r=>r.match==="suggested");
  // The final Review & import action attests the visible suggestions, not
  // the OCR algorithm. Never promote unknown identities or excluded rows.
- const ready=(summary.rows.length>0||(eventType==="canyon_results"&&hasCanyonReport))&&!summary.conflicts.size&&!issues.length;
+ const ready=(summary.rows.length>0||((eventType==="canyon_results"||eventType==="foundry_results")&&hasCanyonReport))&&!summary.conflicts.size&&!issues.length;
  const confirmedRows=ready?summarizeReview(rows.map(r=>r.include&&r.match==="suggested"?{...r,match:"manual" as const}:r),eventType).rows:[];
  return {summary,issues,suggested,ready,confirmedRows};
 }

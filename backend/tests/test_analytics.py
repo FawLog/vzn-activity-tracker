@@ -1,3 +1,4 @@
+import pytest
 from datetime import date
 from app.services import analytics, event_editor
 from app.services.event_editor import SessionCreate, SessionSave
@@ -125,3 +126,157 @@ def test_analytics_avatar_is_group_scoped_and_optional(authenticated_client, set
     assert report.status_code==200,report.text
     avatars={p["fid"]:p["avatar_url"] for p in report.json()["players"]}
     assert avatars=={"avatar-player":"https://gof-formal-avatar.akamaized.net/avatar.png","no-avatar":None}
+
+
+
+def test_managed_championship_keeps_saved_registration_before_membership_history(authenticated_client, settings):
+    from app.database import transaction
+    c = authenticated_client
+    gid = create_onboarded_group(c)["id"]
+    root = f"/api/v1/groups/{gid}"
+    aid = c.get(root+"/alliances").json()["items"][0]["id"]
+    academy = c.post(root+"/alliances",json={"name":"Academy","tag":"ACA","state_id":"1001"}).json()["id"]
+    day = "2026-11-23"
+    players = ("late","same-day","historical","former","missing","academy","transferred","technical","no-row")
+    for fid in players:
+        assert c.post(root+"/players",json={"fid":fid,"nickname":fid}).status_code == 201
+    with transaction(settings.database_path) as db:
+        for fid in players:
+            if fid == "technical":
+                continue
+            home = academy if fid in ("academy","former") else aid
+            db.execute("UPDATE player_group_profiles SET primary_alliance_id=?,status='active' WHERE group_id=? AND player_fid=?",(home,gid,fid))
+        for fid,home,start,end in (
+            ("late",aid,"2026-11-24",None),
+            ("same-day",aid,"2026-11-23",None),
+            ("historical",aid,"2026-11-01",None),
+            ("former",aid,"2026-10-01","2026-11-01"),
+            ("former",academy,"2026-11-25",None),
+            ("academy",academy,"2026-11-01",None),
+            ("transferred",academy,"2026-11-01","2026-11-25"),
+            ("transferred",aid,"2026-11-25",None),
+        ):
+            db.execute("""INSERT INTO player_primary_alliance_history
+                (player_fid,group_id,alliance_id,effective_observed_at,ended_observed_at,source_type)
+                VALUES (?,?,?,?,?,'manual')""",(fid,gid,home,start,end))
+    event = c.post(root+f"/alliances/{aid}/events",json={"event_type":"alliance_championship","occurred_on":day})
+    assert event.status_code == 201,event.text
+    eroot = root+"/events/"+event.json()["id"]
+    session = c.get(eroot+"/editor").json()["sessions"][0]
+    rows = [{"fid":fid,"nickname":fid,"registration":"unknown" if fid=="missing" else "registered"}
+            for fid in players if fid != "no-row"]
+    saved = c.put(eroot+"/sessions/"+session["id"],json={"revision":session["revision"],"rows":rows})
+    assert saved.status_code == 200,saved.text
+    query = {"start":day,"end":day}
+    assert c.get(root+"/analytics",params=query).json()["events"] == []
+    assert c.post(eroot+"/publish").status_code == 200
+    before = c.get(eroot+"/editor").json()
+    assert before["completion"] == []
+    assert len(before["sessions"][0]["rows"]) == 8
+    for url in (root+"/analytics",root+f"/alliances/{aid}/analytics"):
+        result = c.get(url,params=query)
+        assert result.status_code == 200,result.text
+        data = result.json()
+        event = data["events"][0]
+        assert event["activity_cells"] == {"late":"positive","same-day":"positive","historical":"positive","former":"positive","missing":"unknown"}
+        assert event["metrics"]["registration"] == {"positive":4,"negative":0,"excused":0,"unknown":1,"known":4,"eligible_unknown":1,"rate":100.0}
+        metrics = {p["fid"]:p["metrics"]["alliance_championship"]["registration"] for p in data["players"]}
+        assert metrics["late"]["positive"] == metrics["same-day"]["positive"] == metrics["former"]["positive"] == 1
+        assert metrics["no-row"]["known"] == metrics["transferred"]["known"] == 0
+        assert metrics["missing"]["unknown"] == 1
+        assert "academy" not in metrics and "technical" not in metrics
+    history = c.get(root+"/players/late/activity",params=query).json()["players"][0]["history"]
+    assert len(history) == 1 and history[0]["home_alliance_id"] is None
+    assert history[0]["sessions"][0]["registration_outcome"] == "positive"
+    assert c.get(root+"/players/technical/activity",params=query).status_code == 404
+    assert c.get(eroot+"/editor").json() == before
+    # The same missing-home player must not enter cross-host Bear analytics.
+    bear = c.post(root+f"/alliances/{aid}/events",json={"event_type":"bear_trap","occurred_on":day}).json()["id"]
+    trap = event_editor.create_session(settings.database_path,gid,bear,SessionCreate(
+        session_key="trap_1",started_at=day+"T18:00:00Z",host_alliance_id=academy))["sessions"][0]
+    event_editor.save(settings.database_path,gid,bear,trap["id"],SessionSave(revision=trap["revision"],rows=[
+        {"fid":fid,"nickname":fid,"attendance":"confirmed_present","metrics":{"damage":100}}
+        for fid in ("late","historical","academy")]))
+    event_editor.publish(settings.database_path,gid,bear)
+    result = c.get(root+"/analytics",params=query).json()
+    bear_report = next(e for e in result["events"] if e["event_type"]=="bear_trap")
+    assert bear_report["activity_cells"] == {"historical":"positive"}
+    assert bear_report["metrics"]["damage"]["total"] == "100"
+
+
+def test_managed_championship_verified_non_registration_requires_complete_evidence(authenticated_client, settings):
+    from app.database import transaction
+    c = authenticated_client
+    gid = create_onboarded_group(c)["id"]
+    root = f"/api/v1/groups/{gid}"
+    aid = c.get(root+"/alliances").json()["items"][0]["id"]
+    for fid in ("registered","not-registered","excused"):
+        assert c.post(root+"/players",json={"fid":fid,"nickname":fid}).status_code == 201
+    with transaction(settings.database_path) as db:
+        db.execute("UPDATE player_group_profiles SET primary_alliance_id=?,status='active' WHERE group_id=?",(aid,gid))
+    eid = c.post(root+f"/alliances/{aid}/events",json={"event_type":"alliance_championship","occurred_on":"2026-11-23"}).json()["id"]
+    eroot = root+"/events/"+eid
+    s = c.get(eroot+"/editor").json()["sessions"][0]
+    rows = [
+        {"fid":"registered","nickname":"registered","registration":"registered","eligibility":"confirmed"},
+        {"fid":"not-registered","nickname":"not-registered","registration":"not_registered","eligibility":"confirmed"},
+        {"fid":"excused","nickname":"excused","registration":"excused","eligibility":"no_duty"},
+    ]
+    assert c.put(eroot+"/sessions/"+s["id"],json={"revision":s["revision"],"rows":rows}).status_code == 409
+    assert c.put(eroot+"/sessions/"+s["id"],json={"revision":s["revision"],"rows":rows,"roster_complete":True,"registration_complete":True}).status_code == 200
+    assert c.post(eroot+"/publish").status_code == 200
+    data = c.get(root+"/analytics?start=2026-11-01&end=2026-11-30").json()["events"][0]
+    assert data["activity_cells"] == {"registered":"positive","not-registered":"negative","excused":"excused"}
+
+
+def test_managed_mobilization_preserves_explicit_scores_without_historical_home(authenticated_client, settings):
+    from app.database import transaction
+    c = authenticated_client
+    gid = create_onboarded_group(c)["id"]
+    root = f"/api/v1/groups/{gid}"
+    aid = c.get(root+"/alliances").json()["items"][0]["id"]
+    for fid in ("zero","scorer","missing"):
+        assert c.post(root+"/players",json={"fid":fid,"nickname":fid}).status_code == 201
+    with transaction(settings.database_path) as db:
+        db.execute("UPDATE player_group_profiles SET primary_alliance_id=?,status='active' WHERE group_id=?",(aid,gid))
+    eid = c.post(root+f"/alliances/{aid}/events",json={"event_type":"alliance_mobilization","occurred_on":"2026-11-23"}).json()["id"]
+    s = event_editor.read(settings.database_path,gid,eid)["sessions"][0]
+    event_editor.save(settings.database_path,gid,eid,s["id"],SessionSave(revision=s["revision"],rows=[
+        {"fid":"zero","nickname":"zero","metrics":{"points":0}},
+        {"fid":"scorer","nickname":"scorer","metrics":{"points":100}},
+        {"fid":"missing","nickname":"missing"}]))
+    event_editor.publish(settings.database_path,gid,eid)
+    event = c.get(root+"/analytics?start=2026-11-01&end=2026-11-30").json()["events"][0]
+    assert event["contribution_points"] == {"zero":"0","scorer":"100"}
+    assert event["activity_cells"] == {"zero":"recorded","scorer":"recorded","missing":"unknown"}
+    assert event["metrics"]["points"]["samples"] == 2
+    assert event["contribution_complete"] is False
+
+
+
+@pytest.mark.parametrize("kind", ["foundry","canyon"])
+def test_managed_partial_battle_preserves_positive_evidence_without_penalty(authenticated_client, settings, kind):
+    from app.database import transaction
+    c = authenticated_client
+    gid = create_onboarded_group(c)["id"]
+    root = f"/api/v1/groups/{gid}"
+    aid = c.get(root+"/alliances").json()["items"][0]["id"]
+    for fid in ("attended","zero","missing"):
+        assert c.post(root+"/players",json={"fid":fid,"nickname":fid}).status_code == 201
+    with transaction(settings.database_path) as db:
+        db.execute("UPDATE player_group_profiles SET primary_alliance_id=?,status='active' WHERE group_id=?",(aid,gid))
+    eid = c.post(root+f"/alliances/{aid}/events",json={"event_type":kind,"occurred_on":"2026-11-23"}).json()["id"]
+    s = event_editor.create_session(settings.database_path,gid,eid,SessionCreate(
+        session_key="legion_1",started_at="2026-11-23T18:00:00Z"))["sessions"][0]
+    rows = [{"fid":fid,"nickname":fid,"registration":"registered","role":"main","metrics":metrics}
+            for fid,metrics in (("attended",{"personal_points":100}),("zero",{"personal_points":0}),("missing",{}))]
+    event_editor.save(settings.database_path,gid,eid,s["id"],SessionSave(revision=s["revision"],rows=rows))
+    event_editor.publish(settings.database_path,gid,eid)
+    data = c.get(root+"/analytics?start=2026-11-01&end=2026-11-30").json()["events"][0]
+    assert data["activity_cells"] == {"attended":"positive","zero":"unknown","missing":"unknown"}
+    assert data["metrics"]["registration"]["positive"] == 3
+    assert data["metrics"]["attendance"]["positive"] == 1
+    assert data["metrics"]["attendance"]["negative"] == 0
+    assert data["metrics"]["reliability"]["negative"] == 0
+    assert data["metrics"]["reliability"]["unknown"] == 2
+    assert data["metrics"]["personal_points"]["samples"] == 2

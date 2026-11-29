@@ -133,6 +133,15 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
             FROM player_group_profiles p LEFT JOIN player_whiteoutstats_profiles wsp ON wsp.player_fid=p.player_fid AND wsp.group_id=p.group_id WHERE p.group_id=? AND (? IS NULL OR p.player_fid=?)
         """,(group_id,fid,fid)):
             profiles[p["fid"]]={**dict(p),"avatar_url":normalize_avatar_url(p["avatar_url"])}
+        # The managed roster is a population boundary, not evidence that a
+        # player belonged to the primary alliance on a particular date.
+        tracked = set()
+        if managed:
+            condition, args = managed_roster_condition("tracked", alliance_id)
+            tracked = {r["player_fid"] for r in db.execute(
+                f"SELECT player_fid FROM player_group_profiles pgp WHERE group_id=? AND (? IS NULL OR player_fid=?) AND {condition}",
+                (group_id, fid, fid, *args),
+            )}
         finalized_ids={r["event_id"] for r in db.execute("SELECT event_id FROM event_completion_reviews")}
         completed=defaultdict(dict)
         for r in db.execute("""SELECT r.* FROM event_completion_roster r JOIN events e ON e.id=r.event_id JOIN alliances a ON a.id=e.alliance_id WHERE a.group_id=? AND e.status='published' AND e.occurred_on BETWEEN ? AND ? AND (? IS NULL OR r.player_fid=?)""",(group_id,start.isoformat(),end.isoformat(),fid,fid)):
@@ -166,9 +175,21 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
             if kind=="bear_trap":
                 if home is None: unknown_home+=1
                 if alliance_id is not None and home!=alliance_id: continue
+            ordinary_without_home = False
             if managed and home != alliance_id:
-                # A verified event-date home is required, never today's roster.
-                continue
+                # Ordinary events belong to the primary, so their saved rows
+                # are direct evidence of registration/results even when sync
+                # started after the event. Never infer a historical home,
+                # bypass a conflicting interval or admit technical-only IDs.
+                ordinary_without_home = (
+                    kind != "bear_trap"
+                    and f in tracked
+                    and home is None
+                    and (not homes or homes == {None})
+                    and any(f in s["rows"] for s in ss)
+                )
+                if not ordinary_without_home:
+                    continue
             included.add(f)
             evidence=[]
             for s in ss:
@@ -180,7 +201,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
                     "attendance":row["attendance"],"role":row["role"],"registered_by":row["registered_by"],
                     "registration_outcome":registration(row,s),"attendance_outcome":attendance(row,s),"metrics":row["metrics"]})
             entry={"fid":f,"event_id":event["id"],"event_type":kind,"occurred_on":event["occurred_on"],"alliance_id":event["alliance_id"],"alliance_name":event["alliance_name"],"home_alliance_id":home,"sessions":evidence}
-            final=final_row["outcome"] if final_row else None
+            final=final_row["outcome"] if final_row and not ordinary_without_home else None
             if kind == "foundry" or kind == "canyon" and (all(s["results_complete"] for s in ss) or not finalized and any(s["results_complete"] or any("personal_points" in r["metrics"] for r in s["rows"].values()) for s in ss)):
                 # Missing scores are negative only in a verified complete ranking; no fabricated zero metric.
                 for item in evidence:
@@ -193,13 +214,29 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
                         item["attendance_outcome"] = "negative"
                     elif item["attendance_outcome"] != "negative":
                         item["attendance_outcome"] = "unknown"
+                if ordinary_without_home:
+                    # An unverified home must not turn a partial ranking into
+                    # a penalty. A negative requires explicit eligibility and
+                    # a reviewed roster plus complete attendance or ranking.
+                    for item in evidence:
+                        if item["attendance_outcome"] != "negative":
+                            continue
+                        session = session_by_id[item["session_id"]]
+                        verified_negative = (
+                            item["eligibility"] == "confirmed"
+                            and session["roster_complete"]
+                            and ((item["attendance"] == "confirmed_absent" and session["attendance_complete"])
+                                 or (session["registration_complete"] and session["results_complete"]))
+                        )
+                        if not verified_negative:
+                            item["attendance_outcome"] = "unknown"
                 registered = any(s["registration_outcome"] == "positive" for s in evidence)
                 full_registration = len(ss) == 2 and all(s["registration_complete"] for s in ss)
                 if final in ("excused", "no_duty"):
                     entry["cycle_registration"] = "excused"
                 elif registered:
                     entry["cycle_registration"] = "positive"
-                elif final_row and final_row["roster_member"] and full_registration:
+                elif final_row and not ordinary_without_home and final_row["roster_member"] and full_registration:
                     entry["cycle_registration"] = "negative"
                 else:
                     entry["cycle_registration"] = "unknown"
@@ -221,7 +258,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
                             item["attendance_outcome"]="positive"
                         elif item["registration_outcome"]=="positive" and item["attendance_outcome"]!="positive":
                             item["attendance_outcome"]="excused" if final in ("excused","no_duty") or item["attendance_outcome"]=="excused" else "negative"
-            elif finalized:
+            elif finalized and not ordinary_without_home:
                 entry["cycle_attendance"]="unknown"
             elif kind=="bear_trap":
                 entry["cycle_attendance"]=bear_cycle(evidence, [s["session_key"] for s in ss], bool(event["bear_cycle_complete"]))

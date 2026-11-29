@@ -35,10 +35,6 @@
 .admin-theme .record-form .member-access-warning { background:#423321; color:var(--amber); border-color:#5e482a; }
 .admin-theme .member-access-revoke { background:#352629; border-color:#714148; color:var(--red); }
 .admin-theme .member-access-revoke:hover:not(:disabled) { background:#42282b; border-color:var(--red); color:var(--red); }
-.admin-theme .notice { border-radius:var(--radius); font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
-.admin-theme .notice--success { background:#203b2c; border-color:#33563e; color:var(--green); }
-.admin-theme .notice--error { background:#42282b; border-color:#714148; color:var(--red); }
-.admin-theme .notice--info { background:var(--surface-raised); border-color:var(--line); color:var(--text-soft); }
 .admin-theme .admin-audit-table { min-width:0; max-width:100%; overflow-x:auto; }
 .admin-theme .admin-audit-table:focus-visible { outline:2px solid var(--cyan-bright); outline-offset:-2px; }
 .admin-theme .admin-audit-table table { min-width:510px; }

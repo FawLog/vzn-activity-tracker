@@ -176,7 +176,7 @@ function foundryBattleReport(lines:Line[],sessionKey:string,source:string):Parse
       return empty("Incomplete or contradictory Foundry battle banner. Replace with a readable full report.");
     Object.assign(foundry,{outcome,own_score:own.score,opponent_score:opp.score,opponent_tag:opp.tag,opponent_name:opp.name,opponent_state:opp.state});
     Object.assign(report,{legion:Number(legion),own_tag:own.tag,own_name:own.name,own_state:own.state});
-    const timestamp=text.match(/\b(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})\b/u);
+    const timestamp=lines.filter(l=>l.y<outcomeLine.y).map(lineText).join(" ").match(/\b(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})\b/u);
     if(timestamp)report.reported_at=timestamp[1]+"T"+timestamp[2];
     else warnings.push("Report timestamp unreadable; verify date against the mail.");
   }

@@ -145,6 +145,8 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,even
     const ends=[...new Set(parsed.flatMap(page=>page.rankingEnd===undefined?[]:[page.rankingEnd]))];
     const combined=mergeFoundryReports(parsed.flatMap(page=>page.foundry?.foundry_report?[page.foundry.foundry_report]:[]));
     if(combined.report&&ends.length===1)combined.report.ranking_size=ends[0];
+    const maxObserved=Math.max(0,...parsed.flatMap(page=>page.rows.flatMap(row=>row.rank===undefined?[]:[row.rank])));
+    if(ends.length===1&&maxObserved>ends[0])combined.conflicts.push("A ranking page exceeds the observed final rank; check the battle identity.");
     if(ends.length>1)combined.conflicts.push("Conflicting final ranking positions; verify screenshots belong to one battle.");
     if(combined.report)metadata.foundry_report=combined.report;
     setMetadataIssues(eventType==="foundry_results"?[...combined.conflicts,...Array.from(conflicting,k=>"Conflicting report field: "+k),...(combined.report&&!foundryReportReady(combined.report)?["Include the full Foundry battle banner to identify the tally."]:[])]:[]);

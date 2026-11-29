@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef } from "react";
 
 type Guard = { dirty: boolean; busy: boolean };
 const guards = new Map<object, Guard>();
-export function allowNavigation(): boolean {
-  const values = [...guards.values()];
+export function allowNavigation(except?:object): boolean {
+  const values = [...guards.entries()].filter(([key])=>key!==except).map(([,value])=>value);
   if (values.some(v => v.busy)) {
     window.alert("An event operation is in progress. Wait for it to finish.");
     return false;
@@ -28,4 +28,5 @@ export function useNavigationGuard(dirty: boolean, busy: boolean) {
         window.removeEventListener("beforeunload", beforeUnload);
     };
   }, [dirty, busy]);
+  return ()=>allowNavigation(token.current);
 }

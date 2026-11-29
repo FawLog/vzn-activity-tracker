@@ -78,7 +78,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.locator(".overview-kpi").first()).toHaveCSS("border-radius","16px");
   await expect(page.getByRole("region",{name:"Upcoming events"})).toHaveCSS("background-color","rgb(29, 29, 29)");
   await expect(page.getByLabel("Schedule scope")).toHaveCSS("border-radius","12px");
-  await expect(page.getByLabel("Current alliance")).toHaveCSS("border-radius","12px");
+  await expect(page.getByLabel("Current alliance",{exact:true})).toHaveCSS("border-radius","12px");
   await expect(page.locator(".overview-shortcuts .button--primary")).toHaveCSS("background-color","rgb(36, 95, 168)");
   await page.screenshot({path:testInfo.outputPath("overview-redesign-viewport.png")});
   await page.screenshot({path:testInfo.outputPath("overview-intelligence.png"),fullPage:true});

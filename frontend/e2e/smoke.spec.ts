@@ -1135,10 +1135,17 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByRole("button",{name:"Cancel new session"}).click();
   await expect(page.getByLabel("Legion number")).toHaveCount(0);
   await page.route("**/api/v1/ocr/status", route=>route.fulfill({json:{configured:true,provider:"google_vision",max_image_bytes:921600}}));
+  let ocrCalls=0;
   await page.route("**/ocr/preview", async route=>{
     expect(route.request().headers()["content-type"]).toBe("image/png");
     expect(route.request().headers()["x-csrf-token"]).toBeTruthy();
-    await route.fulfill({json:{provider:"google_vision",text:"Roster Scout 4500000000",tokens:[],warnings:[]}});
+    ocrCalls++;
+    // One screenshot fails on the first attempt; retry does not recognize
+    // the already completed image. Fixtures use real parser geometry.
+    if(ocrCalls===2){await route.fulfill({status:503,json:{detail:"Fixture OCR unavailable"}});return}
+    const name=ocrCalls===1?"Roster Scout":"Roster Scou";
+    const words:[string,number,number,number][]=[["Combatants: 1/30",250,200,250],[name,155,270,130],["1,899",570,290,80],["R4",155,310,30],["Substitutes: 0/10",250,390,250]];
+    await route.fulfill({json:{provider:"google_vision",text:name,tokens:words.map(([text,x,y,w])=>({text,vertices:[{x,y},{x:x+w,y},{x:x+w,y:y+20},{x,y:y+20}]})),warnings:[]}});
   });
   await page.reload();
   const registrationImport=page.getByRole("region",{name:"Registration import"});
@@ -1149,11 +1156,25 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const chooserPromise=page.waitForEvent("filechooser");
   await registrationImport.getByRole("button",{name:"Upload registration screenshots"}).click();
   const chooser=await chooserPromise;
-  await chooser.setFiles([{name:"first.png",mimeType:"image/png",buffer:Buffer.from("image1")},{name:"second.png",mimeType:"image/png",buffer:Buffer.from("image2")}]);
+  const raster=Buffer.from(await page.evaluate(()=>{
+    const canvas=document.createElement("canvas");canvas.width=32;canvas.height=24;
+    const context=canvas.getContext("2d");if(!context)throw new Error("Canvas unavailable");
+    context.fillStyle="#123456";context.fillRect(0,0,32,24);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }),"base64");
+  await chooser.setFiles([{name:"first.png",mimeType:"image/png",buffer:raster},{name:"second.png",mimeType:"image/png",buffer:raster}]);
   await expect(registrationImport.getByText("2 screenshots selected",{exact:true})).toBeVisible();
   await expect(registrationImport.locator(".ocr-preview-status--pending")).toHaveCount(2);
   await expect(registrationImport.locator(".ocr-preview-status--pending").first()).toHaveCSS("color","rgb(166, 166, 173)");
   await expect(registrationImport.locator(".ocr-preview-item").first()).toHaveCSS("border-radius","12px");
+  const original=registrationImport.locator(".ocr-preview-item").first();
+  await original.getByText("Original screenshot",{exact:true}).click();
+  const originalCanvas=original.getByRole("img",{name:"Original screenshot preview",exact:true});
+  await expect(originalCanvas).toBeVisible();
+  expect(await originalCanvas.evaluate((canvas:HTMLCanvasElement)=>Array.from(canvas.getContext("2d")!.getImageData(0,0,1,1).data))).toEqual([18,52,86,255]);
+  expect(ocrCalls).toBe(0);
+  await original.getByText("Original screenshot",{exact:true}).click();
+  await expect(originalCanvas).toHaveCount(0);
   const ocrUrl=page.url();
   page.once("dialog", dialog=>dialog.dismiss());
   await page.getByRole("button",{name:"Event history",exact:true}).last().click();
@@ -1166,14 +1187,53 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByRole("button",{name:"Registration",exact:true}).click();
   await expect(registrationImport.getByText("2 screenshots selected",{exact:true})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  expect(ocrCalls).toBe(0);
+  const reviewImport=registrationImport.getByRole("button",{name:"Review & import",exact:true});
   await registrationImport.getByRole("button",{name:"Recognize screenshots"}).click();
+  await expect(registrationImport.locator(".ocr-preview-status--error")).toHaveCount(1);
+  await expect(registrationImport.getByRole("group",{name:"Review recognition"})).toBeVisible();
+  await expect(reviewImport).toBeDisabled();
+  await expect(registrationImport.getByText("Recognize or remove the 1 unfinished screenshots before importing.")).toBeVisible();
+  await registrationImport.getByText("Show 1 exact matches",{exact:true}).click();
+  await expect(registrationImport.getByLabel("Match Roster Scout",{exact:true})).toHaveValue("e2e-roster-fid");
+  await registrationImport.getByLabel("Role for Roster Scout",{exact:true}).selectOption("substitute");
+  await registrationImport.getByRole("button",{name:"Recognize screenshots"}).click();
+  const rebuild=page.getByRole("dialog",{name:"Rebuild OCR review?",exact:true});
+  await expect(rebuild).toBeVisible();
+  await rebuild.getByRole("button",{name:"Cancel",exact:true}).click();
+  await expect(registrationImport.getByLabel("Role for Roster Scout",{exact:true})).toHaveValue("substitute");
+  expect(ocrCalls).toBe(2);
+  await registrationImport.getByRole("button",{name:"Recognize screenshots"}).click();
+  await rebuild.getByRole("button",{name:"Rebuild review",exact:true}).click();
   await expect(registrationImport.getByText("2 of 2 screenshots recognized")).toBeVisible();
   await expect(registrationImport.locator(".ocr-preview-status--done")).toHaveCount(2);
   await expect(registrationImport.locator(".ocr-preview-status--done").first()).toHaveCSS("color","rgb(81, 214, 138)");
+  expect(ocrCalls).toBe(3);
+  await expect(registrationImport.getByRole("button",{name:"Review recognized players",exact:true})).toHaveCount(0);
+  await expect(registrationImport.getByRole("button",{name:"Confirm suggested matches",exact:true})).toHaveCount(0);
+  await expect(registrationImport.getByLabel("Match Roster Scou",{exact:true})).toHaveValue("e2e-roster-fid");
+  await expect(registrationImport.getByLabel("Match Roster Scout",{exact:true})).toHaveCount(0);
+  await expect(registrationImport.getByText("1 duplicate records will be merged automatically.")).toBeVisible();
+  await expect(registrationImport.getByText(/you confirm the displayed results and 1 suggested player matches/)).toBeVisible();
   // Recognition alone must not modify the prefilled primary roster.
   await expect(page.getByLabel("Roster Scout Personal points")).toHaveValue("");
   await expect(page.getByLabel("Roster Scout Attendance")).toHaveValue("unknown");
-  await registrationImport.getByRole("button",{name:"Clear screenshots"}).click();
+  await expect(page.getByLabel("Roster Scout Registered",{exact:true})).not.toBeChecked();
+  await expect(reviewImport).toBeEnabled();
+  await page.screenshot({path:testInfo.outputPath("ocr-review-by-exception.png")});
+  const [ocrSave]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="PUT"&&/\/events\/[^/]+\/sessions\/[^/]+$/.test(r.url())),
+    reviewImport.click(),
+  ]);
+  expect(ocrSave.status(),await ocrSave.text()).toBe(200);
+  const ocrDraft=await ocrSave.json();
+  expect(ocrDraft.status).toBe("draft");
+  expect(ocrDraft.sessions[0].registration_complete).toBe(false);
+  await expect(registrationImport.getByText("Imported and saved 1 players. Event remains a draft.")).toBeVisible();
+  await expect(registrationImport.getByText("No screenshots selected",{exact:true})).toBeVisible();
+  await expect(page.getByLabel("Roster Scout Registered",{exact:true})).toBeChecked();
+  // Restore the original unregistered fixture for the manual-results test below.
+  await page.getByLabel("Roster Scout Registered",{exact:true}).uncheck();
   await page.unroute("**/ocr/preview");
   await page.unroute("**/api/v1/ocr/status");
   await page.getByLabel("List type").selectOption("metrics");

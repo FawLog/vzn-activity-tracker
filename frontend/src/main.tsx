@@ -10,6 +10,7 @@ import "./players-theme.css";
 import "./activity-theme.css";
 import "./rankings-theme.css";
 import "./events-theme.css";
+import "./groups-theme.css";
 
 function SessionWorkspace(){
   const {role}=useAuth();

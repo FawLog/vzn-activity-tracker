@@ -34,3 +34,59 @@ export function matchPlayer(name:string,players:Candidate[]):{fid:string;match:"
  if(first&&first.score>=.70&&first.score-(second?.score??0)>=.08&&(compact(name).length>=4||first.score===1&&compact(name).length>=2))return {fid:first.p.fid,match:"suggested"};
  return {fid:"",match:"unknown"};
 }
+
+export function filterOcrPlayers<T extends Candidate>(query:string,players:T[],selected:string):T[]{
+ const q=query.trim().toLowerCase(),key=compact(q);
+ if(!q)return players;
+ return players.filter(p=>p.fid===selected||p.fid.toLowerCase().includes(q)||aliases(p).some(a=>a.toLowerCase().includes(q)||!!key&&compact(a).includes(key)));
+}
+
+
+export type RememberedOcrName={name:string;fid:string;nickname:string;confirmedAt:number};
+const REMEMBER_TTL=90*24*60*60*1000;
+const REMEMBER_LIMIT=300;
+const rememberKey=(groupId:string)=>"vzn-ocr-names:v1:"+encodeURIComponent(groupId);
+const validName=(s:string)=>s.length<=160&&compact(s).length>=2&&!/^unreadable nickname\b/iu.test(s);
+export function validRememberedNames(value:unknown,now=Date.now()):RememberedOcrName[]{
+ if(!Array.isArray(value))return [];
+ return value.filter((v):v is RememberedOcrName=>!!v&&typeof v.name==="string"&&validName(v.name)&&typeof v.fid==="string"&&v.fid.length>0&&v.fid.length<=64&&typeof v.nickname==="string"&&v.nickname.length<=160&&typeof v.confirmedAt==="number"&&v.confirmedAt<=now&&v.confirmedAt>now-REMEMBER_TTL).sort((a,b)=>b.confirmedAt-a.confirmedAt).slice(0,REMEMBER_LIMIT);
+}
+export function readRememberedNames(groupId:string):RememberedOcrName[]{
+ try{return validRememberedNames(JSON.parse(localStorage.getItem(rememberKey(groupId))??"[]"))}catch{return []}
+}
+export function clearRememberedNames(groupId:string):boolean{
+ try{localStorage.removeItem(rememberKey(groupId));return true}catch{return false}
+}
+export function rememberOcrNames(existing:RememberedOcrName[],rows:{nickname:string;fid:string;include:boolean;match:string;unreadableName?:boolean}[],players:Candidate[],now=Date.now()):RememberedOcrName[]{
+ const records=validRememberedNames(existing,now);
+ for(const row of rows){
+  if(!row.include||row.unreadableName||row.match==="unknown"||row.match==="exact"||!validName(row.nickname))continue;
+  const player=players.find(p=>p.fid===row.fid);
+  if(!player?.nickname||!validName(player.nickname))continue;
+  const name=normalizeName(row.nickname);
+  const old=records.findIndex(r=>r.name===name&&r.fid===row.fid);
+  if(old>=0)records.splice(old,1);
+  records.unshift({name,fid:player.fid,nickname:player.nickname,confirmedAt:now});
+ }
+ // Competing saved mappings are retained, never silently overwritten.
+ return validRememberedNames(records,now);
+}
+export function storeRememberedNames(groupId:string,rows:Parameters<typeof rememberOcrNames>[1],players:Candidate[]):boolean{
+ try{const values=rememberOcrNames(readRememberedNames(groupId),rows,players);localStorage.setItem(rememberKey(groupId),JSON.stringify(values));return true}catch{return false}
+}
+export function matchPlayerWithRemembered(name:string,players:Candidate[],remembered:RememberedOcrName[]):{fid:string;match:"exact"|"suggested"|"unknown";remembered?:boolean}{
+ const normal=matchPlayer(name,players);
+ if(!validName(name))return normal;
+ const key=normalizeName(name),nameCompact=compact(name);
+ const records=remembered.filter(r=>r.name===key);
+ if(!records.length)return normal;
+ const ids=new Set(records.map(r=>r.fid));
+ if(ids.size!==1)return {fid:"",match:"unknown"};
+ const record=records[0],player=players.find(p=>p.fid===record.fid);
+ if(!player?.nickname||normalizeName(player.nickname)!==normalizeName(record.nickname))return normal;
+ // A remembered alias must not override a currently used nickname, a
+ // competing historical alias, or a strong new fuzzy match.
+ const competing=players.some(p=>p.fid!==player.fid&&aliases(p).some(a=>normalizeName(a)===key||!!nameCompact&&compact(a)===nameCompact||score(name,a)>=.70));
+ if(competing||normal.fid&&normal.fid!==player.fid)return {fid:"",match:"unknown"};
+ return normal.match==="exact"?normal:{fid:player.fid,match:"exact",remembered:true};
+}

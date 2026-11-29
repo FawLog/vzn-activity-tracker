@@ -66,8 +66,8 @@
 .calendar-theme .calendar-schedule--agenda .calendar-entry-copy small { font-size:12px; }
 .calendar-theme .calendar-schedule--agenda .calendar-entry-copy .calendar-entry-status { font-size:12px; }
 .calendar-theme .calendar-schedule--week,.calendar-theme .calendar-schedule--month { overflow-x:auto; }
-/* Seven readable 160px day columns; scroll the schedule rather than splitting short words. */
-.calendar-theme :is(.calendar-schedule--week,.calendar-schedule--month) :is(.calendar-weekdays,.calendar-days) { min-width:1120px; }
+/* Seven 170px day columns allow at least 90px of event text after icon, gap and padding. */
+.calendar-theme :is(.calendar-schedule--week,.calendar-schedule--month) :is(.calendar-weekdays,.calendar-days) { min-width:1190px; }
 .calendar-theme :is(.calendar-schedule--week,.calendar-schedule--month) .calendar-entry-copy { overflow-wrap:break-word; }
 .calendar-theme :is(.calendar-schedule--week,.calendar-schedule--month) .calendar-entry-status { white-space:nowrap; }
 .calendar-theme .calendar-schedule--month .calendar-entry { flex-direction:row; }
@@ -105,7 +105,7 @@
 .calendar-theme .game-event-rewards label { font-size:13px; color:var(--text-soft); }
 .calendar-theme .calendar-page :is(.calendar-editor,.calendar-detail) .button { white-space:normal; overflow-wrap:anywhere; max-width:100%; }
 .calendar-theme .calendar-page .table-wrap { min-width:0; max-width:100%; overflow-x:auto; }
-@media(max-width:1400px) {
+@media(max-width:1500px) {
   .calendar-theme .calendar-scroll-hint { display:block; }
 }
 @media(max-width:820px) {

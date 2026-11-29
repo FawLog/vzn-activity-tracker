@@ -451,9 +451,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await expect(confirmedEntry.locator(".calendar-entry-status")).toHaveCSS("color","rgb(81, 214, 138)");
     await expect(schedule.getByRole("button",{name:/SvS Preparation/}).first().locator(".calendar-entry-status")).toHaveCSS("color","rgb(242, 189, 102)");
     if(mode!=="Agenda"){
-      await expect.poll(()=>schedule.locator(".calendar-days").evaluate(el=>el.clientWidth)).toBeGreaterThanOrEqual(1120);
+      await expect.poll(()=>schedule.locator(".calendar-days").evaluate(el=>el.clientWidth)).toBeGreaterThanOrEqual(1190);
       await expect.poll(()=>confirmedEntry.locator(".calendar-entry-copy").evaluate(el=>el.clientWidth)).toBeGreaterThanOrEqual(90);
       await expect(confirmedEntry.locator(".calendar-entry-status")).toHaveCSS("white-space","nowrap");
+      await expect.poll(()=>confirmedEntry.locator(".calendar-entry-status").evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
       if(testInfo.project.name==="mobile-390"||testInfo.project.name==="desktop-1280"){
         await expect.poll(()=>schedule.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
         await expect(calendar.locator(".calendar-scroll-hint")).toBeVisible();

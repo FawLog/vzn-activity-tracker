@@ -23,7 +23,7 @@
 
 ## Follow-up patch
 
-- Calendar min grid width 1120px; preserve Agenda and calendar semantics; check readable card text area and contained scrolling at compact desktop/mobile.
+- Calendar min grid width 1190px (170px/day); preserve Agenda and calendar semantics; check readable card text area and contained scrolling at compact desktop/mobile.
 - Rankings selection colors respond immediately, no double-selection animation; mobile filters full-width.
 - Browser assertions extend existing exact semantic checks rather than replace them.
 - No dependencies, backend, OCR, data, authorization, navigation, CI or deployment changes. No production operations performed.
@@ -38,3 +38,7 @@
 - [ ] Verify deployed SHA separately through authorized production version UI.
 
 No screenshot artifacts or synthetic test data are committed to the repository.
+
+## PR #100 CI follow-up
+
+Run 46256235217 passed four non-browser jobs but failed the calendar text-width assertion in desktop-1280 and mobile-390 (87px actual vs 90px required, reproduced on retry). Deployment bundle skipped. Increased day width from 160px to 170px rather than lowering the assertion; minimum grid width now 1190px. Scroll hint breakpoint accounts for desktop sidebar and gutters. Retained the 90px text requirement and added a status overflow check. No schedule semantics, test retries, CI configuration or deployment controls changed. Corrected head requires full CI verification.

@@ -1146,7 +1146,18 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(deleteDialog).toHaveCSS("background-color","rgb(29, 29, 29)");
   await expect(deleteDialog).toHaveCSS("border-radius","16px");
   await expect(deleteDialog.getByRole("button",{name:"Cancel",exact:true})).toBeFocused();
-  await expect(deleteDialog.getByRole("button",{name:"Delete event",exact:true})).toHaveCSS("background-color","rgb(150, 62, 70)");
+  const approveDelete=deleteDialog.getByRole("button",{name:"Delete event",exact:true});
+  // Opening the modal may place the pointer over its destructive button.
+  // Check normal and hovered colors independently on mouse and touch projects.
+  const hoverCapable=await page.evaluate(()=>matchMedia("(hover:hover) and (pointer:fine)").matches);
+  expect(hoverCapable).toBe(testInfo.project.name!=="mobile-390");
+  await page.mouse.move(0,0);
+  await expect(approveDelete).toHaveCSS("background-color","rgb(150, 62, 70)");
+  await approveDelete.hover();
+  await expect(approveDelete).toHaveCSS("background-color",hoverCapable?"rgb(170, 72, 82)":"rgb(150, 62, 70)");
+  await page.mouse.move(0,0);
+  await expect(approveDelete).toHaveCSS("background-color","rgb(150, 62, 70)");
+  await expect(deleteDialog.getByRole("button",{name:"Cancel",exact:true})).toBeFocused();
   await page.screenshot({path:testInfo.outputPath("delete-event-dialog.png")});
   await page.keyboard.press("Escape");
   await expect(deleteDialog).toHaveCount(0);

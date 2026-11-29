@@ -9,6 +9,7 @@ from typing import Any
 from ..database import connection, transaction
 from ..schemas import EventCreate, PlayerCreate
 from .whiteoutstats import normalize_avatar_url
+from .alliance_scope import managed_roster_condition, resolve_alliance_scope
 
 PLAYER_SORT_COLUMNS = {
     "fid": "pgp.player_fid",
@@ -42,13 +43,15 @@ def _alliance_in_group(database: sqlite3.Connection, group_id: str, alliance_id:
     )
 
 
-def overview(database_path: str, group_id: str, alliance_id: str | None = None, *, published_only: bool = False) -> dict[str, Any] | None:
+def overview(database_path: str, group_id: str, alliance_id: str | None = None, *, published_only: bool = False, managed: bool = False) -> dict[str, Any] | None:
     with connection(database_path) as database:
         if published_only:
             database.execute("BEGIN")
         if not _group_exists(database, group_id):
             return None
         selected_alliance = alliance_id
+        if managed:
+            selected_alliance = resolve_alliance_scope(database, group_id).require_event_owner(alliance_id)
         if selected_alliance and not _alliance_in_group(database, group_id, selected_alliance):
             raise ValueError("Alliance does not belong to this group")
         if selected_alliance is None:
@@ -56,22 +59,25 @@ def overview(database_path: str, group_id: str, alliance_id: str | None = None, 
                 "SELECT id FROM alliances WHERE group_id = ? AND alliance_type = 'primary'", (group_id,)
             ).fetchone()
             selected_alliance = str(primary["id"]) if primary else None
+        roster_condition, roster_args = managed_roster_condition("current", selected_alliance) if managed else ("1=1", ())
         players = database.execute(
-            "SELECT COUNT(*) FROM player_group_profiles WHERE group_id = ?", (group_id,)
+            f"SELECT COUNT(*) FROM player_group_profiles pgp WHERE group_id = ? AND {roster_condition}",
+            (group_id, *roster_args),
         ).fetchone()[0]
+        event_scope = selected_alliance if managed else None
         events = database.execute(
             """
             SELECT COUNT(*) FROM events e JOIN alliances a ON a.id = e.alliance_id
-            WHERE a.group_id = ? AND (?=0 OR e.status='published')
+            WHERE a.group_id = ? AND (? IS NULL OR e.alliance_id = ?) AND (?=0 OR e.status='published')
             """,
-            (group_id,int(published_only)),
+            (group_id,event_scope,event_scope,int(published_only)),
         ).fetchone()[0]
         published = database.execute(
             """
             SELECT COUNT(*) FROM events e JOIN alliances a ON a.id = e.alliance_id
-            WHERE a.group_id = ? AND e.status = 'published'
+            WHERE a.group_id = ? AND (? IS NULL OR e.alliance_id = ?) AND e.status = 'published'
             """,
-            (group_id,),
+            (group_id,event_scope,event_scope),
         ).fetchone()[0]
         recent = database.execute(
             """
@@ -80,12 +86,12 @@ def overview(database_path: str, group_id: str, alliance_id: str | None = None, 
             FROM events e
             JOIN alliances a ON a.id = e.alliance_id
             LEFT JOIN event_participants ep ON ep.event_id = e.id
-            WHERE a.group_id = ? AND (?=0 OR e.status='published')
+            WHERE a.group_id = ? AND (? IS NULL OR e.alliance_id = ?) AND (?=0 OR e.status='published')
             GROUP BY e.id
             ORDER BY e.occurred_on DESC, e.created_at DESC
             LIMIT 5
             """,
-            (group_id,int(published_only)),
+            (group_id,event_scope,event_scope,int(published_only)),
         ).fetchall()
         snapshot = None
         previous_snapshot = None
@@ -128,7 +134,7 @@ def list_players(
     sort_direction = "DESC" if direction == "desc" else "ASC"
     pattern = f"%{query.strip()}%"
     filter_mode = affiliation or ("alliance" if alliance_id else "all")
-    if filter_mode not in {"all", "alliance", "unconfirmed"}:
+    if filter_mode not in {"all", "alliance", "unconfirmed", "current", "former", "tracked"}:
         raise ValueError("Unknown player affiliation filter")
     with connection(database_path) as database:
         if not _group_exists(database, group_id):
@@ -137,14 +143,19 @@ def list_players(
             raise ValueError("Alliance filter requires an alliance")
         if filter_mode == "alliance" and not _alliance_in_group(database, group_id, alliance_id):
             raise ValueError("Alliance does not belong to this group")
-        affiliation_condition = {
-            "all": "1 = 1",
-            "alliance": "pgp.primary_alliance_id = ?",
-            "unconfirmed": "pgp.primary_alliance_id IS NULL",
-        }[filter_mode]
         parameters: list[str | None] = [group_id]
-        if filter_mode == "alliance":
-            parameters.append(alliance_id)
+        if filter_mode in {"current", "former", "tracked"}:
+            primary_id = resolve_alliance_scope(database, group_id).require_event_owner(alliance_id)
+            affiliation_condition, scope_args = managed_roster_condition(filter_mode, primary_id)
+            parameters.extend(scope_args)
+        else:
+            affiliation_condition = {
+                "all": "1 = 1",
+                "alliance": "pgp.primary_alliance_id = ?",
+                "unconfirmed": "pgp.primary_alliance_id IS NULL",
+            }[filter_mode]
+            if filter_mode == "alliance":
+                parameters.append(alliance_id)
         parameters.extend([query.strip(), pattern, pattern])
         total = database.execute(
             f"""SELECT COUNT(*) FROM player_group_profiles pgp
@@ -205,8 +216,18 @@ def list_players(
     return {"items": items, "total": int(total), "limit": limit, "offset": offset}
 
 
-def get_player(database_path: str, group_id: str, fid: str) -> dict[str, Any] | None:
+def get_player(database_path: str, group_id: str, fid: str, *, managed: bool = False) -> dict[str, Any] | None:
     with connection(database_path) as database:
+        if managed:
+            if not _group_exists(database, group_id):
+                return None
+            primary_id = resolve_alliance_scope(database, group_id).primary_alliance_id
+            condition, args = managed_roster_condition("tracked", primary_id)
+            if not database.execute(
+                f"SELECT 1 FROM player_group_profiles pgp WHERE group_id=? AND player_fid=? AND {condition}",
+                (group_id, fid, *args),
+            ).fetchone():
+                return None
         profile = database.execute(
             """
             SELECT pgp.player_fid AS fid, pno.nickname, pgp.created_at, pgp.updated_at, pgp.status AS group_status,

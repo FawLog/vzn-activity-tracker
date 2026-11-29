@@ -3,6 +3,7 @@ from collections import defaultdict, Counter
 from datetime import date
 from ..database import connection
 from .whiteoutstats import normalize_avatar_url
+from .alliance_scope import resolve_alliance_scope, managed_roster_condition
 
 TYPES = ("alliance_championship", "alliance_mobilization", "bear_trap", "foundry", "canyon")
 OUTCOMES = ("positive", "negative", "excused", "unknown")
@@ -57,7 +58,7 @@ def metric_summary(values):
             "maximum": max(values) if values else None}
 
 
-def report(path, group_id, alliance_id, start: date, end: date, fid=None):
+def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, managed=False):
     if end < start or (end-start).days > 365:
         raise ValueError("Date range must be between 1 and 366 days")
     with connection(path) as db:
@@ -66,6 +67,15 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None):
             raise LookupError("Group not found")
         if alliance_id and not db.execute("SELECT 1 FROM alliances WHERE id=? AND group_id=?", (alliance_id,group_id)).fetchone():
             raise LookupError("Alliance not found in selected group")
+        if managed:
+            alliance_id = resolve_alliance_scope(db, group_id).require_event_owner(alliance_id)
+            if fid is not None:
+                condition, args = managed_roster_condition("tracked", alliance_id)
+                if not db.execute(
+                    f"SELECT 1 FROM player_group_profiles pgp WHERE group_id=? AND player_fid=? AND {condition}",
+                    (group_id, fid, *args),
+                ).fetchone():
+                    raise LookupError("Player not found in selected group")
         if fid is not None and not db.execute("SELECT 1 FROM player_group_profiles WHERE group_id=? AND player_fid=?", (group_id,fid)).fetchone():
             raise LookupError("Player not found in selected group")
         events = [dict(r) for r in db.execute("""
@@ -75,12 +85,17 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None):
               AND e.occurred_on BETWEEN ? AND ?
             ORDER BY e.occurred_on,e.id
         """,(group_id,alliance_id,alliance_id,start.isoformat(),end.isoformat()))]
+        if managed:
+            events = [event for event in events if event["alliance_id"] == alliance_id]
+        managed_event_ids = {event["id"] for event in events}
         sessions = defaultdict(list)
         for r in db.execute("""
             SELECT s.* FROM event_sessions s JOIN events e ON e.id=s.event_id JOIN alliances a ON a.id=e.alliance_id
             WHERE a.group_id=? AND (? IS NULL OR a.id=? OR e.event_type=\'bear_trap\') AND e.status='published' AND e.occurred_on BETWEEN ? AND ?
             ORDER BY s.session_key
         """,(group_id,alliance_id,alliance_id,start.isoformat(),end.isoformat())):
+            if r["event_id"] not in managed_event_ids:
+                continue
             item=dict(r);item["rows"]={};sessions[r["event_id"]].append(item)
         session_by_id={s["id"]:s for v in sessions.values() for s in v}
         for detail in db.execute("""SELECT f.* FROM foundry_session_details f JOIN event_sessions s ON s.id=f.session_id
@@ -96,6 +111,8 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None):
             WHERE a.group_id=? AND (? IS NULL OR a.id=? OR e.event_type=\'bear_trap\') AND e.status='published' AND e.occurred_on BETWEEN ? AND ?
               AND (? IS NULL OR r.player_fid=?)
         """,(group_id,alliance_id,alliance_id,start.isoformat(),end.isoformat(),fid,fid)):
+            if r["session_id"] not in session_by_id:
+                continue
             row=dict(r);row["metrics"]={};session_by_id[r["session_id"]]["rows"][r["player_fid"]]=row
         for m in db.execute("""
             SELECT m.* FROM event_session_metrics m JOIN event_sessions s ON s.id=m.session_id
@@ -103,6 +120,8 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None):
             WHERE a.group_id=? AND (? IS NULL OR a.id=? OR e.event_type=\'bear_trap\') AND e.status='published' AND e.occurred_on BETWEEN ? AND ?
               AND (? IS NULL OR m.player_fid=?)
         """,(group_id,alliance_id,alliance_id,start.isoformat(),end.isoformat(),fid,fid)):
+            if m["session_id"] not in session_by_id:
+                continue
             row=session_by_id[m["session_id"]]["rows"].get(m["player_fid"])
             if row is not None:
                 row["metrics"][m["metric_key"]]=m["raw_value"]
@@ -142,6 +161,9 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None):
             if kind=="bear_trap":
                 if home is None: unknown_home+=1
                 if alliance_id is not None and home!=alliance_id: continue
+            if managed and home != alliance_id:
+                # A verified event-date home is required, never today's roster.
+                continue
             included.add(f)
             evidence=[]
             for s in ss:

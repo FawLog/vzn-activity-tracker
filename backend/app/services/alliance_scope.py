@@ -51,3 +51,26 @@ def resolve_alliance_scope(db: sqlite3.Connection, group_id: str) -> AllianceSco
         if row["alliance_type"] in ("primary", "additional")
     )
     return AllianceScope(group_id, primaries[0], hosts)
+
+
+def managed_roster_condition(mode: str, primary_alliance_id: str) -> tuple[str, tuple[str, ...]]:
+    """SQL predicate for a player_group_profiles row aliased as pgp.
+
+    Current means active with the primary home, not merely observed there.
+    Former means a proven primary home (including archived primary profiles)
+    but not current. Unknown/unconfirmed and auxiliary-only profiles are not
+    part of the managed roster. Historical intervals are not rewritten.
+    """
+    current = "(pgp.status = 'active' AND pgp.primary_alliance_id IS ?)"
+    tracked = """(pgp.primary_alliance_id IS ? OR EXISTS (
+        SELECT 1 FROM player_primary_alliance_history h
+        WHERE h.group_id = pgp.group_id AND h.player_fid = pgp.player_fid
+          AND h.alliance_id = ?
+    ))"""
+    if mode == "current":
+        return current, (primary_alliance_id,)
+    if mode == "former":
+        return f"{tracked} AND NOT {current}", (primary_alliance_id,) * 3
+    if mode == "tracked":
+        return tracked, (primary_alliance_id,) * 2
+    raise ValueError("Unknown managed roster filter")

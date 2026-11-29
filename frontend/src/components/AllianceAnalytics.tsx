@@ -33,8 +33,8 @@ function OverallSummary({rows}:{rows:OverallRow[]}){
  const d=overallDistribution(rows);
  const max=Math.max(1,...d.bins.map(b=>b.count));
  return <div className="overall-overview-summary">
-  <div className="overall-overview-totals"><div><small>Active members</small><strong>{rows.length}</strong></div><div><small>Covered scores</small><strong>{d.covered}</strong></div><div><small>Provisional scores</small><strong>{d.provisional}</strong></div><div><small>No score</small><strong>{d.unscored}</strong></div></div>
-  {d.covered+d.provisional>0?<div className="overall-distribution" role="group" aria-label="Activity score distribution">{d.bins.map(b=><div key={b.label} className="overall-distribution-row"><span>{b.label}</span><div className="overall-distribution-track" aria-hidden="true"><div style={{width:100*b.count/max+"%"}}/></div><strong>{b.count}</strong></div>)}</div>:<p className="activity-explainer">No calculated scores for the selected active roster yet.</p>}
+  <div className="overall-overview-totals"><div><small>Active members</small><strong>{rows.length}</strong></div><div className="coverage-covered"><small>Covered scores</small><strong>{d.covered}</strong></div><div className="coverage-provisional"><small>Provisional scores</small><strong>{d.provisional}</strong></div><div className="coverage-unknown"><small>No score</small><strong>{d.unscored}</strong></div></div>
+  {d.covered+d.provisional>0?<div className="overall-distribution" role="group" aria-label="Activity score distribution">{d.bins.map(b=><div key={b.label} className="overall-distribution-row"><span>{b.label}</span><div className="overall-distribution-track" aria-hidden="true"><div className="distribution-fill" style={{width:100*b.count/max+"%"}}/></div><strong>{b.count}</strong></div>)}</div>:<p className="activity-explainer">No calculated scores for the selected active roster yet.</p>}
   <p className="activity-explainer">Distribution of the same advisory Activity Score used in Rankings, for the selected period and alliance scope. Provisional scores have incomplete evidence; no score is not zero. This is a period summary, not a historical trend.</p>
  </div>;
 }

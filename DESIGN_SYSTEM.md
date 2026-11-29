@@ -61,3 +61,7 @@ Motion is limited to navigation drawer transitions, hover/focus feedback, and a 
 ## Content rules
 
 No marketing hero, fake player, fake score, decorative metric, universal rating, or inferred absence. Above the fold, only the brand, operational page title, evidence status, verified-record foundation message, and available actions may appear.
+
+## Overview visual pilot (owner requested, 29 November 2026)
+
+The Overview route and its surrounding navigation use a scoped charcoal theme in `frontend/src/overview-theme.css`. Other routes retain the previous palette until individually approved. New pilot tokens: page #141414, surface #1d1d1d, raised/control #252525, border #393939, text #f4f4f5, muted #a6a6ad, primary action #245fa8, link/focus #83bdf9/#a0caff. Cards use 16px radii, controls 12px, state labels rounded; controls have a 44px minimum height and retain native select behavior and accessible labels. Green #51d68a is confirmed/covered, amber #f2bd66 is draft/estimated/provisional, red #f48c92 is a confirmed issue or negative power change; unknown is neutral gray. No inferred attendance targets or invented KPI data. Group totals are all-time group counts, while alliance snapshot and activity filters retain their existing scopes. The desktop operations area is two columns and stacks on narrower screens. Pilot remains reversible as a standalone frontend PR, no database or API changes.

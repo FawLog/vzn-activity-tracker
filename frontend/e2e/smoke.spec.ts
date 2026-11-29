@@ -73,6 +73,14 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     });
   })).toBe(true);
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  const theme=page.locator(".app-shell.overview-theme");
+  await expect(theme).toHaveCSS("background-color","rgb(20, 20, 20)");
+  await expect(page.locator(".overview-kpi").first()).toHaveCSS("border-radius","16px");
+  await expect(page.getByRole("region",{name:"Upcoming events"})).toHaveCSS("background-color","rgb(29, 29, 29)");
+  await expect(page.getByLabel("Schedule scope")).toHaveCSS("border-radius","12px");
+  await expect(page.getByLabel("Current alliance")).toHaveCSS("border-radius","12px");
+  await expect(page.locator(".overview-shortcuts .button--primary")).toHaveCSS("background-color","rgb(36, 95, 168)");
+  await page.screenshot({path:testInfo.outputPath("overview-redesign-viewport.png")});
   await page.screenshot({path:testInfo.outputPath("overview-intelligence.png"),fullPage:true});
   await page.unroute("https://gof-formal-avatar.akamaized.net/test-flag.png");
   await page.route("https://gof-formal-avatar.akamaized.net/test-flag.png",route=>route.fulfill({status:404,body:"not found"}));
@@ -99,6 +107,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.route("**/api/v1/groups/*/players/overview-review/activity?*",route=>route.fulfill({json:{players:[],events:[]}}));
   await page.reload();
   const eventType=page.locator(".analytics-panel").getByRole("combobox",{name:"Event type",exact:true});
+  await expect(eventType).toHaveCSS("border-radius","12px");
   await expect(eventType).toHaveValue("overall");
   await expect(page.getByRole("heading",{name:"Overall activity",exact:true})).toBeVisible();
   const heatmap=page.locator(".analytics-heatmap");
@@ -133,6 +142,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.screenshot({ path: testInfo.outputPath("group-overview.png"), fullPage: true });
 
   await page.goto("/players");
+  await expect(page.locator(".app-shell.overview-theme")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Players" })).toBeVisible();
   const rosterPlayer = page.getByRole("button", { name: "Roster Scout" });
   if (await rosterPlayer.count() === 0) {
@@ -981,6 +991,11 @@ test("member access renders read-only views and denies direct mutations", async 
     await viewer.getByRole("button",{name:"Sign in",exact:true}).click();
     await expect(viewer.getByRole("heading",{name:"Operational overview"})).toBeVisible();
     await expect(viewer.getByText("Read-only",{exact:true})).toBeVisible();
+    await expect(viewer.locator(".overview-theme")).toHaveCount(1);
+    await expect(viewer.locator(".overview-shortcuts")).toHaveCount(0);
+    await expect(viewer.locator(".overview-kpi")).toHaveCount(2);
+    await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await viewer.screenshot({path:testInfo.outputPath("member-overview-redesign.png")});
     await expect(viewer.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Admin",exact:true})).toHaveCount(0);
     await viewer.goto("/admin");
     await expect(viewer).toHaveURL(/\/$/);

@@ -201,7 +201,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
                     "attendance":row["attendance"],"role":row["role"],"registered_by":row["registered_by"],
                     "registration_outcome":registration(row,s),"attendance_outcome":attendance(row,s),"metrics":row["metrics"]})
             entry={"fid":f,"event_id":event["id"],"event_type":kind,"occurred_on":event["occurred_on"],"alliance_id":event["alliance_id"],"alliance_name":event["alliance_name"],"home_alliance_id":home,"sessions":evidence}
-            final=final_row["outcome"] if final_row else None
+            final=final_row["outcome"] if final_row and not ordinary_without_home else None
             if kind == "foundry" or kind == "canyon" and (all(s["results_complete"] for s in ss) or not finalized and any(s["results_complete"] or any("personal_points" in r["metrics"] for r in s["rows"].values()) for s in ss)):
                 # Missing scores are negative only in a verified complete ranking; no fabricated zero metric.
                 for item in evidence:
@@ -236,7 +236,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
                     entry["cycle_registration"] = "excused"
                 elif registered:
                     entry["cycle_registration"] = "positive"
-                elif final_row and final_row["roster_member"] and full_registration:
+                elif final_row and not ordinary_without_home and final_row["roster_member"] and full_registration:
                     entry["cycle_registration"] = "negative"
                 else:
                     entry["cycle_registration"] = "unknown"
@@ -249,7 +249,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
                 else:
                     entry["cycle_attendance"] = "unknown"
                 entry["attendance_finalized"] = final is not None
-            elif final is not None and not ordinary_without_home:
+            elif final is not None:
                 entry["attendance_finalized"]=True
                 entry["cycle_attendance"]="excused" if final=="no_duty" else final
                 if kind in ("foundry","canyon"):
@@ -258,7 +258,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
                             item["attendance_outcome"]="positive"
                         elif item["registration_outcome"]=="positive" and item["attendance_outcome"]!="positive":
                             item["attendance_outcome"]="excused" if final in ("excused","no_duty") or item["attendance_outcome"]=="excused" else "negative"
-            elif finalized:
+            elif finalized and not ordinary_without_home:
                 entry["cycle_attendance"]="unknown"
             elif kind=="bear_trap":
                 entry["cycle_attendance"]=bear_cycle(evidence, [s["session_key"] for s in ss], bool(event["bear_cycle_complete"]))

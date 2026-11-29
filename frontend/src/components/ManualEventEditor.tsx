@@ -62,7 +62,6 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const [loaded,setLoaded]=useState(false);
   const [paste,setPaste]=useState("");
   const [pasteKind,setPasteKind]=useState("registration");
-  
   const [expectedRegistered,setExpectedRegistered]=useState("");
   const [publicationMode,setPublicationMode]=useState<"partial"|"complete">("partial");
   const [rosterOverrides,setRosterOverrides]=useState<Record<string,boolean>>({});
@@ -294,7 +293,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
             <strong>{title(key)}</strong>
             {(["registration","results"] as const).map(stage=><button type="button" className="button button--quiet legion-workspace-block" key={stage} aria-label={title(key)+" · "+(stage==="registration"?"Registration":"Battle results")} aria-pressed={!!s&&selected===s.id&&foundryStage===stage} disabled={!s||busy||dirty&&s.id!==selected||!!paste.trim()&&(s.id!==selected||foundryStage!==stage)} onClick={()=>s&&openLegionBlock(s.id,stage)}><span>{stage==="registration"?"Registration":"Battle results"}</span><small className={(stage==="registration"?status.registrationReady:status.rankingReady)?"legion-ready":"legion-pending"}>{stage==="registration"?status.registration:status.ranking}</small></button>)}
           </div>})}
-        </div>:editor.sessions.map(s=><button key={s.id} type="button" className="button button--quiet manual-session-tab" disabled={busy||dirty} aria-pressed={selected===s.id} onClick={()=>{if(s.id===selected||!allowNavigation())return;setSelected(s.id);setDraft(s);setPaste("");setAddingSession(false)}}>{title(s.session_key)}{legionBattle&&" · "+(s.registration_complete?"Registration verified":"Registration pending")}{bear&&" · "+(hosts.find(a=>a.id===s.host_alliance_id)?.tag??"—")+" · "+s.rows.filter(bearPresent).length+" recorded"}</button>)}}
+        </div>:editor.sessions.map(s=><button key={s.id} type="button" className="button button--quiet manual-session-tab" disabled={busy||dirty} aria-pressed={selected===s.id} onClick={()=>{if(s.id===selected||!allowNavigation())return;setSelected(s.id);setDraft(s);setPaste("");setAddingSession(false)}}>{title(s.session_key)}{legionBattle&&" · "+(s.registration_complete?"Registration verified":"Registration pending")}{bear&&" · "+(hosts.find(a=>a.id===s.host_alliance_id)?.tag??"—")+" · "+s.rows.filter(bearPresent).length+" recorded"}</button>)}
         {editable&&!calendarMode&&available.length>0&&editor.sessions.length>0&&<button type="button" className="button button--secondary manual-add-session" disabled={busy||dirty} aria-expanded={addingSession} onClick={()=>setAddingSession(v=>!v)}><Plus size={16}/>Add {sessionNoun}</button>}
       </div></div>}
       {editable&&!calendarMode&&available.length>0&&(addingSession||!editor.sessions.length)&&<div className="manual-create-session">

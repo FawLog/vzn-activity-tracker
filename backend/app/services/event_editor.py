@@ -509,6 +509,10 @@ def publish_legions(path,group_id,event_id,payload: LegionPublication):
                 LEFT JOIN event_session_metrics m ON m.session_id=s.id AND m.player_fid=r.player_fid AND m.metric_key='personal_points'
                 WHERE s.event_id=? AND r.attendance='confirmed_present' AND COALESCE(m.raw_value,0)<=0 LIMIT 1""",(event_id,)).fetchone():
                 raise ValueError("Reconcile recorded presence with positive personal points before finalizing")
+            for session in sessions:
+                ranks=[r["raw_value"] for r in db.execute("SELECT raw_value FROM event_session_metrics WHERE session_id=? AND metric_key='rank'",(session["id"],))]
+                if any(rank<1 or rank>40 for rank in ranks) or len(ranks)!=len(set(ranks)):
+                    raise ValueError("Resolve invalid or duplicate personal ranking positions: "+session["session_key"])
             empty=set(payload.empty_rankings)
             if len(empty)!=len(payload.empty_rankings) or not empty<=payload.revisions.keys():
                 raise ValueError("Invalid empty ranking confirmation")

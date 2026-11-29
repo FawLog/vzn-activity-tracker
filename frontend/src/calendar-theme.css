@@ -89,28 +89,17 @@
 .calendar-theme .calendar-page :is(select,textarea,input):focus-visible { outline:2px solid var(--cyan-bright); outline-offset:2px; }
 .calendar-theme .calendar-page :is(select,textarea,input):disabled { opacity:.65; }
 .calendar-theme .calendar-page :is(select,textarea,input)[aria-invalid=true] { border-color:var(--red); }
-.calendar-theme .calendar-page .manual-editor .ocr-native-file { min-height:0!important; padding:0!important; border:0!important; }
-.calendar-theme .calendar-page .ocr-import select.ocr-match-warning { background-color:#423321; border-color:#9c7744; color:var(--amber); }
-.calendar-theme .calendar-page .ocr-import select.ocr-match-unresolved { background-color:#46272a; border-color:#99525a; color:var(--red); }
-.calendar-theme :is(.calendar-repeat-summary,.bear-trap-slot,.calendar-legion-start,.calendar-stage-detail,.legion-evidence-list,.ocr-preview-item) {
+.calendar-theme :is(.calendar-repeat-summary,.bear-trap-slot,.calendar-legion-start,.calendar-stage-detail) {
   border-radius:var(--radius); border-color:var(--line); background:var(--surface-raised); padding:14px; min-width:0;
 }
-.calendar-theme .legion-evidence-list { padding:0; overflow:hidden; }
 .calendar-theme .calendar-stage-timeline,.calendar-theme .calendar-battle-settings { border-top:1px solid var(--line); padding-top:16px; }
-.calendar-theme .calendar-detail summary,.calendar-theme .game-catalog-summary summary,.calendar-theme .manual-review summary { color:var(--cyan); font-size:13px; font-weight:600; cursor:pointer; padding-block:5px; }
-.calendar-theme :is(.calendar-stage-tabs,.manual-session-tabs,.manual-controls) .button[aria-pressed=true] {
+.calendar-theme .calendar-detail summary,.calendar-theme .game-catalog-summary summary { color:var(--cyan); font-size:13px; font-weight:600; cursor:pointer; padding-block:5px; }
+.calendar-theme .calendar-stage-tabs .button[aria-pressed=true] {
   background:var(--cyan-deep); border-color:var(--cyan); color:var(--cyan); box-shadow:none;
 }
 .calendar-theme .game-catalog-row { border-radius:var(--radius); gap:12px; padding:12px; font-size:14px; }
 .calendar-theme .game-catalog-summary { color:var(--text-soft); font-size:13px; line-height:1.5; }
 .calendar-theme .game-event-rewards label { font-size:13px; color:var(--text-soft); }
-.calendar-theme .manual-review .legion-ready { color:var(--green); }
-.calendar-theme .manual-review .legion-pending { color:var(--amber); }
-.calendar-theme .manual-editor label,.calendar-theme .manual-editor .manual-help { font-size:12px; }
-.calendar-theme .manual-editor .section-header { padding:16px var(--editor-inset); }
-.calendar-theme .manual-editor .section-header h2 { font-size:17px; }
-.calendar-theme .manual-editor .manual-delete-session { color:var(--red); }
-.calendar-theme .manual-editor .manual-review p { font-size:13px; }
 .calendar-theme .calendar-page :is(.calendar-editor,.calendar-detail) .button { white-space:normal; overflow-wrap:anywhere; max-width:100%; }
 .calendar-theme .calendar-page .table-wrap { min-width:0; max-width:100%; overflow-x:auto; }
 @media(max-width:1150px) {
@@ -139,4 +128,27 @@
   .calendar-theme .calendar-page :is(select,textarea,input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]))) { font-size:16px; }
   .calendar-theme .calendar-schedule--agenda .calendar-entry { padding:12px; gap:10px; }
   .calendar-theme .calendar-page .manual-editor .section-header .button { max-width:100%; }
+}
+
+/* Game reference panels retain library data and native expandable sections. */
+.calendar-theme .game-catalog-list { border:1px solid var(--line); border-radius:var(--radius); background:var(--surface-raised); }
+.calendar-theme .game-catalog-item:first-child { border-top:0; }
+.calendar-theme .game-catalog-row[aria-expanded=true] { background:var(--cyan-deep); color:var(--cyan); }
+.calendar-theme .game-catalog-summary { padding:14px; min-width:0; }
+.calendar-theme :is(.game-catalog-summary,.game-event-rewards) details { border:1px solid var(--line); background:var(--surface); border-radius:var(--radius); padding:0 12px; min-width:0; margin-block:8px; }
+.calendar-theme :is(.game-catalog-summary,.game-event-rewards) details > summary { margin:0; min-height:44px; padding:12px 0; font-size:13px; font-weight:600; color:var(--cyan); overflow-wrap:anywhere; line-height:1.45; }
+.calendar-theme :is(.game-catalog-summary,.game-event-rewards) details[open] > summary { border-bottom:1px solid var(--line); margin-bottom:10px; }
+.calendar-theme .game-reward-scroll { border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
+.calendar-theme .game-reward-scroll table { font-size:13px; }
+.calendar-theme .game-reward-scroll :is(th,td) { padding:10px 12px; border-bottom-color:var(--line); }
+.calendar-theme .game-reward-scroll th { color:var(--text-soft); }
+.calendar-theme .game-reward-scroll td:first-child { min-width:160px; }
+.calendar-theme .game-event-rewards h4 { margin:8px 0 0; font-size:14px; }
+.calendar-theme .game-event-rewards small,.calendar-theme .game-catalog-summary small { font-size:12px; line-height:1.5; color:var(--muted); }
+.calendar-theme :is(.calendar-series-preview,.calendar-cycle-reconcile ul) { border:1px solid var(--line); border-radius:var(--radius); background:var(--surface-raised); }
+.calendar-theme .calendar-series-preview { padding:12px; }
+@media(max-width:620px) {
+  .calendar-theme .game-catalog-summary { padding:10px; }
+  .calendar-theme :is(.game-catalog-summary,.game-event-rewards) details { padding-inline:8px; }
+  .calendar-theme .game-reward-scroll :is(th,td) { padding:8px; }
 }

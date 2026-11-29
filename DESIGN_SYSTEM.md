@@ -39,7 +39,7 @@ Use semantic colors for confirmed success or presence, draft/provisional/attenti
 
 ## Accepted references and verification
 
-The approved code in PRs 89–96 and this document supersede the original navy concepts. The files under `docs/concepts/` are historical references only, not current visual specifications or production screenshots. `arctic-range.png` is a retired background resource; its remaining CSS references are removed in the global cleanup. Remove the unused file after repository/deployment reference checks.
+The approved code in PRs 89–96 and this document supersede the original navy concepts. The files under `docs/concepts/` are historical references only, not current visual specifications or production screenshots. `arctic-range.png` was retired in the global cleanup and removed in stage 2B after targeted runtime/deployment reference checks. Historical concept images remain in docs only.
 
 External browser QA at 1440×900, 1280×800 and 390×844 is required for all changed surfaces, including admin/member access, loading, errors, empty states and mobile controls. CI success does not constitute a visual screenshot review. See `DESIGN_CLEANUP_PLAN.md` for the final three-stage cleanup and acceptance criteria.
 
@@ -94,3 +94,8 @@ Administration and Login use the approved shared charcoal palette with `frontend
 ## Action dialogs (stage 2A)
 
 Explicit action confirmations and event date input use a shared native dialog with root charcoal tokens, 16px panel and 12px controls, red destructive actions, initial Cancel focus, Escape/cancel and focus restoration. Only an explicit affirmative action resolves approval. One modal at a time; scope changes, component unmount, history navigation and pagehide dismiss without mutation. Date edits retain a separate explicit confirmation. Existing server confirmations and OCR checks are preserved. Synchronous navigation guards and browser beforeunload remain unchanged pending dedicated routing verification; no browser security policy changes.
+
+
+## Shared editor and resource polish (stage 2B)
+
+Calendar and historical event editors share `editor-theme.css` for native controls, OCR uploads/preview status, selected session, evidence review, expandable sections and destructive session action. The OCR status color is recognition state only, not a match or publication approval. Calendar reference catalog, tasks/rewards and preview surfaces retain existing game data and labels. Remove the unverified static health label from the shell; actual production/version status remains unchanged. The obsolete mountain asset is removed; game art and historical docs are retained. The synchronous navigation guard, beforeunload, backend, OCR processing and all mutations remain untouched. Browser verification is pending.

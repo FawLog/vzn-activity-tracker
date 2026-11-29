@@ -12,16 +12,17 @@ Status: merged in PR #97; all six CI jobs passed. Production verification remain
 - [x] Remove obsolete mountain/contour CSS and update canonical design documentation; keep historical concepts clearly labeled.
 - [x] Add browser assertions for startup/404 and existing notice paths, without production calls.
 - [x] Pass all six CI jobs and squash-merge PR #97; production status and visual screenshot review remain separate.
-- [ ] Verify and remove retired background file in the resource cleanup (stage 2); do not remove actual game artwork.
+- [x] Remove retired background file in stage 2B after targeted runtime/deployment reference checks; retain historical concepts and actual game artwork.
 
 ## Stage 2 — Dialogs & Components Polish
 
-Status: in progress, split into focused changes. Stage 2A implements action confirmations and date entry in this PR; verification pending. Stage 2B will address remaining component polish, resource cleanup and the synchronous navigation guard separately.
+Status: Stage 2A merged in PR #98 (six CI checks passed). Stage 2B implements shared manual/OCR styles, catalog panels, honest workspace labels and retired asset removal; CI pending. Synchronous navigation remains unchanged deliberately until a dedicated routing review.
 
 - [x] Replace explicit event/session deletion, event date/reopen, archive alliance, OCR confirmation/overwrite, template deletion and stop-follow dialogs with native modal UI. Cancel, Escape, unmount, scope changes and history navigation must never approve an action.
 - [ ] Preserve synchronous navigation guards until a separately tested asynchronous routing design is available. Replace remaining application-owned confirm/alert/prompt dialogs with accessible native-dialog based UI; preserve safe cancel defaults, focus/keyboard, busy/dirty behavior, exact destructive operations and all existing guards. Do not remove browser beforeunload protection.
-- Consolidate shared manual editor, OCR, Calendar nested panels, game reference/reward tables and expandable sections; unify forms, labels, table spacing and semantic colors without changing data.
-- Review remaining mobile touch sizes, nested scrolling, status/selection consistency; remove proven-unused old CSS and retired resources after reference checks. Static operational labels must not imply a verified health check.
+- [x] Consolidate shared manual editor and OCR styles in editor-theme.css; align controls, review status, nested details, catalog/reward tables and schedule preview panels without changing data.
+- [x] Remove retired mountain asset and duplicate editor styling; remove the unconditional System operational indicator; keep real version/CI status. Retain historical design images and game artwork.
+- [ ] Inspect remaining mobile layouts, nested scrolling and less common states in actual browser QA.
 - Extend tests for every dialog path, cancel, busy state, unsaved navigation, authorized/member permissions, date changes, import overwrite, and publication guards; no auth or backend shortcuts.
 
 ## Stage 3 — Final Visual QA

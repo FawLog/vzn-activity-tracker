@@ -52,6 +52,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Operational overview" })).toBeVisible();
+  await expect(page.getByText("System operational",{exact:true})).toHaveCount(0);
+  await expect(page.locator(".statusbar")).toContainText("Alliance workspace");
   const setupButton = page.getByRole("button", { name: "Start setup" });
   if (await setupButton.isVisible()) {
     await setupButton.click();
@@ -409,6 +411,13 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await catalog.getByRole("button",{name:/Canyon Clash/}).click();
   await expect(catalog).toContainText("Voting");
   await expect(catalog).toContainText("Not a confirmed state schedule");
+  await expect(catalog.locator(".game-catalog-list")).toHaveCSS("border-radius","12px");
+  await expect(catalog.getByRole("button",{name:/Canyon Clash/})).toHaveCSS("background-color","rgb(32, 53, 78)");
+  const rewardSummary=catalog.locator("summary").filter({hasText:/^Tasks and rewards$/});
+  await expect(rewardSummary).toHaveCSS("min-height","44px");
+  await rewardSummary.click();
+  await expect(catalog.locator(".game-event-rewards").first()).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("game-catalog-polish.png")});
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await catalog.getByRole("button",{name:"Close catalog"}).click();
   await expect(calendar.getByRole("button",{name:/Bear Trap.*15:00 UTC/})).toBeVisible();
@@ -836,6 +845,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     expect(openedResult.status()).toBe(200);
     const eventId=(await openedResult.json()).event_id;
     await expect(workspace.getByRole("button",{name:"Upload registration screenshots",exact:true})).toBeVisible();
+    const calendarUpload=workspace.getByRole("region",{name:"Registration import"}).locator(".ocr-upload");
+    await expect(calendarUpload).toHaveCSS("border-radius","12px");
+    await expect(calendarUpload).toHaveCSS("background-color","rgb(37, 37, 37)");
+    await page.screenshot({path:testInfo.outputPath("calendar-editor-polish.png")});
     await workspace.getByLabel("Legion 2 start (UTC)").fill("19:00");
     const added=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/workspace"));
     await workspace.getByRole("button",{name:"Add Legion 2",exact:true}).click();
@@ -1061,12 +1074,16 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const registrationImport=page.getByRole("region",{name:"Registration import"});
   await expect(registrationImport.getByRole("button",{name:"Upload registration screenshots"})).toBeVisible();
   await expect(registrationImport.locator(".ocr-upload")).toHaveCSS("border-radius","12px");
+  await expect(registrationImport.locator(".ocr-upload")).toHaveCSS("background-color","rgb(37, 37, 37)");
   await expect(registrationImport.getByText("No screenshots selected",{exact:true})).toBeVisible();
   const chooserPromise=page.waitForEvent("filechooser");
   await registrationImport.getByRole("button",{name:"Upload registration screenshots"}).click();
   const chooser=await chooserPromise;
   await chooser.setFiles([{name:"first.png",mimeType:"image/png",buffer:Buffer.from("image1")},{name:"second.png",mimeType:"image/png",buffer:Buffer.from("image2")}]);
   await expect(registrationImport.getByText("2 screenshots selected",{exact:true})).toBeVisible();
+  await expect(registrationImport.locator(".ocr-preview-status--pending")).toHaveCount(2);
+  await expect(registrationImport.locator(".ocr-preview-status--pending").first()).toHaveCSS("color","rgb(166, 166, 173)");
+  await expect(registrationImport.locator(".ocr-preview-item").first()).toHaveCSS("border-radius","12px");
   const ocrUrl=page.url();
   page.once("dialog", dialog=>dialog.dismiss());
   await page.getByRole("button",{name:"Event history",exact:true}).last().click();
@@ -1081,11 +1098,15 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await registrationImport.getByRole("button",{name:"Recognize screenshots"}).click();
   await expect(registrationImport.getByText("2 of 2 screenshots recognized")).toBeVisible();
+  await expect(registrationImport.locator(".ocr-preview-status--done")).toHaveCount(2);
+  await expect(registrationImport.locator(".ocr-preview-status--done").first()).toHaveCSS("color","rgb(81, 214, 138)");
   await expect(page.getByLabel("Roster Scout Personal points")).toHaveCount(0);
   await registrationImport.getByRole("button",{name:"Clear screenshots"}).click();
   await page.unroute("**/ocr/preview");
   await page.unroute("**/api/v1/ocr/status");
   await page.getByLabel("List type").selectOption("metrics");
+  await expect(page.getByLabel("Paste player list")).toHaveCSS("border-radius","12px");
+  await expect(page.getByLabel("Paste player list")).toHaveCSS("background-color","rgb(37, 37, 37)");
   await page.getByLabel("Paste player list").fill("e2e-roster-fid\t4500000000");
   await page.getByRole("button",{name:"Import list"}).click();
   await expect(page.getByLabel("Roster Scout Personal points")).toHaveValue("4500000000");

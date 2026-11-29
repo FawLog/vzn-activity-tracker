@@ -1,0 +1,59 @@
+/* Shared manual results and OCR styles, independent of host route. */
+.app-shell .manual-editor { --editor-inset:20px; min-width:0; max-width:100%; }
+.app-shell .manual-editor .section-header { padding:16px var(--editor-inset); }
+.app-shell .manual-editor .section-header .button { max-width:none; }
+.app-shell .manual-editor .section-header h2 { font-size:18px; }
+.app-shell .manual-editor .manual-controls { gap:12px; }
+.app-shell .manual-editor .manual-controls > label { min-width:0; max-width:100%; flex-wrap:wrap; }
+.app-shell .manual-editor label,.app-shell .manual-editor .manual-help { font-size:13px; line-height:1.5; }
+.app-shell .manual-editor :is(select,textarea,input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]))) { min-height:44px; max-width:100%; min-width:0; border-radius:var(--radius); background:var(--surface-raised); border:1px solid var(--line); color:var(--text); font-family:inherit; font-size:14px; padding:10px 12px; }
+.app-shell .manual-editor select { padding-right:24px; }
+.app-shell .manual-editor textarea { width:100%; min-height:88px; resize:vertical; }
+.app-shell .manual-editor input:is([type=checkbox],[type=radio]) { accent-color:var(--action); }
+.app-shell .manual-editor :is(input,select,textarea):focus-visible { outline:2px solid var(--cyan-bright); outline-offset:2px; }
+.app-shell .manual-editor :is(input,select,textarea)[aria-invalid=true] { border-color:var(--red); }
+.app-shell .manual-editor :is(input,select,textarea):disabled { opacity:.65; }
+.app-shell .manual-editor .ocr-native-file { min-height:0!important; padding:0!important; border:0!important; }
+.app-shell .manual-editor td :is(input:not([type=checkbox]),select) { width:145px; }
+.app-shell .manual-editor .manual-session-tabs .button[aria-pressed=true],.app-shell .manual-editor .manual-controls .button[aria-pressed=true] { background:var(--cyan-deep); border-color:var(--cyan); color:var(--cyan); box-shadow:none; }
+.app-shell .manual-editor :is(.manual-create-session,.ocr-upload,.ocr-preview-item,.legion-evidence-list) { background:var(--surface-raised); border-radius:var(--radius); min-width:0; }
+.app-shell .manual-editor .ocr-upload { border-color:#606060; }
+.app-shell .manual-editor .ocr-preview-item { padding:14px; }
+.app-shell .manual-editor .ocr-import select.ocr-match-warning { background-color:var(--warning-surface); border-color:#9c7744; color:var(--amber); }
+.app-shell .manual-editor .ocr-import select.ocr-match-unresolved { background-color:var(--error-surface); border-color:#99525a; color:var(--red); }
+.app-shell .manual-editor .ocr-conflict-label { color:var(--red); }
+.app-shell .manual-editor .manual-review .legion-ready { color:var(--green); }
+.app-shell .manual-editor .manual-review .legion-pending { color:var(--amber); }
+.app-shell .manual-editor .manual-review p { font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+.app-shell .manual-editor .manual-review summary,.app-shell .manual-editor .ocr-preview-item summary { color:var(--cyan); font-size:13px; font-weight:600; cursor:pointer; padding-block:5px; }
+.app-shell .manual-editor .button { white-space:normal; max-width:100%; overflow-wrap:anywhere; }
+.app-shell .manual-editor .ocr-actions { padding:0; }
+
+
+/* Calendar and historical records render the same nested components. */
+.app-shell .manual-editor .manual-delete-session { background:#352629; border-color:var(--error-line); color:var(--red); }
+.app-shell .manual-editor .manual-delete-session:hover:not(:disabled) { background:var(--error-surface); border-color:var(--red); }
+.app-shell .manual-editor .legion-evidence-list { padding:0; overflow:hidden; }
+.app-shell .manual-editor .manual-import .table-wrap { overflow-x:auto; max-width:100%; min-width:0; }
+.app-shell .manual-editor .manual-session-fields :is(input,select) { min-height:44px; }
+.app-shell .manual-editor .manual-import > label select { min-height:44px; }
+.app-shell .manual-editor .manual-import textarea { min-height:88px; border-radius:var(--radius); background:var(--surface-raised); }
+.app-shell .manual-editor :is(.manual-review,.ocr-import) details { min-width:0; border:1px solid var(--line); border-radius:var(--radius); padding:0 12px; background:var(--surface); }
+.app-shell .manual-editor :is(.manual-review,.ocr-import) details > summary { min-height:44px; padding:12px 0; color:var(--cyan); font-size:13px; font-weight:600; line-height:1.45; cursor:pointer; overflow-wrap:anywhere; }
+.app-shell .manual-editor :is(.manual-review,.ocr-import) details[open] > summary { border-bottom:1px solid var(--line); margin-bottom:10px; }
+.app-shell .manual-editor .ocr-preview-heading { gap:10px; font-size:13px; }
+.app-shell .manual-editor .ocr-preview-heading > strong { overflow-wrap:anywhere; }
+.app-shell .manual-editor .ocr-preview-status { font-weight:600; }
+.app-shell .manual-editor .ocr-preview-status--pending { color:var(--muted); }
+.app-shell .manual-editor .ocr-preview-status--running { color:var(--cyan); }
+.app-shell .manual-editor .ocr-preview-status--done { color:var(--green); }
+.app-shell .manual-editor .ocr-preview-status--error { color:var(--red); }
+.app-shell .manual-editor .ocr-upload-caption small { font-size:12px; }
+.app-shell .manual-editor .legion-evidence-row small { font-size:12px; line-height:1.45; }
+.app-shell .manual-editor .table-wrap td { padding-block:10px; }
+@media(max-width:620px) {
+  .app-shell .manual-editor { --editor-inset:14px; }
+  .app-shell .manual-editor :is(select,textarea,input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]))) { font-size:16px; }
+  .app-shell .manual-editor .manual-controls { gap:8px; }
+  .app-shell .manual-editor .section-header { flex-wrap:wrap; }
+}

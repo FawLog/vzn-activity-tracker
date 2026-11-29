@@ -155,8 +155,13 @@ def validate_scope(db, group_id, payload):
             raise LookupError("Alliance not found in selected group")
         if row["status"] != "active" or row["state_id"] != payload.state_id:
             raise ValueError("Choose an active alliance in the specified state")
-    elif not db.execute("SELECT 1 FROM alliances WHERE group_id=? AND state_id=? AND status='active'", (group_id,payload.state_id)).fetchone():
-        raise ValueError("State must belong to an active alliance in this group")
+        scope = resolve_alliance_scope(db, group_id)
+        if payload.event_type == "bear_trap":
+            scope.require_bear_host(payload.alliance_id)
+        else:
+            scope.require_event_owner(payload.alliance_id)
+    elif not db.execute("SELECT 1 FROM alliances WHERE group_id=? AND state_id=? AND status='active' AND alliance_type='primary'", (group_id,payload.state_id)).fetchone():
+        raise ValueError("State must belong to the active primary alliance")
 
 
 def audit(db, action, occurrence_id):
@@ -182,8 +187,8 @@ def validate_follow(db,group_id,payload,writing=False):
     require_group(db,group_id,writing)
     if not 2000<=payload.starts_on.year<=2099:
         raise ValueError("Date outside supported range")
-    if not db.execute("SELECT 1 FROM alliances WHERE group_id=? AND state_id=? AND status='active'",(group_id,payload.state_id)).fetchone():
-        raise ValueError("State must belong to an active alliance in this group")
+    if not db.execute("SELECT 1 FROM alliances WHERE group_id=? AND state_id=? AND status='active' AND alliance_type='primary'",(group_id,payload.state_id)).fetchone():
+        raise ValueError("State must belong to the active primary alliance")
 
 
 def project_follow(db,rule,start,end):

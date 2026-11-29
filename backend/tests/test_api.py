@@ -287,17 +287,22 @@ def test_sqlite_rejects_cross_group_alliance_references(
             database.execute("UPDATE alliances SET group_id = ? WHERE id = ?", (second_id, first_alliance))
 
 
-def test_archiving_rejects_new_records_and_preserves_history(authenticated_client: TestClient) -> None:
+def test_archiving_rejects_new_records_and_preserves_history(authenticated_client: TestClient, settings: Settings) -> None:
     group = create_onboarded_group(authenticated_client)
     group_id = str(group["id"])
     primary = authenticated_client.get(f"/api/v1/groups/{group_id}/alliances").json()["items"][0]
     academy = authenticated_client.post(
         f"/api/v1/groups/{group_id}/alliances", json={"name": "Academy", "tag": "A", "state_id": "1001"}
     ).json()
-    historical_event = authenticated_client.post(
+    # Seed a pre-v2 academy record, not a new permitted event.
+    from app.database import transaction
+    historical_event = {"id": "legacy-academy-event"}
+    with transaction(settings.database_path) as db:
+        db.execute("INSERT INTO events(id,alliance_id,event_type,occurred_on,status) VALUES (?,?,'foundry','2026-11-24','draft')", (historical_event["id"], academy["id"]))
+    assert authenticated_client.post(
         f"/api/v1/groups/{group_id}/alliances/{academy['id']}/events",
         json={"event_type": "foundry", "occurred_on": "2026-11-24", "status": "draft"},
-    ).json()
+    ).status_code == 409
     assert authenticated_client.patch(
         f"/api/v1/groups/{group_id}/alliances/{academy['id']}", json={"status": "archived", "confirm_archive": True}
     ).status_code == 200

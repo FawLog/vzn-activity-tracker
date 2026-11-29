@@ -54,7 +54,9 @@ def test_managed_roster_overview_and_profiles(authenticated_client, settings):
         response = c.post(root + f"/alliances/{aid}/events", json={
             "event_type": "foundry", "occurred_on": "2026-11-24", "status": "draft",
         })
-        assert response.status_code == 201, response.text
+        assert response.status_code == (201 if aid == primary else 409), response.text
+    with transaction(settings.database_path) as db:
+        db.execute("INSERT INTO events(id,alliance_id,event_type,occurred_on,status) VALUES ('legacy-host-event',?,'foundry','2026-11-24','draft')", (host,))
     overview = c.get(root + "/overview?managed=true").json()
     assert overview["players"] == 2
     assert overview["events"] == 1 and overview["published_events"] == 0

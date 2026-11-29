@@ -123,6 +123,8 @@ def _event(db, group_id, event_id, *, editable=False):
         raise ValueError("Only active draft events can be edited")
     if editable and event["event_type"] not in SESSION_KEYS:
         raise ValueError("Event type not supported by manual editor")
+    if editable:
+        resolve_alliance_scope(db, group_id).require_event_owner(event["alliance_id"])
     return event
 
 
@@ -358,8 +360,11 @@ def finalize_attendance(db, event, group_id, review):
     if present & (excused | no_duty):
         raise ValueError("A participating player cannot be excused or ineligible")
     homes = {}
+    primary = resolve_alliance_scope(db, group_id).require_event_owner(event["alliance_id"])
+    historical = historical_homes(db, group_id, event["occurred_on"])
+    if any(historical.get(fid) is not None and historical[fid] != primary for fid in roster):
+        raise ValueError("The reviewed event roster may contain only primary alliance members")
     if kind == "bear_trap":
-        historical = historical_homes(db, group_id, event["occurred_on"])
         valid_homes = {r["id"] for r in db.execute("SELECT id FROM alliances WHERE group_id=?", (group_id,))}
         if not set(review.home_alliances) <= (roster | present) or not set(review.home_alliances.values()) <= valid_homes:
             raise ValueError("Invalid reviewed home alliance")
@@ -369,8 +374,8 @@ def finalize_attendance(db, event, group_id, review):
             if known and reviewed and known != reviewed:
                 raise ValueError("Reviewed home conflicts with historical membership")
             home = known or reviewed
-            if fid in roster and not home:
-                raise ValueError("Confirm home alliance for every eligible Bear player")
+            if fid in roster and home != primary:
+                raise ValueError("Confirm primary home alliance for every eligible Bear player")
             homes[fid] = home
     # One explicit officer attestation; evidence flags and publication commit together.
     if review.confirm_legion_evidence:
@@ -380,7 +385,7 @@ def finalize_attendance(db, event, group_id, review):
     for fid in sorted(roster | present):
         outcome = "positive" if fid in present else "no_duty" if fid in no_duty else "excused" if fid in excused else "negative"
         db.execute("INSERT INTO event_completion_roster(event_id,player_fid,nickname,outcome,home_alliance_id,roster_member) VALUES (?,?,?,?,?,?)",
-                   (eid,fid,profiles[fid]["nickname"] or fid,outcome,homes.get(fid) if kind == "bear_trap" else event["alliance_id"] if fid in roster else None,int(fid in roster)))
+                   (eid,fid,profiles[fid]["nickname"] or fid,outcome,homes.get(fid) if kind == "bear_trap" else primary if fid in roster else historical.get(fid),int(fid in roster)))
     db.execute("INSERT INTO event_completion_reviews(event_id) VALUES (?) ON CONFLICT(event_id) DO UPDATE SET completed_at=CURRENT_TIMESTAMP", (eid,))
     _audit(db,eid,"attendance_finalized")
 

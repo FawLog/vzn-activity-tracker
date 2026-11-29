@@ -126,13 +126,17 @@ def test_finalize_complete_attendance(authenticated_client, settings, kind):
         assert result.status_code==200,result.text
         revisions[s["id"]]=1
     if kind=="bear_trap":
-        roster.append("academy-absent")
         assert c.post(f"/api/v1/groups/{gid}/players", json={"fid":"academy-absent","nickname":"academy-absent"}).status_code == 201
+        from app.database import transaction
+        with transaction(settings.database_path) as db:
+            db.execute("INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,source_type) VALUES ('academy-absent',?,?,'2026-11-01','manual')",(gid,academy))
     review={"roster":roster,"excused":["excused"],"no_duty":["no-duty"],"expected_sessions":len(keys),"revisions":revisions}
     if kind=="bear_trap":
         assert c.post(root+"/publish",json=review).status_code==409
-        review["home_alliances"]={**{f:aid for f in roster if f!="academy-absent"},"academy-absent":academy,"visitor":academy}
-        assert c.post(root+"/publish",json={**review,"home_alliances":{**review["home_alliances"],"academy-absent":"outside"}}).status_code==409
+        review["home_alliances"]={**{f:aid for f in roster},"visitor":academy}
+        assert c.post(root+"/publish",json={**review,"roster":roster+["academy-absent"],"home_alliances":{**review["home_alliances"],"academy-absent":academy}}).status_code==409
+        assert c.post(root+"/publish",json={**review,"roster":roster+["academy-absent"],"home_alliances":{**review["home_alliances"],"academy-absent":aid}}).status_code==409
+        assert c.post(root+"/publish",json={**review,"home_alliances":{**review["home_alliances"],"visitor":"outside"}}).status_code==409
     assert c.post(root+"/publish",json={**review,"expected_sessions":len(keys)+1}).status_code==409
     assert c.post(root+"/publish",json={**review,"revisions":{}}).status_code==409
     assert c.post(root+"/publish",json={**review,"excused":["present"]}).status_code==409
@@ -142,12 +146,11 @@ def test_finalize_complete_attendance(authenticated_client, settings, kind):
     assert response.status_code==200,response.text
     expected={"present":"positive","visitor":"positive","absent":"negative","excused":"excused","no-duty":"no_duty"}
     if kind=="bear_trap":
-        expected["academy-absent"]="negative"
         scoped=report(settings.database_path,gid,academy,date(2026,11,25),date(2026,11,25))
-        assert scoped["events"][0]["activity_cells"]=={"visitor":"positive","academy-absent":"negative"}
-        assert scoped["events"][0]["metrics"]["attendance"]["rate"]==50
+        assert scoped["events"][0]["activity_cells"]=={"visitor":"positive"}
+        assert scoped["events"][0]["metrics"]["attendance"]["rate"]==100
         combined=report(settings.database_path,gid,None,date(2026,11,25),date(2026,11,25))
-        assert combined["events"][0]["metrics"]["attendance"]["known"]==4
+        assert combined["events"][0]["metrics"]["attendance"]["known"]==3
     assert {r["fid"]:r["outcome"] for r in response.json()["completion"]}==expected
     data=report(settings.database_path,gid,aid,date(2026,11,25),date(2026,11,25))
     cells=data["events"][0]["activity_cells"]

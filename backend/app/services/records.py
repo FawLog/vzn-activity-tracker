@@ -456,11 +456,9 @@ def create_event(database_path: str, group_id: str, alliance_id: str, payload: E
             raise LookupError("Alliance not found in selected group")
         if alliance["status"] != "active":
             raise ValueError("Cannot create an event in an archived alliance")
+        scope = resolve_alliance_scope(database, group_id)
+        scope.require_event_owner(alliance_id)
         if payload.event_type.value == "bear_trap":
-            primary = database.execute("SELECT id FROM alliances WHERE group_id=? AND alliance_type=\'primary\' AND status=\'active\'", (group_id,)).fetchone()
-            if primary is None:
-                raise ValueError("An active primary alliance is required for a group Bear cycle")
-            alliance_id = primary["id"]
             if database.execute("SELECT 1 FROM events e JOIN alliances a ON a.id=e.alliance_id WHERE a.group_id=? AND e.event_type=\'bear_trap\' AND e.occurred_on=?", (group_id,payload.occurred_on.isoformat())).fetchone():
                 raise ValueError("A Bear cycle already exists on this date; add traps to it instead")
         database.execute(

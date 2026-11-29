@@ -9,7 +9,7 @@ from typing import Any
 from ..database import connection, transaction
 from ..schemas import EventCreate, PlayerCreate
 from .whiteoutstats import normalize_avatar_url
-from .alliance_scope import managed_roster_condition, resolve_alliance_scope
+from .alliance_scope import managed_bear_fids, managed_roster_condition, resolve_alliance_scope
 
 PLAYER_SORT_COLUMNS = {
     "fid": "pgp.player_fid",
@@ -352,19 +352,8 @@ def event_participation_summary(db, event):
     if finalized and kind in ("bear_trap", "foundry", "canyon"):
         attended = {r["player_fid"] for r in db.execute("SELECT player_fid FROM event_completion_roster WHERE event_id=? AND outcome='positive'", (eid,))}
     if kind == "bear_trap":
-        # Count only historical primary homes (or reviewed, non-conflicting
-        # homes), never current membership or host roster.
-        histories = {}
-        for r in db.execute("""SELECT h.player_fid,h.alliance_id FROM player_primary_alliance_history h
-            JOIN alliances a ON a.group_id=h.group_id
-            WHERE a.id=? AND substr(h.effective_observed_at,1,10)<?
-            AND (h.ended_observed_at IS NULL OR substr(h.ended_observed_at,1,10)>?)""",
-            (event["alliance_id"],event["occurred_on"],event["occurred_on"])):
-            histories.setdefault(r["player_fid"],set()).add(r["alliance_id"])
-        reviewed = {r["player_fid"]:r["home_alliance_id"] for r in db.execute(
-            "SELECT player_fid,home_alliance_id FROM event_completion_roster WHERE event_id=?",(eid,))} if finalized else {}
-        attended = {fid for fid in attended if histories.get(fid)=={event["alliance_id"]}
-            or histories.get(fid,set()) in (set(),{None}) and reviewed.get(fid)==event["alliance_id"]}
+        group_id = db.execute("SELECT group_id FROM alliances WHERE id=?", (event["alliance_id"],)).fetchone()[0]
+        attended &= managed_bear_fids(db,group_id,event)
     legion_complete = {s["session_key"] for s in sessions} == {"legion_1", "legion_2"}
     registration_complete = bool(sessions) and all(s["registration_complete"] for s in sessions)
     if kind in ("foundry", "canyon"):
@@ -449,6 +438,9 @@ def get_event(database_path: str, group_id: str, event_id: str, *, published_onl
             """,
             (group_id, event_id),
         ).fetchall()
+        if published_only and event["event_type"] == "bear_trap":
+            eligible = managed_bear_fids(database,group_id,event)
+            participants = [row for row in participants if row["fid"] in eligible]
     result = dict(event)
     result["participants"] = [dict(row) for row in participants]
     return result

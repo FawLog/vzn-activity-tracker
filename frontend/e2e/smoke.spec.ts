@@ -1321,6 +1321,9 @@ test("member access renders read-only views and denies direct mutations", async 
     await viewer.getByRole("button",{name:"Sign in",exact:true}).click();
     await expect(viewer.getByRole("heading",{name:"Operational overview"})).toBeVisible();
     await expect(viewer.getByText("Read-only",{exact:true})).toBeVisible();
+    await expect(viewer.getByLabel("Managed workspace",{exact:true})).toBeVisible();
+    await expect(viewer.getByLabel("Current group",{exact:true})).toHaveCount(0);
+    await expect(viewer.getByLabel("Current alliance",{exact:true})).toHaveCount(0);
     await expect(viewer.locator(".overview-theme")).toHaveCount(1);
     await expect(viewer.locator(".overview-shortcuts")).toHaveCount(0);
     await expect(viewer.locator(".overview-kpi")).toHaveCount(2);

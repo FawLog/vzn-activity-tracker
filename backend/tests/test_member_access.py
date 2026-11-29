@@ -29,6 +29,10 @@ def test_member_access_is_scoped_read_only_and_revocable(authenticated_client,se
     assert admin.put(access,json={"group_id":gid,"password":MEMBER_PASSWORD}).json()=={"enabled":True,"group_id":gid}
     assert admin.post(root+"/players",json={"fid":"member-fid","nickname":"Member"}).status_code==201
     assert admin.post(other_root+"/players",json={"fid":"other-fid","nickname":"Private other group"}).status_code==201
+    from app.database import transaction
+    with transaction(settings.database_path) as db:
+        db.execute("UPDATE player_group_profiles SET primary_alliance_id=?,status='active' WHERE group_id=? AND player_fid='member-fid'", (aid,gid))
+    assert admin.post(root+"/players",json={"fid":"auxiliary-fid","nickname":"Unconfirmed technical profile"}).status_code==201
     def scheduled(day):
         row=admin.post(root+"/calendar",json={"event_type":"alliance_championship","scope":"alliance","alliance_id":aid,"state_id":"1001","starts_at":day,"precision":"date"}).json()["items"][0]
         linked=admin.post(root+"/calendar/"+row["id"]+"/draft",json={"revision":1,"confirmed":True}).json()["linked"]
@@ -51,6 +55,9 @@ def test_member_access_is_scoped_read_only_and_revocable(authenticated_client,se
     assert "last_sync_error" not in member.get(root+"/alliances").json()["items"][0]
     assert member.get(root+"/players").json()["total"]==1
     assert member.get(root+"/players/member-fid").status_code==200
+    assert member.get(root+"/players?technical=true").status_code==403
+    assert member.get(root+"/players/auxiliary-fid?technical=true").status_code==403
+    assert member.get(root+"/players/auxiliary-fid?managed=false").status_code==404
     assert member.get(root+"/players/other-fid").status_code==404
     assert member.get(other_root).status_code==403
     assert member.get(other_root+"/players").status_code==403

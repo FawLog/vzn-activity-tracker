@@ -45,7 +45,11 @@ def test_managed_roster_overview_and_profiles(authenticated_client, settings):
     assert c.get(root + "/players/former?managed=true").status_code == 200
     assert c.get(root + "/players/academy?managed=true").status_code == 404
     assert c.get(root + "/players/unknown?managed=true").status_code == 404
-    assert c.get(root + "/players?affiliation=all").json()["total"] == 6
+    assert c.get(root + "/players?affiliation=all&technical=true").json()["total"] == 6
+    assert c.get(root + "/players?affiliation=all").json()["total"] == 4
+    assert c.get(root + "/players").json()["total"] == 2
+    assert c.get(root + "/players/academy?managed=false").status_code == 404
+    assert c.get(root + "/players/academy?technical=true").status_code == 200
     for aid in (primary, host):
         response = c.post(root + f"/alliances/{aid}/events", json={
             "event_type": "foundry", "occurred_on": "2026-11-24", "status": "draft",
@@ -65,5 +69,7 @@ def test_managed_roster_overview_and_profiles(authenticated_client, settings):
     assert report.json()["published_events"] == 1
     assert {p["fid"] for p in report.json()["players"]} == {"current", "temporary"}
     assert c.get(root + "/analytics", params={**query, "alliance_id": host}).status_code == 422
+    assert c.get(root + "/analytics", params={**query, "managed": "false"}).json()["published_events"] == 1
+    assert c.get(root + f"/alliances/{host}/analytics", params=query).status_code == 422
     assert c.get(root + "/players/academy/activity", params=query).status_code == 404
     assert c.get(root + "/players/former/activity", params=query).status_code == 200

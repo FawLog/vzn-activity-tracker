@@ -129,12 +129,12 @@ def test_groups_are_isolated_and_cross_group_alliance_is_rejected(authenticated_
     first_alliance = authenticated_client.get(f"/api/v1/groups/{first['id']}/alliances").json()["items"][0]
     player = authenticated_client.post(f"/api/v1/groups/{first['id']}/players", json={"fid": "same-fid", "nickname": "North"})
     assert player.status_code == 201
-    assert authenticated_client.get(f"/api/v1/groups/{second['id']}/players/same-fid").status_code == 404
+    assert authenticated_client.get(f"/api/v1/groups/{second['id']}/players/same-fid?technical=true").status_code == 404
     assert authenticated_client.get(f"/api/v1/groups/{second['id']}/alliances/{first_alliance['id']}/events").status_code == 404
     same_fid_second = authenticated_client.post(f"/api/v1/groups/{second['id']}/players", json={"fid": "same-fid", "nickname": "South"})
     assert same_fid_second.status_code == 201
-    first_profile = authenticated_client.get(f"/api/v1/groups/{first['id']}/players/same-fid")
-    second_profile = authenticated_client.get(f"/api/v1/groups/{second['id']}/players/same-fid")
+    first_profile = authenticated_client.get(f"/api/v1/groups/{first['id']}/players/same-fid?technical=true")
+    second_profile = authenticated_client.get(f"/api/v1/groups/{second['id']}/players/same-fid?technical=true")
     assert first_profile.json()["nickname"] == "North"
     assert second_profile.json()["nickname"] == "South"
 
@@ -161,8 +161,8 @@ def test_player_history_is_scoped_and_legacy_history_is_not_disclosed(
         f"/api/v1/groups/{second_id}/players", json={"fid": "shared-fid", "nickname": "ABC Fox"}
     ).status_code == 201
 
-    first_profile = authenticated_client.get(f"/api/v1/groups/{first_id}/players/shared-fid")
-    second_profile = authenticated_client.get(f"/api/v1/groups/{second_id}/players/shared-fid")
+    first_profile = authenticated_client.get(f"/api/v1/groups/{first_id}/players/shared-fid?technical=true")
+    second_profile = authenticated_client.get(f"/api/v1/groups/{second_id}/players/shared-fid?technical=true")
     assert first_profile.status_code == 200 and second_profile.status_code == 200
     assert first_profile.json()["nickname"] == "WZN Fox"
     assert second_profile.json()["nickname"] == "ABC Fox"
@@ -170,7 +170,7 @@ def test_player_history_is_scoped_and_legacy_history_is_not_disclosed(
     assert [item["nickname"] for item in second_profile.json()["nickname_history"]] == ["ABC Fox"]
     assert "legacy_memberships" not in first_profile.json()
     assert "legacy_memberships" not in second_profile.json()
-    second_list = authenticated_client.get(f"/api/v1/groups/{second_id}/players").json()["items"]
+    second_list = authenticated_client.get(f"/api/v1/groups/{second_id}/players?technical=true").json()["items"]
     assert second_list == [
         {
             "fid": "shared-fid",
@@ -192,11 +192,11 @@ def test_manual_players_are_listed_as_unconfirmed_in_their_own_group(authenticat
     assert authenticated_client.post(
         f"/api/v1/groups/{first_id}/players", json={"fid": "manual-fid", "nickname": "WZN Manual"}
     ).status_code == 201
-    first_all = authenticated_client.get(f"/api/v1/groups/{first_id}/players?affiliation=all").json()["items"]
-    first_unconfirmed = authenticated_client.get(f"/api/v1/groups/{first_id}/players?affiliation=unconfirmed").json()["items"]
+    first_all = authenticated_client.get(f"/api/v1/groups/{first_id}/players?affiliation=all&technical=true").json()["items"]
+    first_unconfirmed = authenticated_client.get(f"/api/v1/groups/{first_id}/players?affiliation=unconfirmed&technical=true").json()["items"]
     primary_id = authenticated_client.get(f"/api/v1/groups/{first_id}/alliances").json()["items"][0]["id"]
     first_primary = authenticated_client.get(
-        f"/api/v1/groups/{first_id}/players?affiliation=alliance&alliance_id={primary_id}"
+        f"/api/v1/groups/{first_id}/players?affiliation=alliance&alliance_id={primary_id}&technical=true"
     ).json()["items"]
     assert [(player["fid"], player["nickname"]) for player in first_all] == [("manual-fid", "WZN Manual")]
     assert [(player["fid"], player["nickname"]) for player in first_unconfirmed] == [("manual-fid", "WZN Manual")]
@@ -204,9 +204,9 @@ def test_manual_players_are_listed_as_unconfirmed_in_their_own_group(authenticat
     assert authenticated_client.post(
         f"/api/v1/groups/{second_id}/players", json={"fid": "manual-fid", "nickname": "ABC Manual"}
     ).status_code == 201
-    second_unconfirmed = authenticated_client.get(f"/api/v1/groups/{second_id}/players?affiliation=unconfirmed").json()["items"]
+    second_unconfirmed = authenticated_client.get(f"/api/v1/groups/{second_id}/players?affiliation=unconfirmed&technical=true").json()["items"]
     assert [(player["fid"], player["nickname"]) for player in second_unconfirmed] == [("manual-fid", "ABC Manual")]
-    assert authenticated_client.get(f"/api/v1/groups/{first_id}/players/manual-fid").json()["nickname"] == "WZN Manual"
+    assert authenticated_client.get(f"/api/v1/groups/{first_id}/players/manual-fid?technical=true").json()["nickname"] == "WZN Manual"
 
 
 def test_sqlite_rejects_cross_group_alliance_references(

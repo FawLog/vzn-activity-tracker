@@ -717,7 +717,7 @@ def create_api_router(settings: Settings) -> APIRouter:
     async def get_overview(request: Request, group_id: str, alliance_id: str | None = Query(default=None, max_length=64), managed: bool = False) -> dict[str, object]:
         session = require_group_reader(request, settings, group_id)
         try:
-            overview = records.overview(settings.database_path, group_id, alliance_id, published_only=session.role == "member", managed=managed)
+            overview = records.overview(settings.database_path, group_id, alliance_id, published_only=session.role == "member", managed=True)
         except ValueError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         if overview is None:
@@ -736,8 +736,15 @@ def create_api_router(settings: Settings) -> APIRouter:
         limit: int = Query(default=100, ge=1, le=250),
         offset: int = Query(default=0, ge=0),
         include_aliases: bool = False,
+        technical: bool = False,
     ) -> dict[str, object]:
         session = require_group_reader(request, settings, group_id)
+        if technical and session.role != "admin":
+            raise HTTPException(status_code=403, detail="Technical roster requires administrator access")
+        if not technical:
+            if affiliation == "unconfirmed":
+                raise HTTPException(status_code=404, detail="Unconfirmed profiles are technical records")
+            affiliation = {"all": "tracked", "alliance": "current"}.get(affiliation, affiliation) or "current"
         try:
             players = records.list_players(
                 settings.database_path,
@@ -769,10 +776,12 @@ def create_api_router(settings: Settings) -> APIRouter:
             raise HTTPException(status_code=409, detail=str(error)) from error
 
     @router.get("/groups/{group_id}/players/{fid}")
-    async def get_player(request: Request, group_id: str, fid: str, managed: bool = False) -> dict[str, object]:
-        require_group_reader(request, settings, group_id)
+    async def get_player(request: Request, group_id: str, fid: str, managed: bool = False, technical: bool = False) -> dict[str, object]:
+        session = require_group_reader(request, settings, group_id)
+        if technical and session.role != "admin":
+            raise HTTPException(status_code=403, detail="Technical player profile requires administrator access")
         try:
-            player = records.get_player(settings.database_path, group_id, fid, managed=managed)
+            player = records.get_player(settings.database_path, group_id, fid, managed=not technical)
         except ValueError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         if player is None:
@@ -900,7 +909,7 @@ def create_api_router(settings: Settings) -> APIRouter:
     async def group_analytics(request: Request, group_id: str, start: date, end: date, alliance_id: str | None = None, managed: bool = False):
         require_group_reader(request, settings, group_id)
         try:
-            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, managed=managed)
+            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, managed=True)
         except LookupError as error:
             raise _not_found(str(error)) from error
         except ValueError as error:
@@ -910,7 +919,7 @@ def create_api_router(settings: Settings) -> APIRouter:
     async def alliance_analytics(request: Request, group_id: str, alliance_id: str, start: date, end: date):
         require_group_reader(request, settings, group_id)
         try:
-            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end)
+            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, managed=True)
         except LookupError as error:
             raise _not_found(str(error)) from error
         except ValueError as error:
@@ -920,7 +929,7 @@ def create_api_router(settings: Settings) -> APIRouter:
     async def player_activity(request: Request, group_id: str, fid: str, start: date, end: date, alliance_id: str | None = None, managed: bool = False):
         require_group_reader(request, settings, group_id)
         try:
-            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, fid, managed=managed)
+            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, fid, managed=True)
         except LookupError as error:
             raise _not_found(str(error)) from error
         except ValueError as error:

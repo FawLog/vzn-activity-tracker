@@ -1170,7 +1170,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(registrationImport.getByText("2 of 2 screenshots recognized")).toBeVisible();
   await expect(registrationImport.locator(".ocr-preview-status--done")).toHaveCount(2);
   await expect(registrationImport.locator(".ocr-preview-status--done").first()).toHaveCSS("color","rgb(81, 214, 138)");
-  await expect(page.getByLabel("Roster Scout Personal points")).toHaveCount(0);
+  // Recognition alone must not modify the prefilled primary roster.
+  await expect(page.getByLabel("Roster Scout Personal points")).toHaveValue("");
+  await expect(page.getByLabel("Roster Scout Attendance")).toHaveValue("unknown");
   await registrationImport.getByRole("button",{name:"Clear screenshots"}).click();
   await page.unroute("**/ocr/preview");
   await page.unroute("**/api/v1/ocr/status");

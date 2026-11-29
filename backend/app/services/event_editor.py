@@ -167,7 +167,7 @@ def bear_plan(db, group_id, event):
         FROM calendar_occurrences c JOIN alliances a ON a.id=c.alliance_id
         LEFT JOIN calendar_event_links l ON l.occurrence_id=c.id
         LEFT JOIN event_sessions s ON s.id=l.session_id
-        WHERE c.group_id=? AND c.event_type='bear_trap' AND c.entry_cycle_date=?
+        WHERE c.group_id=? AND c.event_type='bear_trap' AND c.entry_cycle_date=? AND c.entry_session_key IS NOT NULL
         ORDER BY c.starts_at,c.id""",(event["id"],group_id,event["occurred_on"]))]
     cancelled = {s["key"] for s in slots if s["schedule_status"]=="cancelled"}
     active = {s["key"] for s in slots if s["schedule_status"]=="scheduled"}

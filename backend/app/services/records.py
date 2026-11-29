@@ -361,7 +361,9 @@ def event_participation_summary(db, event):
     if kind == "alliance_championship" or kind in ("foundry", "canyon") and event["status"] == "draft":
         count, label, complete = len(registered), "Registered", registration_complete
     elif kind in ("bear_trap", "foundry", "canyon"):
-        count, label, complete = len(attended), "Attended", finalized and (kind!="bear_trap" or bool(event["bear_cycle_complete"]))
+        count, label, complete = len(attended), "Attended", finalized
+        if complete and kind=="bear_trap":
+            complete=bool(db.execute("SELECT bear_cycle_complete FROM events WHERE id=?",(eid,)).fetchone()[0])
     elif kind == "alliance_mobilization":
         count, label = len(attended), "Scored"
         complete = bool(sessions) and all(s["results_complete"] and s["roster_complete"] for s in sessions)

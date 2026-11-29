@@ -80,7 +80,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
   </fieldset>
   {mode==="complete"&&!plan.slots.length&&<details><summary>Adjust historical expected traps</summary><label><input type="checkbox" checked={adjustExpected} disabled={disabled} onChange={e=>setAdjustExpected(e.target.checked)}/> Explicitly review the expected trap numbers</label>{adjustExpected&&<label>Expected trap numbers<input value={expectedInput} disabled={disabled} onChange={e=>setExpectedInput(e.target.value)} placeholder="1, 2, 3"/></label>}<p>Both original traps are required unless cancelled explicitly in Calendar. Include all recorded and expected traps.</p></details>}
   <div className="bear-cycle-summary" role="status">
-   {[[summary.managed.length,"Primary present"],[mode==="complete"?summary.absent.length:summary.absent.length,""+(mode==="complete"?"Would be absent":"Known roster without attendance (unknown)")],[mode==="complete"?summary.exceptions.length:0,"Excused"],[mode==="complete"?summary.ineligible.length:0,"No duty"],[summary.unknown.length,"Unresolved home"],[summary.excluded.length,"Non-primary excluded"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{label}</small></div>)}
+   {[[summary.managed.length,"Primary present"],[mode==="complete"?summary.absent.length:summary.eligible.filter(f=>!summary.present.has(f)).length,mode==="complete"?"Would be absent":"Known roster without attendance (unknown)"],[mode==="complete"?summary.exceptions.length:0,"Excused"],[mode==="complete"?summary.ineligible.length:0,"No duty"],[mode==="complete"?summary.unknown.length:summary.unresolved.length,"Unresolved home"],[summary.excluded.length,"Non-primary excluded"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{label}</small></div>)}
   </div>
   {needsReview.length>0&&<div className="manual-review bear-home-review">
    <h4>Historical home review ({needsReview.length})</h4>
@@ -94,7 +94,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
     {needsReview.map(f=><tr key={f}><td><input type="checkbox" aria-label={"Select "+name(f)+" for home review"} checked={selected.includes(f)} disabled={disabled||conflicts.has(f)} onChange={e=>setSelected(old=>e.target.checked?[...new Set([...old,f])]:old.filter(x=>x!==f))}/></td><td>{name(f)}<small className="table-subline mono">{f}</small></td><td>{present.has(f)?"Present":"Not recorded"}</td><td>{conflicts.has(f)?"Conflicting history":<select aria-label={name(f)+" event-date home"} value={reviewed[f]??""} disabled={disabled} onChange={e=>setHome([f],e.target.value)}><option value="">Unknown</option>{alliances.map(a=><option value={a.id} key={a.id}>{a.tag}</option>)}</select>}</td></tr>)}
    </tbody></table></div>
   </div>}
-  {mode==="complete"&&<details open={undefined}>
+  {mode==="complete"&&<details>
    <summary>Review event roster &amp; exceptions ({roster.length})</summary>
    <p>Confirm the actual event-date roster, not today's roster. Remove players who were not eligible for this cycle.</p>
    <label>Find roster player<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nickname or FID"/></label>

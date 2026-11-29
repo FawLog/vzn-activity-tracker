@@ -714,10 +714,10 @@ def create_api_router(settings: Settings) -> APIRouter:
             raise HTTPException(status_code=409, detail=str(error)) from error
 
     @router.get("/groups/{group_id}/overview")
-    async def get_overview(request: Request, group_id: str, alliance_id: str | None = Query(default=None, max_length=64)) -> dict[str, object]:
+    async def get_overview(request: Request, group_id: str, alliance_id: str | None = Query(default=None, max_length=64), managed: bool = False) -> dict[str, object]:
         session = require_group_reader(request, settings, group_id)
         try:
-            overview = records.overview(settings.database_path, group_id, alliance_id, published_only=session.role == "member")
+            overview = records.overview(settings.database_path, group_id, alliance_id, published_only=session.role == "member", managed=managed)
         except ValueError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         if overview is None:
@@ -729,7 +729,7 @@ def create_api_router(settings: Settings) -> APIRouter:
         request: Request,
         group_id: str,
         alliance_id: str | None = Query(default=None, max_length=64),
-        affiliation: str | None = Query(default=None, pattern="^(all|alliance|unconfirmed)$"),
+        affiliation: str | None = Query(default=None, pattern="^(all|alliance|unconfirmed|current|former|tracked)$"),
         q: str = Query(default="", max_length=80),
         sort: str = Query(default="nickname"),
         direction: str = Query(default="asc", pattern="^(asc|desc)$"),
@@ -769,9 +769,12 @@ def create_api_router(settings: Settings) -> APIRouter:
             raise HTTPException(status_code=409, detail=str(error)) from error
 
     @router.get("/groups/{group_id}/players/{fid}")
-    async def get_player(request: Request, group_id: str, fid: str) -> dict[str, object]:
+    async def get_player(request: Request, group_id: str, fid: str, managed: bool = False) -> dict[str, object]:
         require_group_reader(request, settings, group_id)
-        player = records.get_player(settings.database_path, group_id, fid)
+        try:
+            player = records.get_player(settings.database_path, group_id, fid, managed=managed)
+        except ValueError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
         if player is None:
             raise _not_found("Player not found in selected group")
         return player
@@ -894,10 +897,10 @@ def create_api_router(settings: Settings) -> APIRouter:
             raise HTTPException(status_code=error.status, detail=str(error)) from None
 
     @router.get("/groups/{group_id}/analytics")
-    async def group_analytics(request: Request, group_id: str, start: date, end: date, alliance_id: str | None = None):
+    async def group_analytics(request: Request, group_id: str, start: date, end: date, alliance_id: str | None = None, managed: bool = False):
         require_group_reader(request, settings, group_id)
         try:
-            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end)
+            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, managed=managed)
         except LookupError as error:
             raise _not_found(str(error)) from error
         except ValueError as error:
@@ -914,10 +917,10 @@ def create_api_router(settings: Settings) -> APIRouter:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
     @router.get("/groups/{group_id}/players/{fid}/activity")
-    async def player_activity(request: Request, group_id: str, fid: str, start: date, end: date, alliance_id: str | None = None):
+    async def player_activity(request: Request, group_id: str, fid: str, start: date, end: date, alliance_id: str | None = None, managed: bool = False):
         require_group_reader(request, settings, group_id)
         try:
-            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, fid)
+            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, fid, managed=managed)
         except LookupError as error:
             raise _not_found(str(error)) from error
         except ValueError as error:

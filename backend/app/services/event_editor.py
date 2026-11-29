@@ -132,6 +132,7 @@ class SessionSave(BaseModel):
 
 class SinglePublication(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    allow_downgrade: bool = False
     session_id: str = Field(min_length=1, max_length=64)
     revision: StrictInt = Field(ge=0)
     mode: Literal["partial", "complete"]
@@ -156,6 +157,32 @@ def _event(db, group_id, event_id, *, editable=False):
     if editable:
         resolve_alliance_scope(db, group_id).require_event_owner(event["alliance_id"])
     return event
+
+
+def _publication_baseline(db,event):
+    """Previous publication is historical evidence, not a new attestation."""
+    kind=event["event_type"]
+    sessions=list(db.execute("SELECT * FROM event_sessions WHERE event_id=?",(event["id"],)))
+    rows=list(db.execute("SELECT player_fid,roster_member FROM event_completion_roster WHERE event_id=?",(event["id"],)))
+    roster=[r["player_fid"] for r in rows if r["roster_member"]]
+    if kind in ("alliance_championship","alliance_mobilization"):
+        flag="registration_complete" if kind=="alliance_championship" else "results_complete"
+        complete=len(sessions)==1 and bool(sessions[0]["roster_complete"] and sessions[0][flag])
+        if complete:
+            roster=[r["player_fid"] for r in db.execute("SELECT player_fid FROM event_session_roster WHERE session_id=? AND eligibility IN ('confirmed','no_duty')",(sessions[0]["id"],))]
+        expected=sum(1 for _ in db.execute("SELECT 1 FROM event_session_roster WHERE session_id=? AND registration='registered' AND eligibility<>'no_duty'",(sessions[0]["id"],))) if complete and kind=="alliance_championship" else None
+    else:
+        complete=bool(event["bear_cycle_complete"]) if kind=="bear_trap" else bool(roster)
+        expected=None
+    return {"mode":"complete" if complete else "partial","roster":sorted(roster),"expected_registered":expected}
+
+
+def _require_publication_mode(event,payload):
+    previous=json.loads(event["previous_publication_json"]) if event["previous_publication_json"] else None
+    if previous and previous["mode"]=="complete" and payload.mode=="partial" and not payload.allow_downgrade:
+        raise ValueError("Previously complete publication: explicitly confirm the downgrade to partial results")
+    if payload.allow_downgrade and payload.mode!="partial":
+        raise ValueError("Downgrade confirmation is only valid for partial publication")
 
 
 def _audit(db, event_id, action):
@@ -227,6 +254,8 @@ def read(path, group_id, event_id, *, published_only=False):
         if eligible is not None:
             completion = [row for row in completion if row["fid"] in eligible]
         result = {"event_id": event_id, "event_type": event["event_type"], "status": event["status"], "bear_cycle_complete": bool(event["bear_cycle_complete"]), "sessions": sessions, "completion": completion, "historical_homes": historical_homes(db, group_id, event["occurred_on"]) if not published_only and event["event_type"] in SESSION_KEYS else {}}
+        if not published_only and event["status"]=="draft" and event["previous_publication_json"]:
+            result["previous_publication"]=json.loads(event["previous_publication_json"])
         if not published_only and event["status"]=="draft" and event["event_type"] in ("bear_trap","foundry","canyon"):
             result["historical_conflicts"] = sorted(fid for fid,ids in historical_home_sets(db,group_id,event["occurred_on"]).items() if len(ids)>1)
             if event["event_type"]=="bear_trap":
@@ -516,18 +545,20 @@ def _publish_event(db, group_id, event_id, bear_cycle_complete=False, completion
     else:
         db.execute("DELETE FROM event_completion_roster WHERE event_id=?", (event_id,))
         db.execute("DELETE FROM event_completion_reviews WHERE event_id=?", (event_id,))
-    db.execute("UPDATE events SET status='published',bear_cycle_complete=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (int(bear_cycle_complete and event["event_type"] == "bear_trap"), event_id))
+    db.execute("UPDATE events SET status='published',bear_cycle_complete=?,previous_publication_json=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?", (int(bear_cycle_complete and event["event_type"] == "bear_trap"), event_id))
     _audit(db, event_id, "published")
 
 
 def publish(path, group_id, event_id, bear_cycle_complete=False, completion=None):
-    with transaction(path) as db:
-        _publish_event(db, group_id, event_id, bear_cycle_complete, completion)
-    return read(path, group_id, event_id)
+    # Retain the old route only as a fail-closed compatibility response.
+    with connection(path) as db:
+        _event(db,group_id,event_id,editable=True)
+    raise ValueError("Legacy publication retired; reload the editor and use the event-specific publication endpoint")
 
 
 class LegionPublication(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    allow_downgrade: bool = False
     mode: Literal["partial","complete"]
     revisions: dict[str, StrictInt] = Field(min_length=1,max_length=2)
     roster: list[str] = Field(default_factory=list,max_length=500)
@@ -542,6 +573,7 @@ def publish_legions(path,group_id,event_id,payload: LegionPublication):
         event = _event(db,group_id,event_id,editable=True)
         if event["event_type"] not in ("foundry","canyon"):
             raise ValueError("This publication mode only supports Foundry and Canyon")
+        _require_publication_mode(event,payload)
         sessions = list(db.execute("SELECT * FROM event_sessions WHERE event_id=?",(event_id,)))
         if not sessions or payload.revisions!={s["id"]:s["revision"] for s in sessions}:
             raise ValueError("Sessions changed; reload battle review")
@@ -588,6 +620,7 @@ def publish_single(path, group_id, event_id, payload: SinglePublication):
         kind = event["event_type"]
         if kind not in ("alliance_championship", "alliance_mobilization"):
             raise ValueError("This publication mode only supports Championship and Mobilization")
+        _require_publication_mode(event,payload)
         sessions = db.execute("SELECT id,session_key,revision FROM event_sessions WHERE event_id=?", (event_id,)).fetchall()
         if len(sessions) != 1 or sessions[0]["id"] != payload.session_id or sessions[0]["session_key"] != "main":
             raise ValueError("Select the main session of this event")
@@ -655,6 +688,7 @@ def publish_single(path, group_id, event_id, payload: SinglePublication):
 
 class BearPublication(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    allow_downgrade: bool = False
     mode: Literal["partial","complete"]
     revisions: dict[str, StrictInt] = Field(min_length=1,max_length=30)
     plan_revisions: dict[str, StrictInt] = Field(default_factory=dict,max_length=100)
@@ -671,6 +705,7 @@ def publish_bear(path,group_id,event_id,payload: BearPublication):
         event = _event(db,group_id,event_id,editable=True)
         if event["event_type"]!="bear_trap":
             raise ValueError("This publication mode only supports Bear Trap")
+        _require_publication_mode(event,payload)
         sessions = list(db.execute("SELECT * FROM event_sessions WHERE event_id=?",(event_id,)))
         if not sessions or payload.revisions!={s["id"]:s["revision"] for s in sessions}:
             raise ValueError("Sessions changed; reload cycle review")
@@ -733,7 +768,7 @@ def publish_bear(path,group_id,event_id,payload: BearPublication):
                     (event_id,player_fid,nickname,outcome,home_alliance_id,roster_member)
                     VALUES (?,?,?,'positive',?,0)""",(event_id,fid,nickname,homes[fid]))
             db.execute("INSERT INTO event_completion_reviews(event_id) VALUES (?) ON CONFLICT(event_id) DO UPDATE SET completed_at=CURRENT_TIMESTAMP",(event_id,))
-            db.execute("UPDATE events SET status='published',bear_cycle_complete=0,updated_at=CURRENT_TIMESTAMP WHERE id=?",(event_id,))
+            db.execute("UPDATE events SET status='published',bear_cycle_complete=0,previous_publication_json=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?",(event_id,))
             _audit(db,event_id,"bear_partial_review_published")
     return read(path,group_id,event_id)
 
@@ -761,7 +796,8 @@ def manage_event(path, group_id, event_id, action, confirmed, occurred_on=None, 
         if action == "reopen":
             if event["status"] != "published":
                 raise ValueError("Only published events can be reopened")
-            db.execute("UPDATE events SET status='draft',bear_cycle_complete=0,updated_at=CURRENT_TIMESTAMP WHERE id=?", (event_id,))
+            baseline=_publication_baseline(db,event)
+            db.execute("UPDATE events SET status='draft',bear_cycle_complete=0,previous_publication_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (json.dumps(baseline),event_id))
             db.execute("UPDATE event_sessions SET revision=revision+1 WHERE event_id=?", (event_id,))
         elif action == "date":
             if db.execute("SELECT 1 FROM calendar_event_links WHERE event_id=?",(event_id,)).fetchone():

@@ -34,3 +34,9 @@ export function matchPlayer(name:string,players:Candidate[]):{fid:string;match:"
  if(first&&first.score>=.70&&first.score-(second?.score??0)>=.08&&(compact(name).length>=4||first.score===1&&compact(name).length>=2))return {fid:first.p.fid,match:"suggested"};
  return {fid:"",match:"unknown"};
 }
+
+export function filterOcrPlayers<T extends Candidate>(query:string,players:T[],selected:string):T[]{
+ const q=query.trim().toLowerCase(),key=compact(q);
+ if(!q)return players;
+ return players.filter(p=>p.fid===selected||p.fid.toLowerCase().includes(q)||aliases(p).some(a=>a.toLowerCase().includes(q)||!!key&&compact(a).includes(key)));
+}

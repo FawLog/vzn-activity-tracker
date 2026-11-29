@@ -1244,7 +1244,18 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByLabel("Roster Scout Attendance")).toHaveValue("unknown");
   await expect(page.getByLabel("Roster Scout Registered",{exact:true})).not.toBeChecked();
   await expect(reviewImport).toBeEnabled();
-  await expect.poll(()=>registrationImport.locator(".ocr-review-table").first().evaluate(el=>el.scrollWidth<=el.clientWidth+1||window.innerWidth>820)).toBe(true);
+  await expect.poll(()=>registrationImport.locator(".ocr-review-table").first().evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  const card=registrationImport.locator(".ocr-review-card").first();
+  const search=card.getByRole("searchbox");
+  await search.fill("e2e-roster-fid");
+  await expect(card.getByLabel("Match Roster Scou",{exact:true})).toHaveValue("e2e-roster-fid");
+  await search.clear();
+  await expect.poll(()=>card.evaluate(el=>{
+    const bounds=el.getBoundingClientRect();
+    const controls=[...el.querySelectorAll("input,select,button,summary")].filter(v=>v.getClientRects().length).map(v=>v.getBoundingClientRect());
+    return controls.every(r=>r.bottom<=bounds.bottom+1&&r.top>=bounds.top-1&&r.right<=bounds.right+1&&r.left>=bounds.left-1)
+      &&controls.every((r,i)=>controls.slice(i+1).every(s=>r.bottom<=s.top+1||s.bottom<=r.top+1||r.right<=s.left+1||s.right<=r.left+1));
+  })).toBe(true);
   await registrationImport.getByText("OCR diagnostics",{exact:true}).click();
   const [diagnostics]=await Promise.all([page.waitForEvent("download"),registrationImport.getByRole("button",{name:"Export OCR diagnostics"}).click()]);
   expect(diagnostics.suggestedFilename()).toBe("vzn-ocr-diagnostics.json");

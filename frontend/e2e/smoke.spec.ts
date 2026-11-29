@@ -311,6 +311,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   });
   await page.reload();
   const calendar=page.locator(".calendar-page");
+  await expect(page.locator(".app-shell.calendar-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
+  await expect(calendar.locator(".calendar-compact-nav")).toHaveCSS("border-radius","16px");
+  await expect(calendar.getByRole("button",{name:"Add event",exact:true})).toHaveCSS("background-color","rgb(36, 95, 168)");
+  await expect(page.getByRole("combobox",{name:"Current alliance",exact:true})).toHaveCSS("border-radius","12px");
   await expect(calendar.getByRole("button",{name:"Game event catalog",exact:true})).toHaveCount(0);
   await expect(calendar.getByLabel("Scope")).toHaveCount(0);
   await calendar.getByRole("button",{name:"More calendar options"}).click();
@@ -336,6 +340,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(calendar.getByRole("button",{name:/Foundry Battle/})).toHaveCount(0);
   await expect.poll(()=>calendar.getByRole("button",{name:/Bear Trap.*Trap 1/}).locator("img").evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
   await calendar.getByRole("button",{name:"Filters",exact:true}).click();
+  await expect(calendar.getByLabel("Scope")).toHaveCSS("border-radius","12px");
+  await expect(calendar.getByLabel("Actual record")).toHaveCSS("background-color","rgb(37, 37, 37)");
   await calendar.getByLabel("Scope").selectOption("state");
   await expect(calendar.getByRole("button",{name:/Bear Trap/})).toHaveCount(0);
   await expect(calendar.getByRole("button",{name:/SvS Preparation/})).toBeVisible();
@@ -343,12 +349,22 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await calendar.getByLabel("Show cancelled").check();
   await calendar.getByRole("button",{name:"Filters",exact:true}).click();
   await expect(calendar.getByRole("button",{name:/Foundry Battle.*Cancelled/})).toBeVisible();
+  await expect(calendar.getByRole("button",{name:/Foundry Battle.*Cancelled/}).locator(".calendar-entry-status")).toHaveCSS("color","rgb(166, 166, 173)");
   await calendar.getByRole("button",{name:/Bear Trap.*Trap 1/}).click();
   await expect(calendar.getByRole("region",{name:"Schedule details"})).toContainText("Manual schedule");
   await calendar.getByRole("button",{name:"Close details"}).click();
   for(const mode of ["Agenda","Week","Month"]){
     await calendar.getByRole("button",{name:mode,exact:true}).click();
-    await expect(calendar.getByRole("region",{name:mode+" schedule",exact:true})).toBeVisible();
+    const schedule=calendar.getByRole("region",{name:mode+" schedule",exact:true});
+    await expect(schedule).toBeVisible();
+    await expect(schedule).toHaveCSS("background-color","rgb(29, 29, 29)");
+    await expect(schedule).toHaveCSS("border-radius","16px");
+    const confirmedEntry=schedule.getByRole("button",{name:/Bear Trap.*Trap 1/}).first();
+    await expect(confirmedEntry).toHaveCSS("border-radius","12px");
+    await expect(confirmedEntry.locator(".calendar-entry-status")).toHaveText("Confirmed");
+    await expect(confirmedEntry.locator(".calendar-entry-status")).toHaveCSS("color","rgb(81, 214, 138)");
+    await expect(schedule.getByRole("button",{name:/SvS Preparation/}).first().locator(".calendar-entry-status")).toHaveCSS("color","rgb(242, 189, 102)");
+    if(testInfo.project.name==="mobile-390"&&mode!=="Agenda")await expect.poll(()=>schedule.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
     await expect(calendar.getByRole("button",{name:/Bear Trap.*Trap 1/})).toBeVisible();
     if(mode==="Agenda"){
       const agenda=calendar.getByRole("region",{name:"Agenda schedule",exact:true});
@@ -373,6 +389,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     }
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await page.screenshot({path:testInfo.outputPath("calendar-"+mode.toLowerCase()+".png"),fullPage:true});
+    await page.screenshot({path:testInfo.outputPath("calendar-redesign-"+mode.toLowerCase()+"-viewport.png")});
   }
   await calendar.getByRole("button",{name:"Next period"}).click();
   await expect(calendar.getByRole("button",{name:/Bear Trap.*Trap 1/})).toBeVisible();
@@ -1004,8 +1021,13 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(viewer.getByRole("button",{name:"Add player",exact:true})).toHaveCount(0);
     await viewer.goto("/calendar");
     await expect(viewer.getByRole("heading",{name:"Event Calendar",exact:true})).toBeVisible();
+    await expect(viewer.locator(".app-shell.calendar-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
+    await expect(viewer.locator(".calendar-compact-nav")).toHaveCSS("border-radius","16px");
+    await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await viewer.screenshot({path:testInfo.outputPath("member-calendar-redesign.png")});
     await expect(viewer.getByRole("button",{name:"Add event",exact:true})).toHaveCount(0);
     await viewer.goto("/events");
+    await expect(viewer.locator(".app-shell.calendar-theme")).toHaveCount(0);
     await expect(viewer.getByRole("heading",{name:"Event history",exact:true})).toBeVisible();
     await expect(viewer.getByRole("button",{name:"Import historical event",exact:true})).toHaveCount(0);
     await expect(viewer.getByLabel("Record status").getByRole("option",{name:"Draft",exact:true})).toHaveCount(0);

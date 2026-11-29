@@ -346,7 +346,7 @@ def require_planned_sessions(db, event, group_id):
                          + ", ".join(r["entry_session_key"] for r in missing))
 
 
-def finalize_attendance(db, event, group_id, review):
+def finalize_attendance(db, event, group_id, review, empty_rankings=()):
     kind = event["event_type"]
     if kind not in {"bear_trap", "foundry", "canyon"}:
         raise ValueError("Event does not support automatic attendance")
@@ -380,7 +380,7 @@ def finalize_attendance(db, event, group_id, review):
                 raise ValueError("Reconfirm registration mail counts before finalizing: " + s["session_key"])
             if review.confirm_legion_evidence:
                 scored = db.execute("SELECT 1 FROM event_session_metrics WHERE session_id=? AND metric_key='personal_points' LIMIT 1", (s["id"],)).fetchone()
-                if not scored and not s["results_complete"]:
+                if not scored and not s["results_complete"] and s["id"] not in empty_rankings:
                     raise ValueError("Import personal results or explicitly verify an empty ranking: " + s["session_key"])
                 rank_only = db.execute("""SELECT 1 FROM event_session_metrics r WHERE r.session_id=? AND r.metric_key='rank' AND NOT EXISTS (SELECT 1 FROM event_session_metrics p WHERE p.session_id=r.session_id AND p.player_fid=r.player_fid AND p.metric_key='personal_points') LIMIT 1""", (s["id"],)).fetchone()
                 if rank_only:
@@ -439,10 +439,10 @@ def finalize_attendance(db, event, group_id, review):
     _audit(db,eid,"attendance_finalized")
 
 
-def _publish_event(db, group_id, event_id, bear_cycle_complete=False, completion=None):
+def _publish_event(db, group_id, event_id, bear_cycle_complete=False, completion=None, *, empty_rankings=(), allow_empty_sessions=False):
     event = _event(db, group_id, event_id, editable=True)
     sessions = db.execute("SELECT id FROM event_sessions WHERE event_id=?", (event_id,)).fetchall()
-    if not sessions or any(not db.execute("SELECT 1 FROM event_session_roster WHERE session_id=?", (s["id"],)).fetchone() for s in sessions):
+    if not sessions or (not allow_empty_sessions and any(not db.execute("SELECT 1 FROM event_session_roster WHERE session_id=?", (s["id"],)).fetchone() for s in sessions)):
         raise ValueError("Every session needs reviewed player records before publication")
     if event["event_type"] == "foundry" and completion is None:
         scored = db.execute("SELECT 1 FROM event_session_metrics m JOIN event_sessions s ON s.id=m.session_id WHERE s.event_id=? AND m.metric_key='personal_points' LIMIT 1", (event_id,)).fetchone()
@@ -456,7 +456,7 @@ def _publish_event(db, group_id, event_id, bear_cycle_complete=False, completion
     if completion is not None or (bear_cycle_complete and event["event_type"] == "bear_trap"):
         require_planned_sessions(db,event,group_id)
     if completion is not None:
-        finalize_attendance(db,event,group_id,completion)
+        finalize_attendance(db,event,group_id,completion,empty_rankings)
         bear_cycle_complete = True
     else:
         db.execute("DELETE FROM event_completion_roster WHERE event_id=?", (event_id,))
@@ -469,6 +469,53 @@ def publish(path, group_id, event_id, bear_cycle_complete=False, completion=None
     with transaction(path) as db:
         _publish_event(db, group_id, event_id, bear_cycle_complete, completion)
     return read(path, group_id, event_id)
+
+
+class LegionPublication(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: Literal["partial","complete"]
+    revisions: dict[str, StrictInt] = Field(min_length=1,max_length=2)
+    roster: list[str] = Field(default_factory=list,max_length=500)
+    excused: list[str] = Field(default_factory=list,max_length=500)
+    no_duty: list[str] = Field(default_factory=list,max_length=500)
+    empty_rankings: list[str] = Field(default_factory=list,max_length=2)
+
+
+def publish_legions(path,group_id,event_id,payload: LegionPublication):
+    """One explicit cycle review, checked against both saved session revisions."""
+    with transaction(path) as db:
+        event = _event(db,group_id,event_id,editable=True)
+        if event["event_type"] not in ("foundry","canyon"):
+            raise ValueError("This publication mode only supports Foundry and Canyon")
+        sessions = list(db.execute("SELECT * FROM event_sessions WHERE event_id=?",(event_id,)))
+        if not sessions or payload.revisions!={s["id"]:s["revision"] for s in sessions}:
+            raise ValueError("Sessions changed; reload battle review")
+        if payload.mode=="partial":
+            if payload.roster or payload.excused or payload.no_duty or payload.empty_rankings:
+                raise ValueError("Partial publication cannot attest a full roster or empty ranking")
+            # Preserve previously reviewed per-legion evidence, but do not
+            # create a cycle completion or promote incomplete lists.
+            _publish_event(db,group_id,event_id,allow_empty_sessions=True)
+        else:
+            if len(sessions)!=2 or {s["session_key"] for s in sessions}!={"legion_1","legion_2"}:
+                raise ValueError("Record both legions before complete publication")
+            if not payload.roster:
+                raise ValueError("Review a nonempty event-date roster")
+            home_sets=historical_home_sets(db,group_id,event["occurred_on"])
+            if any(home_sets.get(fid,set()) not in (set(),{None},{event["alliance_id"]}) for fid in payload.roster):
+                raise ValueError("Reviewed roster conflicts with historical primary membership")
+            empty=set(payload.empty_rankings)
+            if len(empty)!=len(payload.empty_rankings) or not empty<=payload.revisions.keys():
+                raise ValueError("Invalid empty ranking confirmation")
+            for sid in empty:
+                if db.execute("SELECT 1 FROM event_session_metrics WHERE session_id=? AND metric_key IN ('personal_points','rank') LIMIT 1",(sid,)).fetchone():
+                    raise ValueError("An explicitly empty ranking cannot contain recorded scores or ranks")
+                if db.execute("SELECT 1 FROM event_session_roster WHERE session_id=? AND attendance='confirmed_present' LIMIT 1",(sid,)).fetchone():
+                    raise ValueError("An explicitly empty ranking conflicts with recorded presence")
+            review=CompletionReview(revisions=payload.revisions,roster=payload.roster,
+                excused=payload.excused,no_duty=payload.no_duty,expected_sessions=2,confirm_legion_evidence=True)
+            _publish_event(db,group_id,event_id,completion=review,empty_rankings=empty)
+    return read(path,group_id,event_id)
 
 
 def publish_single(path, group_id, event_id, payload: SinglePublication):

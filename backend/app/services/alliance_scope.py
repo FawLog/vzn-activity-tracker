@@ -59,18 +59,48 @@ def managed_roster_condition(mode: str, primary_alliance_id: str) -> tuple[str, 
     Current means active with the primary home, not merely observed there.
     Former means a proven primary home (including archived primary profiles)
     but not current. Unknown/unconfirmed and auxiliary-only profiles are not
-    part of the managed roster. Historical intervals are not rewritten.
+    part of the managed roster. A published officer-reviewed primary home
+    can establish a former member when no conflicting historical interval
+    exists. Historical intervals are not rewritten.
     """
     current = "(pgp.status = 'active' AND pgp.primary_alliance_id IS ?)"
     tracked = """(pgp.primary_alliance_id IS ? OR EXISTS (
         SELECT 1 FROM player_primary_alliance_history h
         WHERE h.group_id = pgp.group_id AND h.player_fid = pgp.player_fid
           AND h.alliance_id = ?
+    ) OR EXISTS (
+        SELECT 1 FROM event_completion_roster r
+        JOIN event_completion_reviews v ON v.event_id = r.event_id
+        JOIN events e ON e.id = r.event_id
+        WHERE r.player_fid = pgp.player_fid
+          AND e.alliance_id = ? AND e.status = 'published'
+          AND r.home_alliance_id = e.alliance_id
+          AND NOT EXISTS (
+              SELECT 1 FROM player_primary_alliance_history h
+              WHERE h.group_id = pgp.group_id AND h.player_fid = pgp.player_fid
+                AND h.alliance_id IS NOT NULL AND h.alliance_id <> e.alliance_id
+                AND substr(h.effective_observed_at,1,10) < e.occurred_on
+                AND (h.ended_observed_at IS NULL OR substr(h.ended_observed_at,1,10) > e.occurred_on)
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM player_primary_alliance_history h
+              WHERE h.group_id = pgp.group_id AND h.player_fid = pgp.player_fid
+                AND h.alliance_id IS NULL
+                AND substr(h.effective_observed_at,1,10) < e.occurred_on
+                AND (h.ended_observed_at IS NULL OR substr(h.ended_observed_at,1,10) > e.occurred_on)
+                AND EXISTS (
+                    SELECT 1 FROM player_primary_alliance_history h2
+                    WHERE h2.group_id = h.group_id AND h2.player_fid = h.player_fid
+                      AND h2.alliance_id IS NOT NULL
+                      AND substr(h2.effective_observed_at,1,10) < e.occurred_on
+                      AND (h2.ended_observed_at IS NULL OR substr(h2.ended_observed_at,1,10) > e.occurred_on)
+                )
+          )
     ))"""
     if mode == "current":
         return current, (primary_alliance_id,)
     if mode == "former":
-        return f"{tracked} AND NOT {current}", (primary_alliance_id,) * 3
+        return f"{tracked} AND NOT {current}", (primary_alliance_id,) * 4
     if mode == "tracked":
-        return tracked, (primary_alliance_id,) * 2
+        return tracked, (primary_alliance_id,) * 3
     raise ValueError("Unknown managed roster filter")

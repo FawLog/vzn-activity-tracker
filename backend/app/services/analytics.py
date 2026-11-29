@@ -250,7 +250,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
                     entry["cycle_attendance"] = "unknown"
                 entry["attendance_finalized"] = final is not None
             elif final is not None:
-                entry["attendance_finalized"]=True
+                entry["attendance_finalized"]=kind!="bear_trap" or bool(event["bear_cycle_complete"])
                 entry["cycle_attendance"]="excused" if final=="no_duty" else final
                 if kind in ("foundry","canyon"):
                     for item in evidence:

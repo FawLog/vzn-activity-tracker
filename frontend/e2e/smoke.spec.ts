@@ -732,6 +732,18 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     expect(trapResult.status()).toBe(200);
     const bearEvent=(await trapResult.json()).event_id;
     await expect(bearData.getByRole("button",{name:"Upload screenshots",exact:true})).toBeVisible();
+    const cycleReview=bearData.getByRole("region",{name:"Bear cycle review",exact:true});
+    await expect(cycleReview.getByRole("group",{name:"Expected trap sessions"})).toContainText("Trap 1");
+    await expect(cycleReview.getByRole("group",{name:"Expected trap sessions"})).toContainText("Trap 2");
+    await expect(cycleReview.getByText("1 recorded sessions · 2 expected · Calendar grouping")).toBeVisible();
+    await expect(cycleReview.getByRole("radio",{name:"Publish recorded attendance",exact:true})).toBeChecked();
+    await expect(cycleReview.getByRole("button",{name:"Publish recorded attendance",exact:true})).toBeDisabled();
+    await cycleReview.getByRole("radio",{name:"Finalize complete cycle",exact:true}).check();
+    await expect(cycleReview.getByRole("button",{name:"Confirm & publish",exact:true})).toBeDisabled();
+    await expect(cycleReview.getByText(/Record missing traps: Trap 2/)).toBeVisible();
+    await expect(bearData.getByRole("button",{name:"Review completeness",exact:true})).toHaveCount(0);
+    await expect(bearData.getByText(/Legacy manual attendance confirmation/)).toHaveCount(0);
+    await page.screenshot({path:testInfo.outputPath("bear-cycle-review.png")});
     const trapAdded=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/workspace"));
     await bearData.getByRole("button",{name:"Add Trap 2",exact:true}).click();
     const trapResult2=await trapAdded;
@@ -741,6 +753,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await calendar.getByRole("button",{name:/Bear Trap.*Trap 2.*20:00 UTC.*Confirmed/}).click();
     await expect(bearData.getByRole("button",{name:/Trap 1 ·/})).toBeVisible();
     await expect(bearData.getByRole("button",{name:/Trap 2 ·/})).toBeVisible();
+    await expect(bearData.getByRole("region",{name:"Bear cycle review",exact:true}).getByText("2 recorded sessions · 2 expected · Calendar grouping")).toBeVisible();
     await bearCard.getByText("Schedule settings",{exact:true}).click();
     await bearCard.getByRole("button",{name:"Edit schedule",exact:true}).click();
     await expect(scheduleEditor.getByLabel("Starts (UTC)",{exact:true})).toHaveValue("2091-03-01T20:00");

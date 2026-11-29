@@ -180,6 +180,14 @@ export interface ManualSessionSave {
 export interface ManualSession extends ManualSessionSave {
   id: string; session_key: string; started_at: string; host_alliance_id?: string | null;
 }
+export interface BearPlan {
+  slots:{id:string;key:string;host_alliance_id:string;tag:string;starts_at:string;precision:string;confidence:string;schedule_status:string;revision:number;linked:number}[];
+  expected_keys:string[];missing_forecasts:string[];revisions:Record<string,number>;
+}
+export interface BearPublication {
+  mode:"partial"|"complete";revisions:Record<string,number>;plan_revisions:Record<string,number>;
+  expected_keys?:string[];roster?:string[];home_alliances:Record<string,string>;excused?:string[];no_duty?:string[];
+}
 export interface ManualEvent {
-  event_id: string; event_type: string; status: EventStatus; sessions: ManualSession[]; bear_cycle_complete?: boolean; completion?: {fid:string;nickname:string;outcome:string;roster_member:number;home_alliance_id?:string|null}[]; historical_homes?:Record<string,string>;
+  event_id: string; event_type: string; status: EventStatus; sessions: ManualSession[]; bear_cycle_complete?: boolean; completion?: {fid:string;nickname:string;outcome:string;roster_member:number;home_alliance_id?:string|null}[]; historical_homes?:Record<string,string>; historical_conflicts?:string[]; bear_plan?:BearPlan;
 }

@@ -39,9 +39,39 @@ async function prepare(file: File, limit: number): Promise<Blob> {
 }
 
 function OriginalScreenshot({file}:{file:File}){
-  const [url,setUrl]=useState("");
-  useEffect(()=>{const value=URL.createObjectURL(file);setUrl(value);return ()=>URL.revokeObjectURL(value)},[file]);
-  return <details className="ocr-original"><summary>Original screenshot</summary>{url&&<img src={url} alt={"Original screenshot: "+file.name} loading="lazy"/>}</details>;
+  const [open,setOpen]=useState(false);
+  const [state,setState]=useState<"loading"|"ready"|"error">("loading");
+  const canvas=useRef<HTMLCanvasElement>(null);
+  useEffect(()=>{
+    if(!open)return;
+    let active=true;
+    setState("loading");
+    // Decode a local raster directly into pixels. No object URL, dynamic
+    // image source, HTML interpretation or additional network request.
+    const draw=async()=>{
+      try{
+        if(file.size>MAX_SOURCE_BYTES||!["image/png","image/jpeg"].includes(file.type))throw new Error("Unsupported image");
+        const bitmap=await createImageBitmap(file);
+        try{
+          if(!active)return;
+          if(bitmap.width*bitmap.height>24_000_000)throw new Error("Image resolution is too large");
+          const target=canvas.current;
+          const context=target?.getContext("2d");
+          if(!target||!context)throw new Error("Preview unavailable");
+          target.width=bitmap.width;target.height=bitmap.height;
+          context.drawImage(bitmap,0,0);
+          setState("ready");
+        }finally{bitmap.close()}
+      }catch{if(active)setState("error")}
+    };
+    void draw();
+    return ()=>{active=false};
+  },[file,open]);
+  return <details className="ocr-original" onToggle={e=>setOpen(e.currentTarget.open)}><summary>Original screenshot</summary>{open&&<>
+    <canvas ref={canvas} role="img" aria-label="Original screenshot preview" hidden={state!=="ready"}/>
+    {state==="loading"&&<p role="status">Decoding screenshot…</p>}
+    {state==="error"&&<p role="alert">Cannot display this screenshot. Check the original file.</p>}
+  </>}</details>;
 }
 
 export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,eventType,sessionKey,players,onImport}:{groupId:string;eventId:string;sessionId:string;disabled:boolean;onBusy:(busy:boolean)=>void;eventType:string;sessionKey:string;players:Player[];onImport:(rows:ReviewRow[],info?:FoundryImportInfo)=>Promise<void>}) {

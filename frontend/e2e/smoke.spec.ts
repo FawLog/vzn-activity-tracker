@@ -1156,11 +1156,25 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const chooserPromise=page.waitForEvent("filechooser");
   await registrationImport.getByRole("button",{name:"Upload registration screenshots"}).click();
   const chooser=await chooserPromise;
-  await chooser.setFiles([{name:"first.png",mimeType:"image/png",buffer:Buffer.from("image1")},{name:"second.png",mimeType:"image/png",buffer:Buffer.from("image2")}]);
+  const raster=Buffer.from(await page.evaluate(()=>{
+    const canvas=document.createElement("canvas");canvas.width=32;canvas.height=24;
+    const context=canvas.getContext("2d");if(!context)throw new Error("Canvas unavailable");
+    context.fillStyle="#123456";context.fillRect(0,0,32,24);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }),"base64");
+  await chooser.setFiles([{name:"first.png",mimeType:"image/png",buffer:raster},{name:"second.png",mimeType:"image/png",buffer:raster}]);
   await expect(registrationImport.getByText("2 screenshots selected",{exact:true})).toBeVisible();
   await expect(registrationImport.locator(".ocr-preview-status--pending")).toHaveCount(2);
   await expect(registrationImport.locator(".ocr-preview-status--pending").first()).toHaveCSS("color","rgb(166, 166, 173)");
   await expect(registrationImport.locator(".ocr-preview-item").first()).toHaveCSS("border-radius","12px");
+  const original=registrationImport.locator(".ocr-preview-item").first();
+  await original.getByText("Original screenshot",{exact:true}).click();
+  const originalCanvas=original.getByRole("img",{name:"Original screenshot preview",exact:true});
+  await expect(originalCanvas).toBeVisible();
+  expect(await originalCanvas.evaluate((canvas:HTMLCanvasElement)=>Array.from(canvas.getContext("2d")!.getImageData(0,0,1,1).data))).toEqual([18,52,86,255]);
+  expect(ocrCalls).toBe(0);
+  await original.getByText("Original screenshot",{exact:true}).click();
+  await expect(originalCanvas).toHaveCount(0);
   const ocrUrl=page.url();
   page.once("dialog", dialog=>dialog.dismiss());
   await page.getByRole("button",{name:"Event history",exact:true}).last().click();

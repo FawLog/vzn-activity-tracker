@@ -1,0 +1,139 @@
+/* Event history and event detail, scoped to /events and /events/:id. */
+.events-theme { --panel-inset:20px; --border:var(--line); }
+.events-theme :is(.events-page,.event-detail-page) { width:min(1440px,100%); min-width:0; padding:24px 24px 40px; }
+.events-theme .event-history-guidance { display:flex; align-items:flex-start; gap:14px; padding:16px; margin:0 0 16px; }
+.events-theme .event-history-guidance > svg { flex-shrink:0; color:var(--cyan); margin-top:2px; }
+.events-theme .event-history-guidance > div { flex:1; min-width:0; }
+.events-theme .event-history-guidance h2 { font-size:15px; margin:0 0 6px; }
+.events-theme .event-history-guidance p { font-size:13px; line-height:1.55; color:var(--muted); margin:0; }
+.events-theme .event-history-guidance .button { flex-shrink:0; align-self:center; }
+.events-theme .event-history-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:14px; margin-bottom:16px; }
+.events-theme .event-history-stat { display:flex; align-items:flex-start; gap:14px; padding:18px; min-width:0; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); }
+.events-theme .event-history-stat-icon { display:grid; place-items:center; width:44px; height:44px; flex:0 0 44px; border-radius:var(--radius); }
+.events-theme .event-history-stat > div { display:grid; gap:5px; min-width:0; }
+.events-theme .event-history-stat small { font-size:13px; color:var(--text-soft); }
+.events-theme .event-history-stat strong { font-size:29px; line-height:1.15; font-variant-numeric:tabular-nums; }
+.events-theme .event-history-stat > div > span { font-size:12px; color:var(--muted); }
+.events-theme .event-history-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; padding:16px; margin:0 0 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); }
+.events-theme .event-history-filters .select-control { display:grid; align-content:start; gap:7px; min-width:0; color:var(--text-soft); font-size:13px; }
+.events-theme .event-history-filters :is(input,select) { width:100%; min-width:0; min-height:44px; border-radius:var(--radius); background:var(--surface-raised); color:var(--text); font-size:14px; padding:10px 12px; }
+.events-theme .event-history-filters select { padding-right:24px; }
+.events-theme .event-history-list { margin:0; min-width:0; max-width:100%; }
+.events-theme .event-history-table { max-width:100%; min-width:0; overflow-x:auto; }
+.events-theme .event-history-table:focus-visible { outline:2px solid var(--cyan-bright); outline-offset:-2px; }
+.events-theme .event-history-table table { min-width:620px; border-collapse:separate; border-spacing:0; }
+.events-theme .event-history-table th { padding:10px 16px; height:48px; }
+.events-theme .event-history-table td { padding:10px 16px; height:66px; vertical-align:middle; }
+.events-theme .event-history-table .event-name { min-height:44px; gap:10px; white-space:normal; }
+.events-theme .event-history-table .event-name > span:not(.event-icon) { overflow-wrap:anywhere; }
+.events-theme .event-history-table .event-name .event-icon,.events-theme .event-history-table .event-name .event-icon img { width:32px; height:32px; }
+.events-theme .event-history-table .event-name .event-icon { flex:0 0 32px; }
+.events-theme .event-history-table .number-cell { font-variant-numeric:tabular-nums; }
+.events-theme .table-subline { font-size:11px; color:var(--muted); line-height:1.45; }
+.events-theme .event-partial { color:var(--amber); font-weight:600; }
+.events-theme .event-history-table .row-arrow { color:var(--muted); }
+.events-theme .event-history-table tr:hover .row-arrow { color:var(--cyan); }
+.events-theme .event-history-table th:first-child,.events-theme .event-history-table td:first-child { position:sticky; left:0; z-index:1; min-width:165px; background:var(--surface); border-right:1px solid var(--line); }
+.events-theme .event-history-table th:first-child { z-index:2; background:var(--surface-raised); }
+.events-theme .event-history-table tr:hover td:first-child { background:var(--surface-hover); }
+.events-theme :is(.events-page,.event-detail-page) > .empty-state { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); margin-top:16px; }
+
+/* Detail header, linked schedules and administrative actions. */
+.events-theme .event-detail-page .back-link { color:var(--cyan); min-height:44px; font-size:13px; padding:8px 0; }
+.events-theme .event-header { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); padding:22px; margin:0 0 16px; gap:16px; }
+.events-theme .event-header > div { min-width:0; overflow-wrap:anywhere; }
+.events-theme .event-header h1 { font-size:clamp(25px,3vw,34px); line-height:1.2; margin:6px 0; letter-spacing:-.025em; }
+.events-theme .event-header__type { color:var(--cyan); font-size:14px; font-weight:600; }
+.events-theme .event-header__type .event-icon,.events-theme .event-header__type .event-icon img { width:32px; height:32px; }
+.events-theme .event-header__type .event-icon { flex:0 0 32px; }
+.events-theme .event-header__id { font-size:11px; overflow-wrap:anywhere; }
+.events-theme .event-header p { color:var(--muted); font-size:13px; }
+.events-theme .event-management { padding:16px; margin:0 0 16px; min-width:0; }
+.events-theme .event-management .manual-controls { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.events-theme .event-management .manual-help { color:var(--muted); font-size:13px; line-height:1.5; margin:12px 0 0; }
+.events-theme .event-management .event-delete-button,.events-theme .manual-editor .manual-delete-session { background:#352629; border-color:#714148; color:var(--red); }
+.events-theme .event-management .event-delete-button:hover:not(:disabled),.events-theme .manual-editor .manual-delete-session:hover:not(:disabled) { background:#42282b; border-color:var(--red); }
+.events-theme .event-management .notice { margin-top:12px; }
+.events-theme .event-detail-page > .calendar-stage-timeline { padding:16px; margin:0 0 18px; border:1px solid var(--line); border-radius:var(--radius-lg); min-width:0; }
+.events-theme .calendar-stage-timeline h3 { margin:0; font-size:15px; }
+.events-theme .calendar-stage-timeline p { color:var(--muted); font-size:13px; line-height:1.5; margin:0; }
+.events-theme .calendar-stage-timeline ul { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.events-theme .calendar-stage-timeline li { min-width:0; }
+.events-theme .calendar-stage-timeline .button { text-align:left; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+
+/* Manual editor and OCR: do not modify actions, validation or file input mechanics. */
+.events-theme .manual-editor { --editor-inset:20px; min-width:0; max-width:100%; }
+.events-theme .manual-editor .section-header { padding:16px var(--editor-inset); }
+.events-theme .manual-editor .section-header .button { max-width:none; }
+.events-theme .manual-editor .section-header h2 { font-size:18px; }
+.events-theme .manual-editor .manual-controls { gap:12px; }
+.events-theme .manual-editor .manual-controls > label { min-width:0; max-width:100%; flex-wrap:wrap; }
+.events-theme .manual-editor label,.events-theme .manual-editor .manual-help { font-size:13px; line-height:1.5; }
+.events-theme .manual-editor :is(select,textarea,input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]))) { min-height:44px; max-width:100%; min-width:0; border-radius:var(--radius); background:var(--surface-raised); border:1px solid var(--line); color:var(--text); font-family:inherit; font-size:14px; padding:10px 12px; }
+.events-theme .manual-editor select { padding-right:24px; }
+.events-theme .manual-editor textarea { width:100%; min-height:88px; resize:vertical; }
+.events-theme .manual-editor input:is([type=checkbox],[type=radio]) { accent-color:var(--action); }
+.events-theme .manual-editor :is(input,select,textarea):focus-visible { outline:2px solid var(--cyan-bright); outline-offset:2px; }
+.events-theme .manual-editor :is(input,select,textarea)[aria-invalid=true] { border-color:var(--red); }
+.events-theme .manual-editor :is(input,select,textarea):disabled { opacity:.65; }
+.events-theme .manual-editor .ocr-native-file { min-height:0!important; padding:0!important; border:0!important; }
+.events-theme .manual-editor td :is(input:not([type=checkbox]),select) { width:145px; }
+.events-theme .manual-editor .manual-session-tabs .button[aria-pressed=true],.events-theme .manual-editor .manual-controls .button[aria-pressed=true] { background:var(--cyan-deep); border-color:var(--cyan); color:var(--cyan); box-shadow:none; }
+.events-theme .manual-editor :is(.manual-create-session,.ocr-upload,.ocr-preview-item,.legion-evidence-list) { background:var(--surface-raised); border-radius:var(--radius); min-width:0; }
+.events-theme .manual-editor .ocr-upload { border-color:#606060; }
+.events-theme .manual-editor .ocr-preview-item { padding:14px; }
+.events-theme .manual-editor .ocr-import select.ocr-match-warning { background-color:#423321; border-color:#9c7744; color:var(--amber); }
+.events-theme .manual-editor .ocr-import select.ocr-match-unresolved { background-color:#46272a; border-color:#99525a; color:var(--red); }
+.events-theme .manual-editor .ocr-conflict-label { color:var(--red); }
+.events-theme .manual-review .legion-ready { color:var(--green); }
+.events-theme .manual-review .legion-pending { color:var(--amber); }
+.events-theme .manual-review p { font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+.events-theme .manual-review summary,.events-theme .ocr-preview-item summary { color:var(--cyan); font-size:13px; font-weight:600; cursor:pointer; padding-block:5px; }
+.events-theme .notice { border-radius:var(--radius); font-size:13px; }
+.events-theme .notice--success { color:var(--green); background:#203b2c; border-color:#33563e; }
+.events-theme .notice--error { color:var(--red); background:#42282b; border-color:#714148; }
+.events-theme .notice--info { color:var(--text-soft); background:var(--surface-raised); border-color:var(--line); }
+.events-theme .event-detail-page .table-wrap { min-width:0; max-width:100%; overflow-x:auto; }
+.events-theme .event-detail-page .table-wrap td { padding:10px 14px; }
+.events-theme .event-detail-page .manual-editor .button { white-space:normal; max-width:100%; overflow-wrap:anywhere; }
+.events-theme .event-detail-page .manual-editor .ocr-actions { padding:0; }
+
+/* Read-only published results use exactly the same recorded outcome text. */
+.events-theme .published-results { min-width:0; max-width:100%; }
+.events-theme .published-results > .manual-review { padding:16px var(--panel-inset); gap:12px; min-width:0; }
+.events-theme .published-results .manual-review h3 { margin:0; font-size:16px; line-height:1.4; }
+.events-theme .published-results .manual-review p { margin:0; color:var(--muted); }
+.events-theme .published-results .manual-review .manual-review { padding:12px; background:var(--surface-raised); border:1px solid var(--line); border-radius:var(--radius); min-width:0; }
+.events-theme .published-results .table-wrap table { min-width:360px; }
+.events-theme .event-outcome { font-weight:600; }
+.events-theme :is(.event-outcome--registered,.event-outcome--confirmed_present,.event-outcome--positive) { color:var(--green); }
+.events-theme :is(.event-outcome--confirmed_absent,.event-outcome--negative) { color:var(--red); }
+.events-theme :is(.event-outcome--excused,.event-outcome--no_duty,.event-outcome--not_registered) { color:var(--amber); }
+.events-theme .event-outcome--unknown { color:var(--muted); }
+@media(max-width:1150px) { .events-theme .event-history-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:820px) {
+  .events-theme { --panel-inset:14px; }
+  .events-theme :is(.events-page,.event-detail-page) { padding:20px 14px 32px; }
+  .events-theme .event-history-guidance { flex-wrap:wrap; }
+  .events-theme .event-history-guidance .button { margin-left:34px; }
+}
+@media(max-width:620px) {
+  .events-theme .event-history-guidance { padding:12px; gap:10px; }
+  .events-theme .event-history-guidance .button { width:100%; margin-left:0; }
+  .events-theme .event-history-summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .events-theme .event-history-stat { flex-direction:column; padding:12px; gap:8px; }
+  .events-theme .event-history-stat:first-child:nth-last-child(3) { grid-column:1/-1; flex-direction:row; }
+  .events-theme .event-history-stat strong { font-size:25px; }
+  .events-theme .event-history-stat small { font-size:12px; }
+  .events-theme .event-history-filters { padding:12px; gap:12px; }
+  .events-theme .event-history-filters :is(input,select) { font-size:16px; }
+  .events-theme .event-history-table th,.events-theme .event-history-table td { padding-inline:10px; }
+  .events-theme .event-history-table th:first-child,.events-theme .event-history-table td:first-child { min-width:135px; width:135px; max-width:135px; }
+  .events-theme .event-history-table .event-name .event-icon,.events-theme .event-history-table .event-name .event-icon img { width:24px; height:24px; }
+  .events-theme .event-history-table .event-name .event-icon { flex-basis:24px; }
+  .events-theme .event-header,.events-theme .event-management,.events-theme .event-detail-page > .calendar-stage-timeline { padding:14px; }
+  .events-theme .manual-editor { --editor-inset:14px; }
+  .events-theme .manual-editor :is(select,textarea,input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]))) { font-size:16px; }
+  .events-theme .manual-editor .manual-controls { gap:8px; }
+  .events-theme .manual-editor .section-header { flex-wrap:wrap; }
+}

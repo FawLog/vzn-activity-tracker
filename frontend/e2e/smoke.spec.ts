@@ -927,6 +927,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByText("Event record created for the selected alliance.")).toBeVisible();
   await page.goto("/events");
   await expect(page.getByRole("heading",{name:"Event history",exact:true})).toBeVisible();
+  await expect(page.locator(".app-shell.events-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
+  const historyFilters=page.getByRole("group",{name:"Event history filters",exact:true});
+  await expect(historyFilters).toHaveCSS("border-radius","16px");
+  await expect(historyFilters.getByLabel("Record status",{exact:true})).toHaveCSS("border-radius","12px");
+  await expect(historyFilters.getByLabel("Find record",{exact:true})).toHaveCSS("background-color","rgb(37, 37, 37)");
+  await expect(page.getByRole("region",{name:"Loaded record summary",exact:true}).locator(".event-history-stat")).toHaveCount(3);
   await page.getByLabel("Record status").selectOption("draft");
   await page.getByLabel("Event type",{exact:true}).selectOption("foundry");
   await page.getByLabel("Find record").fill("2026-11-24");
@@ -936,6 +942,11 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByRole("button",{name:"Foundry Battle",exact:true})).toHaveCount(0);
   await page.getByRole("button",{name:"Clear filters",exact:true}).click();
   await expect(page.getByRole("button",{name:"Foundry Battle",exact:true}).first()).toBeVisible();
+  const eventRecords=page.getByRole("region",{name:"Event records",exact:true});
+  await expect(eventRecords).toHaveCSS("border-radius","16px");
+  await expect(eventRecords.getByRole("columnheader",{name:"Event",exact:true})).toHaveCSS("position","sticky");
+  await expect(eventRecords.locator(".status--draft").first()).toHaveCSS("color","rgb(242, 189, 102)");
+  await page.screenshot({path:testInfo.outputPath("event-history-redesign-viewport.png")});
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.getByRole("button",{name:"Open calendar",exact:true}).click();
   await expect(page).toHaveURL(/\/calendar$/);
@@ -947,6 +958,11 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await foundryEvent.click();
   await expect.poll(() => page.locator(".event-header__type .event-icon img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(page.getByRole("heading",{name:"Manual results"})).toBeVisible();
+  await expect(page.locator(".app-shell.events-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
+  await expect(page.locator(".event-header")).toHaveCSS("border-radius","16px");
+  await expect(page.locator(".manual-editor")).toHaveCSS("background-color","rgb(29, 29, 29)");
+  await expect(page.getByRole("button",{name:"Delete event",exact:true})).toHaveCSS("color","rgb(244, 140, 146)");
+  await expect(page.getByLabel("Legion number",{exact:true})).toHaveCSS("border-radius","12px");
   await expect(page.getByLabel("Legion number")).toHaveValue("legion_1");
   await page.getByRole("button",{name:"Add Legion 1",exact:true}).click();
   await expect(page.getByRole("group",{name:"Existing sessions"}).getByRole("button",{name:"Legion 1 · Registration pending",exact:true})).toHaveAttribute("aria-pressed","true");
@@ -964,6 +980,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.reload();
   const registrationImport=page.getByRole("region",{name:"Registration import"});
   await expect(registrationImport.getByRole("button",{name:"Upload registration screenshots"})).toBeVisible();
+  await expect(registrationImport.locator(".ocr-upload")).toHaveCSS("border-radius","12px");
   await expect(registrationImport.getByText("No screenshots selected",{exact:true})).toBeVisible();
   const chooserPromise=page.waitForEvent("filechooser");
   await registrationImport.getByRole("button",{name:"Upload registration screenshots"}).click();
@@ -1017,6 +1034,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByRole("button",{name:"Confirm & publish",exact:true})).toBeDisabled();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("alliance-event.png"), fullPage: true });
+  await page.screenshot({path:testInfo.outputPath("event-detail-redesign-viewport.png")});
   page.once("dialog", dialog=>dialog.accept());
   await page.getByRole("button",{name:"Delete event",exact:true}).click();
   await expect(page).toHaveURL(/\/events$/);
@@ -1120,7 +1138,11 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(viewer.locator(".app-shell.calendar-theme")).toHaveCount(0);
     await expect(viewer.locator(".app-shell.activity-theme")).toHaveCount(0);
     await expect(viewer.getByRole("heading",{name:"Event history",exact:true})).toBeVisible();
+    await expect(viewer.locator(".app-shell.events-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
+    await expect(viewer.getByRole("region",{name:"Loaded record summary",exact:true}).locator(".event-history-stat")).toHaveCount(2);
     await expect(viewer.getByRole("button",{name:"Import historical event",exact:true})).toHaveCount(0);
+    await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await viewer.screenshot({path:testInfo.outputPath("member-event-history-redesign.png")});
     await expect(viewer.getByLabel("Record status").getByRole("option",{name:"Draft",exact:true})).toHaveCount(0);
     await viewer.goto("/events/"+publishedId);
     await expect(viewer.getByRole("heading",{name:"Published results",exact:true})).toBeVisible();
@@ -1128,6 +1150,8 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(publishedRow).toHaveCount(1);
     await expect(publishedRow.getByRole("cell",{name:/^Roster Scout\s*e2e-roster-fid$/})).toBeVisible();
     await expect(publishedRow.getByRole("cell",{name:"Registered",exact:true})).toBeVisible();
+    await expect(viewer.locator(".published-results")).toHaveCSS("border-radius","16px");
+    await expect(publishedRow.locator(".event-outcome--registered")).toHaveCSS("color","rgb(81, 214, 138)");
     await expect(viewer.getByRole("button",{name:"Reopen event",exact:true})).toHaveCount(0);
     await expect(viewer.getByRole("button",{name:"Delete event",exact:true})).toHaveCount(0);
     await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);

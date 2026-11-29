@@ -1,4 +1,5 @@
 import type { AnalyticsReport } from "./analytics";
+import {clearOcrCache} from "./ocrCache";
 import type { CycleCreate, CycleSeries, CycleReconcilePlan, CycleReconcilePayload, CycleCadencePlan } from "./calendar-cycles";
 import type { CalendarOccurrence, CalendarReview } from "./calendar";
 import type { BearSchedulePayload } from "./bear-schedule";
@@ -21,6 +22,7 @@ export class ApiRequestError extends Error {
 let csrfToken: string | null = null;
 
 export function setCsrfToken(value: string | null): void {
+  clearOcrCache();
   csrfToken = value;
 }
 
@@ -32,6 +34,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
   const response = await fetch(path, { ...options, headers, credentials: "same-origin" });
   if (!response.ok) {
+    if(response.status===401)clearOcrCache();
     if(typeof window!=="undefined"&&response.status===401&&!path.startsWith("/api/v1/auth/"))window.dispatchEvent(new Event("vzn-auth-expired"));
     const payload = (await response.json().catch(() => ({}))) as ErrorEnvelope;
     throw new ApiRequestError(payload.error?.message ?? "Request failed.", response.status);

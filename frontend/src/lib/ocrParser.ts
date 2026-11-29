@@ -248,6 +248,7 @@ function personalRanking(lines:Line[],sessionKey:string,source:string,headingPat
   // A digit in an avatar frame or a partially visible medal is not a rank.
   const center=(w:Word)=>(w.x+w.right)/2;
   const candidates=rankCandidates.filter(w=>!aligned||w.right<aligned.x-Math.max(w.height,aligned.height)*3);
+  if(candidates.length>120)return empty("Too many ambiguous rank anchors; use a clear ranking screenshot.");
   const chains=candidates.map(seed=>{
     const lane=candidates.filter(w=>Math.abs(center(w)-center(seed))<=Math.max(w.height,seed.height)*1.15).sort((a,b)=>a.y-b.y);
     const paths:Word[][]=lane.map(w=>[w]);
@@ -281,7 +282,7 @@ function personalRanking(lines:Line[],sessionKey:string,source:string,headingPat
     const w=orderedRanks[j],prev=orderedRanks[j-1],next=orderedRanks[j+1];
     const eligible=scores.map((n,i)=>({n,i})).filter(({n,i})=>{
       const h=Math.max(n.height,w.height),dy=n.y-w.y;
-      return !claimed.has(i)&&n.x>w.right+w.height*2&&dy>=-h*.8&&dy<=Math.max(h*3.2,Math.min(pitch??h*8,h*8)*.46)
+      return !claimed.has(i)&&n.x>w.right+w.height*2&&dy>=-h*.8&&dy<=Math.max(h*3.2,Math.min(pitch??h*8,h*8)*.49)
         &&(!prev||n.y>(prev.y+w.y)/2)&&(!next||n.y<(w.y+next.y)/2);
     }).sort((a,b)=>Math.abs(a.n.y-w.y-w.height)-Math.abs(b.n.y-w.y-w.height));
     const hit=eligible[0];
@@ -312,7 +313,7 @@ function personalRanking(lines:Line[],sessionKey:string,source:string,headingPat
   for(let i=0;i<entries.length;i++){
     const e=entries[i],prev=entries[i-1],n=e.score,h=e.height;
     const x=n?.x??aligned?.x;
-    const top=Math.max(e.y-h*4.5,prev?prev.y+Math.max(prev.height,h)*.6:-Infinity);
+    const top=Math.max(e.y-Math.max(h*4.5,Math.min(pitch??h*7,h*8)*.72),prev?prev.y+Math.max(prev.height,h)*.6:-Infinity);
     const candidates=x===undefined?[]:area.filter(l=>l.y>=top&&l.y<e.y-h*.55).map(l=>{
       // Decorations may start before the score column. Allow the whole name
       // lane but never pull text from the avatar or rank lane.

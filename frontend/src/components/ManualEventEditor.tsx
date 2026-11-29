@@ -1,8 +1,9 @@
 import {useActionDialog} from "../lib/action-dialog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { allowNavigation, useNavigationGuard } from "../lib/navigation-guard";
 import { Plus, Trash2, X } from "lucide-react";
-import { api } from "../lib/api";
+import { api, ApiRequestError } from "../lib/api";
+import { draftSavePayload, draftValidation, saveFailureKind, AUTOSAVE_DELAY } from "../lib/eventAutosave";
 import type { ReviewRow } from "../lib/ocrReview";
 import type { FoundryImportInfo } from "../lib/ocrParser";
 import {CanyonSummaryView} from "./CanyonSummaryView";
@@ -48,6 +49,12 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const {confirmAction}=useActionDialog(groupId+":"+record.id+":"+(draft?.id??""));
   const [dirty,setDirty]=useState(false);
   const [busy,setBusy]=useState(false);
+  const operation=useRef(false);
+  const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const explicitRows=useRef(new Set<string>());
+  const [saveState,setSaveState]=useState<"idle"|"pending"|"saving"|"saved"|"error"|"conflict">("idle");
+  const [saveError,setSaveError]=useState("");
+  const cancelTimer=()=>{if(timer.current!==null){clearTimeout(timer.current);timer.current=null}};
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
   const [time,setTime]=useState(record.occurred_on+"T00:00");
@@ -69,7 +76,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const [showExcluded,setShowExcluded]=useState(false);
   const [finalError,setFinalError]=useState("");
   const apply=(value:ManualEvent, preferred?:string)=>{
-    setFinalError("");setEditor(value);setAddingSession(false);
+    cancelTimer();explicitRows.current.clear();setSaveState("idle");setSaveError("");setFinalError("");setEditor(value);setAddingSession(false);
     const session=value.sessions.find(s=>s.id===preferred) ?? value.sessions[0] ?? null;
     setSelected(session?.id ?? "");setDraft(session);setDirty(false);setPaste("");setPublicationMode("partial");setRosterOverrides({});setExpectedRegistered("");
   };
@@ -78,11 +85,16 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     api.eventEditor(groupId,record.id).then(v=>{if(active){if(initialSessionId&&!v.sessions.some(s=>s.id===initialSessionId)){setError("Linked session no longer exists. Reload the calendar.");return;}apply(v,initialSessionId)}}).catch(e=>{if(active)setError(String(e.message))});
     return ()=>{active=false};
   },[groupId,record.id,initialSessionId]);
-  useNavigationGuard(dirty||!!paste.trim(),busy);
-  useEffect(()=>{onEditingChange?.(dirty||busy);return ()=>onEditingChange?.(false);},[dirty,busy,onEditingChange]);
+  const checkOtherGuards=useNavigationGuard(dirty||!!paste.trim(),busy);
+  useEffect(()=>{onEditingChange?.(dirty||busy||!!paste.trim()||saveState==="conflict");return ()=>onEditingChange?.(false);},[dirty,busy,paste,saveState,onEditingChange]);
   const run=async(action:()=>Promise<void>)=>{
-    setBusy(true);setError("");setMessage("");
-    try{await action()}catch(e){setError(e instanceof Error?e.message:"Request failed")}finally{setBusy(false)}
+    if(operation.current)return;
+    operation.current=true;cancelTimer();setBusy(true);setError("");setMessage("");
+    try{await action()}catch(e){
+      const reason=e instanceof Error?e.message:"Request failed";
+      setError(reason);
+      if(saveFailureKind(e)==="conflict"){setSaveState("conflict");setSaveError(reason)}
+    }finally{operation.current=false;setBusy(false)}
   };
   const editable=editor?.status==="draft";
   const change=(next:ManualSession)=>{
@@ -91,10 +103,13 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
         registration:r.registration==="not_registered"&&(!next.registration_complete||!next.roster_complete)?"unknown":r.registration,
         attendance:r.attendance==="confirmed_absent"&&(!next.attendance_complete||!next.roster_complete)?"unknown":r.attendance}))};
     }
-    setDraft(championship?invalidateChampionship(next):single?{...next,roster_complete:false,results_complete:false}:next);setDirty(true)
+    if(operation.current)return;
+    setDraft(championship?invalidateChampionship(next):single?{...next,roster_complete:false,results_complete:false}:next);setDirty(true);
+    if(saveState!=="conflict"){setSaveState("pending");setSaveError("")}
   };
   const add=(player:Player)=>{
     if(!draft||draft.rows.some(r=>r.fid===player.fid))return;
+    explicitRows.current.add(player.fid);
     change({...draft,roster_complete:false,rows:[...visibleRows,blank(player)].map(r=>({...r,eligibility:r.eligibility==="no_duty"?"no_duty":"unknown",registration:r.registration==="not_registered"?"unknown":r.registration,attendance:r.attendance==="confirmed_absent"?"unknown":r.attendance}))});
   };
   useEffect(()=>{
@@ -184,18 +199,58 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     if(errors.length){setError(errors.join("; "));return}
     if(!updates.length){setError("Paste at least one player.");return}
     for(const row of updates)rows.set(row.fid,row);
-    change({...draft,...(legionBattle?{registration_complete:kind==="metrics"?draft.registration_complete:false,results_complete:false,attendance_complete:false}:{}),roster_complete:updates.some(r=>!visibleRows.some(v=>v.fid===r.fid))?false:draft.roster_complete,rows:[...rows.values()].map(r=>updates.some(u=>!visibleRows.some(v=>v.fid===u.fid))?{...r,eligibility:r.eligibility==="no_duty"?"no_duty":"unknown",registration:r.registration==="not_registered"?"unknown":r.registration,attendance:r.attendance==="confirmed_absent"?"unknown":r.attendance}:r)});setPaste("");setMessage("Imported "+updates.length+" players into draft. Review before saving.");
+    change({...draft,...(legionBattle?{registration_complete:kind==="metrics"?draft.registration_complete:false,results_complete:false,attendance_complete:false}:{}),roster_complete:updates.some(r=>!visibleRows.some(v=>v.fid===r.fid))?false:draft.roster_complete,rows:[...rows.values()].map(r=>updates.some(u=>!visibleRows.some(v=>v.fid===u.fid))?{...r,eligibility:r.eligibility==="no_duty"?"no_duty":"unknown",registration:r.registration==="not_registered"?"unknown":r.registration,attendance:r.attendance==="confirmed_absent"?"unknown":r.attendance}:r)});setPaste("");setMessage("Imported "+updates.length+" players into draft. Review before publishing.");
   };
-  const save=async()=>{
-    if(!draft)return;
-    const registrationComplete=!!draft.registration_complete;
-    const rows=championship?championshipRows(visibleRows,!!draft.roster_complete&&!!draft.registration_complete):visibleRows.map(r=>({...r,registration:definition.registration&&draft.roster_complete&&registrationComplete&&r.eligibility==="confirmed"&&r.registration==="unknown"?"not_registered" as const:r.registration,attendance:r.attendance}));
-    const v=await api.saveEventSession(groupId,record.id,draft.id,{revision:draft.revision,roster_complete:!!draft.roster_complete,registration_complete:registrationComplete,attendance_complete:!!draft.attendance_complete,results_complete:!!draft.results_complete,rows,...(legionBattle?{foundry_details:draft.foundry_details??{}}:{})});
-    apply(v,draft.id);onSaved?.();setMessage("Draft saved.");
+  const savePayload=draft?draftSavePayload(draft,editor?.sessions.find(s=>s.id===draft.id),explicitRows.current,record.event_type):null;
+  const validation=savePayload?draftValidation(savePayload,record.event_type):"";
+  const persist=async(manual=false)=>{
+    if(!draft||!savePayload||!editable)return null;
+    if(saveState==="conflict")throw new Error("Reload the server draft before saving again.");
+    // Explicit Save draft may include proposed roster rows for an officer
+    // recording an empty ranking. Automatic saves never create those rows.
+    const payload=manual?draftSavePayload({...draft,rows:visibleRows},editor?.sessions.find(s=>s.id===draft.id),new Set(visibleRows.map(r=>r.fid)),record.event_type):savePayload;
+    const issue=draftValidation(payload,record.event_type);
+    if(issue)throw new Error(issue);
+    setSaveState("saving");setSaveError("");
+    try{
+      const value=await api.saveEventSession(groupId,record.id,draft.id,payload);
+      const saved=value.sessions.find(s=>s.id===draft.id);
+      if(!saved||saved.revision!==draft.revision+1||value.status!=="draft")throw new ApiRequestError("Session changed during saving; reload the editor.",409);
+      // Do not call apply(): it resets paste and publication inputs.
+      explicitRows.current.clear();setEditor(value);setDraft(saved);setDirty(false);setSaveState("saved");
+      onSaved?.();if(manual)setMessage("Draft saved.");
+      return value;
+    }catch(e){
+      setSaveState(saveFailureKind(e));setSaveError(e instanceof Error?e.message:"Unable to save draft");throw e;
+    }
+  };
+  const save=async()=>{await persist(true)};
+  useEffect(()=>{
+    cancelTimer();
+    if(!editable||!loaded||!dirty||busy||paste.trim()||validation||saveState!=="pending")return;
+    timer.current=setTimeout(()=>{timer.current=null;void run(async()=>{await persist()})},AUTOSAVE_DELAY);
+    return cancelTimer;
+  },[draft,dirty,busy,loaded,editable,paste,validation,saveState]);
+  const reloadDraft=async()=>{
+    if(!await confirmAction({title:"Reload server draft?",message:"Discard local unsaved edits and load the latest stored event? Any screenshots are still only a local preview; check their results against the new draft before importing.",confirmLabel:"Reload draft",danger:true}))return;
+    void run(async()=>{const value=await api.eventEditor(groupId,record.id);apply(value,selected);setMessage("Server draft reloaded.")});
+  };
+  const switchSession=(id:string,stage?:"registration"|"results")=>{
+    if(busy||operation.current||!editor||paste.trim()||saveState==="conflict")return;
+    if(id===selected){if(stage){setFoundryStage(stage);setPasteKind(stage==="results"?"metrics":"registration")}return}
+    if(!checkOtherGuards())return;
+    const select=(value:ManualEvent)=>{
+      const session=value.sessions.find(s=>s.id===id);
+      if(!session)throw new Error("Session no longer exists; reload the event.");
+      explicitRows.current.clear();setSelected(id);setDraft(session);setDirty(false);setSaveState("idle");setSaveError("");setQuery("");setAddingSession(false);
+      if(stage){setFoundryStage(stage);setPasteKind(stage==="results"?"metrics":"registration")}
+    };
+    if(dirty){if(validation||saveState==="error")return;void run(async()=>{const value=await persist();if(value)select(value)})}
+    else select(editor);
   };
   const importOcr=async(imported:ReviewRow[],info?:FoundryImportInfo,stage?:"registration"|"results")=>{
-    if(!draft||!editable||!loaded||busy)throw new Error("Wait for the roster and draft to finish loading.");
-    if(dirty)throw new Error("Save or discard manual changes before importing OCR results.");
+    if(!draft||!editable||!loaded||busy||operation.current||saveState==="conflict")throw new Error("Wait for the roster and draft to finish loading.");
+    if(dirty||paste.trim())throw new Error("Save manual changes and finish or clear the pasted list before importing OCR results.");
     const rows=new Map(visibleRows.map(r=>[r.fid,r]));
     const pool=new Map(candidates.map(p=>[p.fid,blank(p)]));
     const seen=new Set<string>();
@@ -242,11 +297,12 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     // Import remains a draft. Verify registration once here or together with both rankings at publication.
     const verified=false;
     const savedRows=registrationImport&&!verified?nextRows.map(r=>r.registration==="not_registered"?{...r,registration:"unknown" as const}:r):nextRows;
-    setBusy(true);setError("");setMessage("");
+    if(operation.current)throw new Error("Another operation is in progress.");
+    operation.current=true;cancelTimer();setBusy(true);setError("");setMessage("");
     try{
       const result=await api.saveEventSession(groupId,record.id,draft.id,{revision:draft.revision,roster_complete:added||championship?false:draft.roster_complete,registration_complete:registrationImport?verified:championship?false:draft.registration_complete,attendance_complete:legionBattle&&!summaryOnly?false:draft.attendance_complete,results_complete:legionBattle&&!summaryOnly?false:draft.results_complete,rows:summaryOnly?draft.rows:savedRows,...(legionBattle?{foundry_details:mergedDetails}:{})});
       apply(result,draft.id);onSaved?.();setMessage((summaryOnly?"Imported Canyon battle summary and saved draft. ":"Imported "+seen.size+" players and saved draft. ")+(registrationImport?"Registration saved. Confirm both legions together at publication.":"Review before publishing."));
-    }finally{setBusy(false)}
+    }catch(e){if(saveFailureKind(e)==="conflict"){setSaveState("conflict");setSaveError(e instanceof Error?e.message:"Session changed")}throw e}finally{operation.current=false;setBusy(false)}
   };
   const available=(record.event_type==="bear_trap"?Array.from({length:30},(_,i)=>"trap_"+(i+1)):definition.keys).filter(k=>!editor?.sessions.some(s=>s.session_key===k));
   const selectField=(row:ManualRow,field:keyof typeof choices)=><select aria-label={row.nickname+" "+title(field)} value={row[field]??""} disabled={!editable||busy} onChange={e=>{
@@ -265,17 +321,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     const result=await api.publishSingleEvent(groupId,record.id,{session_id:draft.id,revision:draft.revision,mode:publicationMode,rows:visibleRows,...(complete?{roster:reviewedRoster,...(championship?{expected_registered:Number(expectedRegistered)}:{})}:{})});
     apply(result,draft.id);onPublished();setMessage("Event published.");
   };
-  const openLegionBlock=(id:string,stage:"registration"|"results")=>{
-    const session=editor?.sessions.find(s=>s.id===id);
-    if(!session||busy||id===selected&&stage===foundryStage)return;
-    if(id!==selected){
-      if(dirty||!allowNavigation())return;
-      setSelected(id);setDraft(session);setQuery("");setPaste("");setAddingSession(false);
-    }
-    if(paste.trim()&&id===selected&&stage!==foundryStage)return;
-    if(stage!==foundryStage)setPaste("");
-    setFoundryStage(stage);setPasteKind(stage==="results"?"metrics":"registration");
-  };
+  const openLegionBlock=(id:string,stage:"registration"|"results")=>switchSession(id,stage);
   const jumpToLegion=(id:string,stage:"registration"|"results")=>{
     openLegionBlock(id,stage);
     document.getElementById("legion-evidence")?.scrollIntoView({block:"start"});
@@ -285,28 +331,32 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     {error&&<div className="notice notice--error" role="alert">{error}</div>}{message&&<div className="notice notice--success" role="status">{message}</div>}
     {!editor&&!error&&<p className="manual-help">Loading editor…</p>}
     {editor&&<>
+    {editable&&draft&&<div className="draft-save-status" role="status" aria-label="Draft save status"><strong>{saveState==="saving"?"Saving…":saveState==="conflict"?"Conflict — reload required":saveState==="error"?"Save failed":dirty&&validation?"Unsaved — correct invalid values":dirty&&paste.trim()?"Unsaved — finish or clear pasted list":dirty?"Unsaved changes · autosave pending":saveState==="saved"?"Saved":"Draft up to date"}</strong><span>Changes are saved as a draft only.</span></div>}
+    {editable&&draft&&saveState==="conflict"&&<div className="notice notice--error" role="alert"><p>{saveError} Your local edits have not been overwritten.</p><button type="button" className="button button--secondary" disabled={busy} onClick={()=>void reloadDraft()}>Reload server draft</button></div>}
+    {editable&&draft&&saveState==="error"&&<div className="notice notice--error" role="alert"><p>{saveError}</p><button type="button" className="button button--secondary" disabled={busy||!!validation} onClick={()=>void run(async()=>{await persist()})}>Retry save</button></div>}
+    {editable&&draft&&dirty&&validation&&<p role="alert" className="manual-help">{validation}</p>}
     {bear&&editor.status==="published"&&<p className="manual-help">{editor.bear_cycle_complete?"Complete Bear cycle published.":"Partial Bear cycle published — missing attendance remains unknown."}</p>}
     <div className="manual-session-section">
       {!single&&<div className="manual-session-nav"><h3>{bear?"Trap sessions":"Battle legions"}</h3><div className="manual-session-tabs" role="group" aria-label="Existing sessions">
         {legionBattle&&editable?<div className="legion-workspace-grid" role="group" aria-label="Battle evidence blocks">
           {definition.keys.map(key=>{const s=editor.sessions.find(item=>item.session_key===key);const status=legionReview(s);return <div className="legion-workspace-card" key={key}>
             <strong>{title(key)}</strong>
-            {(["registration","results"] as const).map(stage=><button type="button" className="button button--quiet legion-workspace-block" key={stage} aria-label={title(key)+" · "+(stage==="registration"?"Registration":"Battle results")} aria-pressed={!!s&&selected===s.id&&foundryStage===stage} disabled={!s||busy||dirty&&s.id!==selected||!!paste.trim()&&(s.id!==selected||foundryStage!==stage)} onClick={()=>s&&openLegionBlock(s.id,stage)}><span>{stage==="registration"?"Registration":"Battle results"}</span><small className={(stage==="registration"?status.registrationReady:status.rankingReady)?"legion-ready":"legion-pending"}>{stage==="registration"?status.registration:status.ranking}</small></button>)}
+            {(["registration","results"] as const).map(stage=><button type="button" className="button button--quiet legion-workspace-block" key={stage} aria-label={title(key)+" · "+(stage==="registration"?"Registration":"Battle results")} aria-pressed={!!s&&selected===s.id&&foundryStage===stage} disabled={!s||busy||saveState==="conflict"||dirty&&s.id!==selected&&(!!validation||saveState==="error")||!!paste.trim()&&(s.id!==selected||foundryStage!==stage)} onClick={()=>s&&openLegionBlock(s.id,stage)}><span>{stage==="registration"?"Registration":"Battle results"}</span><small className={(stage==="registration"?status.registrationReady:status.rankingReady)?"legion-ready":"legion-pending"}>{stage==="registration"?status.registration:status.ranking}</small></button>)}
           </div>})}
-        </div>:editor.sessions.map(s=><button key={s.id} type="button" className="button button--quiet manual-session-tab" disabled={busy||dirty} aria-pressed={selected===s.id} onClick={()=>{if(s.id===selected||!allowNavigation())return;setSelected(s.id);setDraft(s);setPaste("");setAddingSession(false)}}>{title(s.session_key)}{legionBattle&&" · "+(s.registration_complete?"Registration verified":"Registration pending")}{bear&&" · "+(hosts.find(a=>a.id===s.host_alliance_id)?.tag??"—")+" · "+s.rows.filter(bearPresent).length+" recorded"}</button>)}
-        {editable&&!calendarMode&&available.length>0&&editor.sessions.length>0&&<button type="button" className="button button--secondary manual-add-session" disabled={busy||dirty} aria-expanded={addingSession} onClick={()=>setAddingSession(v=>!v)}><Plus size={16}/>Add {sessionNoun}</button>}
+        </div>:editor.sessions.map(s=><button key={s.id} type="button" className="button button--quiet manual-session-tab" disabled={busy||saveState==="conflict"||!!paste.trim()||dirty&&(!!validation||saveState==="error")} aria-pressed={selected===s.id} onClick={()=>switchSession(s.id)}>{title(s.session_key)}{legionBattle&&" · "+(s.registration_complete?"Registration verified":"Registration pending")}{bear&&" · "+(hosts.find(a=>a.id===s.host_alliance_id)?.tag??"—")+" · "+s.rows.filter(bearPresent).length+" recorded"}</button>)}
+        {editable&&!calendarMode&&available.length>0&&editor.sessions.length>0&&<button type="button" className="button button--secondary manual-add-session" disabled={busy||dirty||saveState==="conflict"||!!paste.trim()} aria-expanded={addingSession} onClick={()=>setAddingSession(v=>!v)}><Plus size={16}/>Add {sessionNoun}</button>}
       </div></div>}
       {editable&&!calendarMode&&available.length>0&&(addingSession||!editor.sessions.length)&&<div className="manual-create-session">
         <div className="manual-create-heading"><div><h3>{single?"Initialize results":"New "+sessionNoun}</h3><p>Set the details for the new session.</p></div>{editor.sessions.length>0&&<button type="button" className="button button--quiet" aria-label="Cancel new session" disabled={busy} onClick={()=>setAddingSession(false)}><X size={16}/>Cancel</button>}</div>
         <div className="manual-session-fields">
-          {!single&&<label>{bear?"Trap number":"Legion number"}<select aria-label={bear?"Trap number":"Legion number"} value={available.includes(sessionKey)?sessionKey:available[0]} onChange={e=>setSessionKey(e.target.value)} disabled={busy||dirty}>{available.map(k=><option key={k} value={k}>{title(k)}</option>)}</select></label>}
-          {bear&&<label>Host alliance<select aria-label="Host alliance" value={host} onChange={e=>setHost(e.target.value)} disabled={busy||dirty}>{hosts.filter(a=>a.status==="active").map(a=><option key={a.id} value={a.id}>{a.tag} · {a.name}</option>)}</select></label>}
-          <label>Start UTC<input aria-label="Start UTC" type="datetime-local" value={time} onChange={e=>setTime(e.target.value)} disabled={busy||dirty}/></label>
+          {!single&&<label>{bear?"Trap number":"Legion number"}<select aria-label={bear?"Trap number":"Legion number"} value={available.includes(sessionKey)?sessionKey:available[0]} onChange={e=>setSessionKey(e.target.value)} disabled={busy||dirty||saveState==="conflict"}>{available.map(k=><option key={k} value={k}>{title(k)}</option>)}</select></label>}
+          {bear&&<label>Host alliance<select aria-label="Host alliance" value={host} onChange={e=>setHost(e.target.value)} disabled={busy||dirty||saveState==="conflict"}>{hosts.filter(a=>a.status==="active").map(a=><option key={a.id} value={a.id}>{a.tag} · {a.name}</option>)}</select></label>}
+          <label>Start UTC<input aria-label="Start UTC" type="datetime-local" value={time} onChange={e=>setTime(e.target.value)} disabled={busy||dirty||saveState==="conflict"}/></label>
         </div>
-        <button type="button" className="button button--primary" disabled={busy||dirty||!time||(bear&&!hosts.some(a=>a.id===host&&a.status==="active"))} onClick={()=>{if(!allowNavigation())return;void run(async()=>{const k=available.includes(sessionKey)?sessionKey:available[0];const v=await api.createEventSession(groupId,record.id,k,time+":00Z",bear?host:undefined);apply(v,v.sessions.find(s=>s.session_key===k)?.id)})}}>{single?"Initialize results":"Add "+title(available.includes(sessionKey)?sessionKey:available[0])}</button>
+        <button type="button" className="button button--primary" disabled={busy||dirty||saveState==="conflict"||!!paste.trim()||!time||(bear&&!hosts.some(a=>a.id===host&&a.status==="active"))} onClick={()=>{if(!allowNavigation())return;void run(async()=>{const k=available.includes(sessionKey)?sessionKey:available[0];const v=await api.createEventSession(groupId,record.id,k,time+":00Z",bear?host:undefined);apply(v,v.sessions.find(s=>s.session_key===k)?.id)})}}>{single?"Initialize results":"Add "+title(available.includes(sessionKey)?sessionKey:available[0])}</button>
       </div>}
       {draft&&<div className="manual-selected-session"><div><h3>{single?"Selected results":title(draft.session_key)}{bear&&" · "+(hosts.find(a=>a.id===draft.host_alliance_id)?.tag??"—")}</h3><p>{draft.started_at.slice(0,16).replace("T"," ")} UTC · {visibleRows.length} players{!loaded&&editable?" · Loading roster…":""}</p></div>
-        {editable&&!calendarMode&&!single&&<button type="button" className="button button--quiet manual-delete-session" disabled={busy||dirty} onClick={async()=>{if(allowNavigation()&&await confirmAction({title:"Delete session?",message:"Delete this "+title(draft.session_key)+" and all its results?",confirmLabel:"Delete session",danger:true}))void run(async()=>{await api.manageEvent(groupId,record.id,{action:"delete_session",confirmed:true,session_id:draft.id});apply(await api.eventEditor(groupId,record.id))})}}><Trash2 size={15}/>Delete {title(draft.session_key)}</button>}
+        {editable&&!calendarMode&&!single&&<button type="button" className="button button--quiet manual-delete-session" disabled={busy||dirty||saveState==="conflict"} onClick={async()=>{if(allowNavigation()&&await confirmAction({title:"Delete session?",message:"Delete this "+title(draft.session_key)+" and all its results?",confirmLabel:"Delete session",danger:true}))void run(async()=>{await api.manageEvent(groupId,record.id,{action:"delete_session",confirmed:true,session_id:draft.id});apply(await api.eventEditor(groupId,record.id))})}}><Trash2 size={15}/>Delete {title(draft.session_key)}</button>}
       </div>}
     </div>
     {draft&&<>{championship&&<div className="manual-review"><h3>Registration summary</h3><p role="status">{champSummary.registered} registered · {champSummary.notRegistered} not registered · {champSummary.unknown} unknown · {champSummary.excused} excused / no duty</p><p>{draft.roster_complete&&draft.registration_complete?"Complete registration list and event roster confirmed.":"Partial registration list — unlisted players remain unknown."}</p></div>}
@@ -327,7 +377,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
         {!championship&&missingScores.length>0&&<p className="manual-help">Enter actual points for every eligible player or publish recorded results. Missing scores never become zero.</p>}
         <p className="manual-help">By publishing complete results, you confirm the event-date roster and the complete {championship?"registration list":"results list"}.</p>
       </>}
-      <div className="manual-controls"><button className="button button--secondary" disabled={busy||!loaded||!visibleRows.length} onClick={()=>void run(save)}>Save draft</button><button className="button button--primary" disabled={busy||!loaded||!!paste.trim()||(publicationMode==="complete"?!fullPublicationReady:!partialPublicationReady)} onClick={()=>void run(publishSingle)}>{publicationMode==="complete"?"Confirm & publish":"Publish event"}</button>{dirty&&<span>Unsaved changes</span>}</div>
+      <div className="manual-controls"><button className="button button--secondary" disabled={busy||!loaded||saveState==="conflict"||!!validation||!visibleRows.length} onClick={()=>void run(save)}>Save draft</button><button className="button button--primary" disabled={busy||!loaded||saveState==="conflict"||!!validation||!!paste.trim()||(publicationMode==="complete"?!fullPublicationReady:!partialPublicationReady)} onClick={()=>void run(publishSingle)}>{publicationMode==="complete"?"Confirm & publish":"Publish event"}</button>{dirty&&<span>Unsaved changes</span>}</div>
     </div>}
     {editable&&<><div className="manual-player-tools">
       <h3>Player tools</h3><div className="manual-session-fields"><label>Find player<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name or ID"/></label>
@@ -335,22 +385,22 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
       {definition.registration&&<div className="manual-bulk-actions"><button className="button button--quiet" disabled={busy||!loaded} onClick={()=>bulk(true)}>Register all</button><button className="button button--quiet" disabled={busy||!loaded} onClick={()=>bulk(false)}>Clear registrations</button><span>{visibleRows.filter(r=>r.registration==="registered").length} registered</span></div>}
     </div>
     {legionBattle?<div className="manual-review" id="legion-evidence"><h3>{title(draft.session_key)} · {foundryStage==="registration"?"Registration":"Battle results"}</h3><p>Import or enter the evidence below. Both legions are confirmed together at publication.</p>
-    <div role="region" aria-label="Registration import" hidden={foundryStage!=="registration"}><ScreenshotImport key={draft.id+":registration"} groupId={groupId} eventId={record.id} sessionId={draft.id} disabled={busy||!loaded||dirty||foundryStage!=="registration"} onBusy={setBusy} eventType={canyon?"canyon_registration":"foundry_registration"} sessionKey={draft.session_key} players={candidates} onImport={(rows,info)=>importOcr(rows,info,"registration")}/>
+    <div role="region" aria-label="Registration import" hidden={foundryStage!=="registration"}><ScreenshotImport key={draft.id+":registration"} groupId={groupId} eventId={record.id} sessionId={draft.id} disabled={busy||!loaded||saveState==="conflict"||!!paste.trim()||dirty||foundryStage!=="registration"} onBusy={setBusy} eventType={canyon?"canyon_registration":"foundry_registration"} sessionKey={draft.session_key} players={candidates} onImport={(rows,info)=>importOcr(rows,info,"registration")}/>
     <div className="manual-controls">{(["main_count","substitute_count"] as const).map(k=><label key={k}>{k==="main_count"?"Combatants in mail":"Substitutes in mail"}<input type="number" min={0} max={k==="main_count"?30:10} step={1} disabled={busy} value={draft.foundry_details?.[k]??""} onChange={e=>change({...draft,registration_complete:false,results_complete:false,attendance_complete:false,foundry_details:{...draft.foundry_details,[k]:e.target.value===""?undefined:Number(e.target.value)}})}/></label>)}</div>
     <p>{visibleRows.filter(r=>r.registration==="registered"&&r.role==="main").length} main · {visibleRows.filter(r=>r.registration==="registered"&&r.role==="substitute").length} substitutes · {visibleRows.filter(r=>r.registration==="registered"&&!r.role).length} unresolved roles</p>
     <p className="manual-help">{draft.registration_complete?"Registration verified.":registrationCountsMatch(visibleRows,draft.foundry_details)?"Counts match. Confirm both legions at final publication.":"Check the mail counts and roles before final publication."}</p></div>
-    <div role="region" aria-label="Battle results import" hidden={foundryStage!=="results"}>{<ScreenshotImport key={draft.id+":results"} groupId={groupId} eventId={record.id} sessionId={draft.id} disabled={busy||!loaded||dirty||foundryStage!=="results"} onBusy={setBusy} eventType={canyon?"canyon_results":"foundry_results"} sessionKey={draft.session_key} players={candidates} onImport={(rows,info)=>importOcr(rows,info,"results")}/>}
+    <div role="region" aria-label="Battle results import" hidden={foundryStage!=="results"}>{<ScreenshotImport key={draft.id+":results"} groupId={groupId} eventId={record.id} sessionId={draft.id} disabled={busy||!loaded||saveState==="conflict"||!!paste.trim()||dirty||foundryStage!=="results"} onBusy={setBusy} eventType={canyon?"canyon_results":"foundry_results"} sessionKey={draft.session_key} players={candidates} onImport={(rows,info)=>importOcr(rows,info,"results")}/>}
     {foundry&&<><div className="manual-controls"><label>Battle outcome<select value={draft.foundry_details?.outcome??""} disabled={busy} onChange={e=>change({...draft,foundry_details:{...draft.foundry_details,outcome:(e.target.value||undefined) as FoundryImportInfo["outcome"]}})}><option value="">Unknown</option><option value="victory">Victory</option><option value="defeat">Defeat</option></select></label>{(["own_score","opponent_score","opponent_state","opponent_tag","opponent_name"] as const).map(k=><label key={k}>{k.replaceAll("_"," ")}<input type={k.endsWith("_score")?"number":"text"} min={0} value={draft.foundry_details?.[k]??""} disabled={busy} onChange={e=>change({...draft,foundry_details:{...draft.foundry_details,[k]:e.target.value===""?undefined:k.endsWith("_score")?Number(e.target.value):e.target.value}})}/></label>)}</div></>}
     {canyon&&draft.foundry_details?.canyon_summary&&<CanyonSummaryView summary={draft.foundry_details.canyon_summary}/>}
     <p>{visibleRows.filter(r=>(r.metrics.personal_points??0)>0).length} positive · {visibleRows.filter(r=>r.metrics.personal_points===0).length} explicit zero · {visibleRows.filter(r=>r.registration==="registered"&&r.metrics.personal_points===undefined).length} selected without results · {visibleRows.filter(r=>r.registration!=="registered"&&r.metrics.personal_points!==undefined).length} results without registration</p>
     <p className="manual-help">Ranking completeness is confirmed in the shared publication review. An actually empty ranking needs an explicit attestation there.</p></div>
-    </div>:<ScreenshotImport key={groupId+":"+record.id+":"+draft.id} groupId={groupId} eventId={record.id} sessionId={draft.id} disabled={busy||!loaded||dirty} onBusy={setBusy} eventType={record.event_type} sessionKey={draft.session_key} players={candidates} onImport={importOcr} />}
+    </div>:<ScreenshotImport key={groupId+":"+record.id+":"+draft.id} groupId={groupId} eventId={record.id} sessionId={draft.id} disabled={busy||!loaded||saveState==="conflict"||!!paste.trim()||dirty} onBusy={setBusy} eventType={record.event_type} sessionKey={draft.session_key} players={candidates} onImport={importOcr} />}
     <div className="manual-import">
       <div className="manual-import-heading"><h3>Paste a list</h3><p className="manual-help">Import a text or spreadsheet list into the selected session.</p></div>
       {definition.battle&&<label>List type<select value={pasteKind} onChange={e=>setPasteKind(e.target.value)}><option value="registration">Registered players</option><option value="main">Main players</option><option value="substitute">Substitutes</option><option value="metrics">Personal points</option></select></label>}
       <p className="manual-help">{definition.registration&&(!definition.battle||pasteKind!=="metrics")?"One player name or ID per line.":"Paste spreadsheet columns separated by tabs: player name or ID, "+definition.metrics.map(c=>c[1]).join(", ")+". "} Exact matches only; ambiguous names require ID. No changes are applied if any line fails.</p>
-      <textarea aria-label="Paste player list" rows={4} value={paste} onChange={e=>setPaste(e.target.value)} placeholder="Paste here…"/>
-      <button className="button button--secondary" disabled={busy||!loaded||!paste.trim()} onClick={importPaste}>Import list</button>
+      <textarea aria-label="Paste player list" rows={4} disabled={busy} value={paste} onChange={e=>setPaste(e.target.value)} placeholder="Paste here…"/>
+      <div className="manual-controls"><button className="button button--secondary" disabled={busy||!loaded||!paste.trim()||saveState==="conflict"} onClick={importPaste}>Import list</button>{paste.trim()&&<button type="button" className="button button--quiet" disabled={busy} onClick={()=>setPaste("")}>Clear pasted list</button>}</div>
     </div>
     {query.trim()&&<div className="manual-controls">{candidates.filter(p=>!visibleRows.some(r=>r.fid===p.fid)&&((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase())).slice(0,15).map(p=><button className="button button--quiet" key={p.fid} disabled={busy} onClick={()=>add(p)}>Add {p.nickname??p.fid}</button>)}</div>}
     </>}
@@ -366,11 +416,11 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     {editable&&showRosterReview&&<td><label><input type="checkbox" checked={row.eligibility==="no_duty"} disabled={busy||single&&!reviewedIds.has(row.fid)} onChange={e=>patchVisible(row.fid,{eligibility:e.target.checked?"no_duty":draft.roster_complete?"confirmed":"unknown",registration:championship&&row.eligibility==="no_duty"&&!e.target.checked&&row.registration==="excused"?"unknown":championship&&e.target.checked&&row.registration==="registered"?"excused":row.registration==="not_registered"?"unknown":row.registration,registered_by:championship&&e.target.checked?null:row.registered_by,attendance:row.attendance==="confirmed_absent"?"unknown":row.attendance})}/>Not eligible</label></td>}
     </tr>)}
     </tbody></table></div>
-    {editable&&!single&&<><div className="manual-controls"><button className="button button--primary" disabled={busy||!loaded||(!dirty&&draft.rows.length===0&&visibleRows.length===0)} onClick={()=>void run(save)}>Save draft</button>{dirty&&<span>Unsaved changes</span>}</div>
+    {editable&&!single&&<><div className="manual-controls"><button className="button button--primary" disabled={busy||!loaded||saveState==="conflict"||!!validation||(!dirty&&draft.rows.length===0&&visibleRows.length===0)} onClick={()=>void run(save)}>Save draft</button>{dirty&&<span>Unsaved changes</span>}</div>
     </>}
     </>}
-    {editable&&loaded&&legionBattle&&editor.sessions.length>0&&<AttendanceFinalReview key={editor.sessions.map(s=>s.id+":"+s.revision).join("|")} event={editor} candidates={candidates} allianceId={record.alliance_id} occurredOn={record.occurred_on} disabled={busy||dirty||!loaded||!!paste.trim()} hasUnsavedChanges={dirty||!!paste.trim()} publicationError={finalError} onEditLegion={jumpToLegion} onPublish={payload=>void run(async()=>{setFinalError("");try{apply(await api.publishLegionsEvent(groupId,record.id,payload),selected);onPublished();setMessage(payload.mode==="complete"?"Event published with automatic attendance.":"Recorded battle results published.")}catch(e){setFinalError(e instanceof Error?e.message:"Publication failed");throw e}})}/>}
-    {editable&&bear&&loaded&&hosts.length>0&&editor.bear_plan&&<BearCycleReview key={editor.sessions.map(s=>s.id+":"+s.revision).join("|")+JSON.stringify(editor.bear_plan.revisions)} event={editor} candidates={candidates} alliances={hosts} allianceId={record.alliance_id} occurredOn={record.occurred_on} disabled={busy||dirty||!loaded||!!paste.trim()} hasUnsavedChanges={dirty||!!paste.trim()} onPublish={payload=>void run(async()=>{apply(await api.publishBearEvent(groupId,record.id,payload),selected);onPublished();setMessage(payload.mode==="complete"?"Bear cycle finalized and published.":"Recorded attendance published. Missing attendance remains unknown.")})}/>}
+    {editable&&loaded&&legionBattle&&editor.sessions.length>0&&<AttendanceFinalReview key={editor.sessions.map(s=>s.id+":"+s.revision).join("|")} event={editor} candidates={candidates} allianceId={record.alliance_id} occurredOn={record.occurred_on} disabled={busy||dirty||saveState==="conflict"||!loaded||!!paste.trim()} hasUnsavedChanges={dirty||!!paste.trim()} publicationError={finalError} onEditLegion={jumpToLegion} onPublish={payload=>void run(async()=>{setFinalError("");try{apply(await api.publishLegionsEvent(groupId,record.id,payload),selected);onPublished();setMessage(payload.mode==="complete"?"Event published with automatic attendance.":"Recorded battle results published.")}catch(e){setFinalError(e instanceof Error?e.message:"Publication failed");throw e}})}/>}
+    {editable&&bear&&loaded&&hosts.length>0&&editor.bear_plan&&<BearCycleReview key={editor.sessions.map(s=>s.id+":"+s.revision).join("|")+JSON.stringify(editor.bear_plan.revisions)} event={editor} candidates={candidates} alliances={hosts} allianceId={record.alliance_id} occurredOn={record.occurred_on} disabled={busy||dirty||saveState==="conflict"||!loaded||!!paste.trim()} hasUnsavedChanges={dirty||!!paste.trim()} onPublish={payload=>void run(async()=>{apply(await api.publishBearEvent(groupId,record.id,payload),selected);onPublished();setMessage(payload.mode==="complete"?"Bear cycle finalized and published.":"Recorded attendance published. Missing attendance remains unknown.")})}/>}
 
     </>}
   </section>;

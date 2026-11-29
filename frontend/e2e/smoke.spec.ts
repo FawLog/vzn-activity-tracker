@@ -902,6 +902,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await expect(calendarUpload).toHaveCSS("border-radius","12px");
     await expect(calendarUpload).toHaveCSS("background-color","rgb(37, 37, 37)");
     await page.screenshot({path:testInfo.outputPath("calendar-editor-polish.png")});
+    // Calendar and history use the same autosaving session editor.
+    await workspace.getByLabel("Combatants in mail",{exact:true}).fill("0");
+    await expect(workspace.getByRole("status",{name:"Draft save status"})).toContainText("Saved");
     await workspace.getByLabel("Legion 2 start (UTC)").fill("19:00");
     const added=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/workspace"));
     await workspace.getByRole("button",{name:"Add Legion 2",exact:true}).click();
@@ -915,6 +918,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await calendar.getByRole("region",{name:"Jul 05, 2091",exact:true}).getByRole("button",{name:/Canyon Clash.*Registration.*Estimated/}).click();
     await expect(workspace.getByRole("button",{name:"Legion 1 · Registration",exact:true})).toBeVisible();
     await expect(workspace.getByRole("button",{name:"Legion 2 · Registration",exact:true})).toBeVisible();
+    await workspace.getByRole("button",{name:"Legion 1 · Registration",exact:true}).click();
+    await expect(workspace.getByLabel("Combatants in mail",{exact:true})).toHaveValue("0");
     await card.getByRole("button",{name:"Back to calendar"}).click();
     await page.unroute("**/api/v1/ocr/status");
   }
@@ -1274,6 +1279,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   ]);
   expect(saveResponse.status(), await saveResponse.text()).toBe(200);
   await expect(page.getByText("Draft saved.",{exact:true})).toBeVisible();
+  await expect(page.getByLabel("Paste player list")).toHaveValue("unknown-fid\t1");
+  await page.getByRole("button",{name:"Clear pasted list",exact:true}).click();
   await page.reload();
   await expect(page.getByLabel("Roster Scout Personal points")).toHaveValue("4500000000");
   const legionEvidence=page.getByRole("group",{name:"Legion evidence"});
@@ -1305,8 +1312,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByLabel("Roster Scout Role",{exact:true}).selectOption("main");
   await page.getByLabel("Combatants in mail",{exact:true}).fill("1");
   await page.getByLabel("Substitutes in mail",{exact:true}).fill("0");
-  await page.getByRole("button",{name:"Save draft",exact:true}).click();
-  await expect(page.getByText("Draft saved.",{exact:true})).toBeVisible();
+  // Switching to another legion flushes pending valid changes; no separate Save.
+  await page.getByRole("button",{name:"Legion 1 · Registration",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Legion 1 · Registration",exact:true})).toHaveAttribute("aria-pressed","true");
+  await page.getByRole("button",{name:"Legion 2 · Registration",exact:true}).click();
+  await expect(page.getByLabel("Combatants in mail",{exact:true})).toHaveValue("1");
+  await expect(page.getByLabel("Substitutes in mail",{exact:true})).toHaveValue("0");
   await battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true}).check();
   const confirmBattle=battlePublication.getByRole("button",{name:"Confirm & publish",exact:true});
   await expect(confirmBattle).toBeDisabled();
@@ -1514,5 +1525,96 @@ test("member access renders read-only views and denies direct mutations", async 
     await context.close();
     await page.request.delete("/api/v1/admin/member-access",{headers});
     for(const id of [draftId,publishedId])await page.request.post(root+"/events/"+id+"/manage",{headers,data:{action:"delete",confirmed:true}});
+  }
+});
+
+
+test("draft autosave is revision checked, recoverable and never publishes",async ({page},testInfo)=>{
+  const password=process.env.E2E_ADMIN_PASSWORD;
+  if(!password)throw new Error("Missing E2E admin password");
+  await page.goto("/login");
+  await page.getByLabel("Password",{exact:true}).fill(password);
+  await page.getByRole("button",{name:"Sign in",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Operational overview"})).toBeVisible();
+  const headers={"X-CSRF-Token":(await (await page.request.get("/api/v1/auth/csrf")).json()).csrf_token};
+  const groups=(await (await page.request.get("/api/v1/groups")).json()).items;
+  const group=groups.find((g:{status:string})=>g.status==="active");
+  const root="/api/v1/groups/"+group.id;
+  const aid=(await (await page.request.get(root+"/alliances")).json()).items.find((a:{alliance_type:string})=>a.alliance_type==="primary").id;
+  const dates:Record<string,string>={"desktop-1440":"2098-01-11","desktop-1280":"2098-01-12","mobile-390":"2098-01-13"};
+  const fid="e2e-roster-fid";
+  const created=await page.request.post(root+"/alliances/"+aid+"/events",{headers,data:{event_type:"alliance_mobilization",occurred_on:dates[testInfo.project.name]??"2098-01-14"}});
+  expect(created.status(),await created.text()).toBe(201);
+  const eventId=(await created.json()).id;
+  const eroot=root+"/events/"+eventId;
+  const initial=await (await page.request.get(eroot+"/editor")).json();
+  const sid=initial.sessions[0].id;
+  const surl=eroot+"/sessions/"+sid;
+  const routePattern="**"+surl;
+  try{
+    await page.goto("/events/"+eventId);
+    const points=page.getByLabel("Roster Scout Points",{exact:true});
+    const status=page.getByRole("status",{name:"Draft save status"});
+    await expect(points).toHaveValue("");
+    let requests=0;
+    let release=()=>{};
+    const gate=new Promise<void>(resolve=>{release=resolve});
+    await page.route(routePattern,async route=>{
+      requests++;
+      const payload=route.request().postDataJSON();
+      expect(payload.rows.map((r:{fid:string})=>r.fid)).toEqual([fid]);
+      expect(payload.rows[0].metrics.points).toBe(0);
+      expect(payload.results_complete).toBe(false);
+      if(requests===1){await gate;await route.fulfill({status:503,json:{error:{message:"Fixture network failure"}}});return}
+      await route.continue();
+    });
+    try{
+      await points.fill("-1");
+      await expect(status).toContainText("correct invalid values");
+      await points.fill("0");
+      await expect(status).toContainText("Saving");
+      await expect(points).toBeDisabled();
+      await expect(page.getByRole("button",{name:"Publish event",exact:true})).toBeDisabled();
+      await expect.poll(()=>requests).toBe(1);
+    }finally{release()}
+    await expect(status).toContainText("Save failed");
+    await expect(points).toHaveValue("0");
+    await page.getByRole("button",{name:"Retry save",exact:true}).click();
+    await expect(status).toContainText("Saved");
+    expect(requests).toBe(2);
+    await page.unroute(routePattern);
+    const saved=await (await page.request.get(eroot+"/editor")).json();
+    expect(saved.status).toBe("draft");
+    expect(saved.sessions[0].rows.map((r:{fid:string})=>r.fid)).toEqual([fid]);
+    expect(saved.sessions[0].rows[0].metrics.points).toBe(0);
+    expect(saved.sessions[0].revision).toBe(initial.sessions[0].revision+1);
+    await page.screenshot({path:testInfo.outputPath("autosave-saved.png")});
+    // A real concurrent write using the same API, not a mocked conflict.
+    const remote=await page.request.put(surl,{headers,data:{revision:saved.sessions[0].revision,rows:[{...saved.sessions[0].rows[0],metrics:{points:150}}]}});
+    expect(remote.status(),await remote.text()).toBe(200);
+    await points.fill("75");
+    await expect(status).toContainText("Conflict");
+    await expect(points).toHaveValue("75");
+    await expect(page.getByRole("button",{name:"Publish event",exact:true})).toBeDisabled();
+    await expect(page.getByRole("button",{name:"Save draft",exact:true})).toBeDisabled();
+    await page.screenshot({path:testInfo.outputPath("autosave-conflict.png")});
+    const actual=await (await page.request.get(eroot+"/editor")).json();
+    expect(actual.sessions[0].rows[0].metrics.points).toBe(150);
+    await page.getByRole("button",{name:"Reload server draft",exact:true}).click();
+    const dialog=page.getByRole("dialog",{name:"Reload server draft?",exact:true});
+    await dialog.getByRole("button",{name:"Reload draft",exact:true}).click();
+    await expect(points).toHaveValue("150");
+    await expect(status).toContainText("Draft up to date");
+    await points.fill("200");
+    await expect(status).toContainText("Saved");
+    const final=await (await page.request.get(eroot+"/editor")).json();
+    expect(final.status).toBe("draft");
+    expect(final.sessions[0].rows[0].metrics.points).toBe(200);
+    await page.reload();
+    await expect(points).toHaveValue("200");
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  }finally{
+    await page.unroute(routePattern);
+    await page.request.post(eroot+"/manage",{headers,data:{action:"delete",confirmed:true}});
   }
 });

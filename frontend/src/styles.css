@@ -1089,3 +1089,6 @@ td strong { color: var(--text); font-weight: 650; }
 .legion-publication details > summary { cursor:pointer; padding:6px 0; color:var(--text-soft); }
 .legion-publication .legion-evidence-row .button { white-space:normal; text-align:left; }
 @media (max-width:820px) { .legion-workspace-grid {grid-template-columns:1fr;} .legion-publication > .button {width:100%;} }
+
+.draft-save-status {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);font-size:12px;}
+.draft-save-status span {color:var(--text-soft);}

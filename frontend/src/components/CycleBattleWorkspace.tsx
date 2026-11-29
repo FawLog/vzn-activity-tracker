@@ -24,11 +24,11 @@ export function CycleBattleWorkspace({groupId,cycleId,writable,blocked,onEditing
     }).catch(e=>{if(!controller.signal.aborted)setError(e.message);});
     return ()=>controller.abort();
   },[groupId,cycleId,refresh]);
-  useNavigationGuard(Object.keys(times).length>0,busy);
+  const checkOtherGuards=useNavigationGuard(Object.keys(times).length>0,busy);
   async function start(slot:CycleWorkspaceState["slots"][number]){
     if(!data||lock.current||blocked||!writable)return;
     const time=times[slot.key]??slot.starts_at?.slice(11,16)??"";
-    if(!/^\d{2}:\d{2}$/.test(time))return;
+    if(!/^\d{2}:\d{2}$/.test(time)||!checkOtherGuards())return;
     lock.current=true;setBusy(true);onEditingChange(true);setError("");
     try{
       const result=await api.startCycleWorkspace(groupId,cycleId,slot.key,data.battle_date+"T"+time+"Z",data.revisions);

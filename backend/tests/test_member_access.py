@@ -1,3 +1,4 @@
+from publication_helpers import publish_saved
 from fastapi.testclient import TestClient
 from app.database import connection
 from app.security import token_hash
@@ -41,7 +42,7 @@ def test_member_access_is_scoped_read_only_and_revocable(authenticated_client,se
     draft_occ,draft_id,_=scheduled("2026-11-28")
     pub_occ,pub_id,sid=scheduled("2026-11-27")
     assert admin.put(root+"/events/"+pub_id+"/sessions/"+sid,json={"revision":0,"rows":[{"fid":"member-fid","nickname":"Member","registration":"registered"}]}).status_code==200
-    assert admin.post(root+"/events/"+pub_id+"/publish").status_code==200
+    assert publish_saved(admin,root+"/events/"+pub_id).status_code==200
     login=sign_in(member,MEMBER_PASSWORD)
     assert login.status_code==200,login.text
     assert login.json()["role"]=="member"
@@ -117,7 +118,7 @@ def test_member_bear_projection_keeps_raw_host_evidence_admin_only(authenticated
     sid=response.json()["sessions"][0]["id"]
     rows=[{"fid":fid,"nickname":fid,"attendance":"confirmed_present","metrics":{"damage":100}} for fid in ("primary-visitor","academy-player","unknown-home","reviewed-primary")]
     assert admin.put(eroot+"/sessions/"+sid,json={"revision":0,"rows":rows}).status_code==200
-    assert admin.post(eroot+"/publish").status_code==200
+    assert publish_saved(admin,eroot).status_code==200
     assert admin.put("/api/v1/admin/member-access",json={"group_id":gid,"password":MEMBER_PASSWORD}).status_code==200
     member=TestClient(admin.app)
     assert sign_in(member,MEMBER_PASSWORD).status_code==200
@@ -129,9 +130,9 @@ def test_member_bear_projection_keeps_raw_host_evidence_admin_only(authenticated
     assert len(admin.get(eroot+"/editor").json()["sessions"][0]["rows"])==4
     assert admin.post(eroot+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
     revision=admin.get(eroot+"/editor").json()["sessions"][0]["revision"]
-    review={"roster":["primary-visitor","reviewed-primary"],"home_alliances":{"reviewed-primary":primary},
-            "expected_sessions":1,"revisions":{sid:revision}}
-    result=admin.post(eroot+"/publish",json=review)
+    # Partial Bear review resolves a participant home without claiming full attendance.
+    assert revision>0
+    result=publish_saved(admin,eroot,homes={"reviewed-primary":primary})
     assert result.status_code==200,result.text
     data=member.get(eroot+"/editor").json()
     assert {r["fid"] for r in data["sessions"][0]["rows"]}=={"primary-visitor","reviewed-primary"}

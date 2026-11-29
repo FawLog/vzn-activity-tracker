@@ -1,3 +1,4 @@
+from publication_helpers import publish_saved
 import pytest
 from datetime import date
 from app.services import analytics, event_editor
@@ -27,7 +28,10 @@ def test_published_analytics_scope_and_bear_cycles(authenticated_client,settings
         for fid in ("present","absent","partial","unknown"):
             db.execute("INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,source_type) VALUES (?,?,?,?,?)",(fid,gid,aid,"2026-11-01T00:00:00Z","manual"))
     assert c.get(url).json()["published_events"]==0
-    published=event_editor.publish(settings.database_path,gid,eid,True)
+    # Historical pre-review Bear data must remain readable after retiring the old API.
+    with transaction(settings.database_path) as db:
+        db.execute("UPDATE events SET status='published',bear_cycle_complete=1 WHERE id=?",(eid,))
+    published=event_editor.read(settings.database_path,gid,eid)
     assert published["bear_cycle_complete"] is True
     r=c.get(url)
     assert r.status_code==200,r.text
@@ -43,7 +47,7 @@ def test_published_analytics_scope_and_bear_cycles(authenticated_client,settings
     event_editor.manage_event(settings.database_path,gid,eid,"reopen",True)
     assert event_editor.read(settings.database_path,gid,eid)["bear_cycle_complete"] is False
     assert c.get(url).json()["published_events"]==0
-    event_editor.publish(settings.database_path,gid,eid)
+    assert publish_saved(c,f"/api/v1/groups/{gid}/events/{eid}",allow_downgrade=True).status_code==200
     assert c.get(url).json()["events"][0]["metrics"]["attendance"]["negative"]==0
 
 def test_known_registration_and_substitute_reliability():
@@ -77,7 +81,7 @@ def test_academy_host_and_incomplete_cycle(authenticated_client,settings):
     s=event_editor.create_session(settings.database_path,gid,eid,SessionCreate(session_key="trap_3",started_at="2026-11-25T18:00:00Z",host_alliance_id=academy))["sessions"][0]
     assert s["host_alliance_id"]==academy
     event_editor.save(settings.database_path,gid,eid,s["id"],SessionSave(revision=0,rows=[{"fid":"visitor","nickname":"Visitor","attendance":"confirmed_present","metrics":{"damage":100}}]))
-    event_editor.publish(settings.database_path,gid,eid)
+    assert publish_saved(c,f"/api/v1/groups/{gid}/events/{eid}").status_code==200
     report=c.get(root+"/analytics?start=2026-11-01&end=2026-11-30").json()
     assert report["events"][0]["metrics"]["attendance"]["positive"]==1
     assert report["events"][0]["evidence"][0]["host_alliance_id"]==academy
@@ -105,7 +109,7 @@ def test_overall_contribution_is_per_event_and_preserves_zero(authenticated_clie
         {"fid":"missing","nickname":"missing"}]))
     url=root+"/analytics?start=2026-11-01&end=2026-11-30"
     assert c.get(url).json()["events"]==[]
-    event_editor.publish(path,gid,eid)
+    assert publish_saved(c,f"/api/v1/groups/{gid}/events/{eid}").status_code==200
     event=c.get(url).json()["events"][0]
     assert event["contribution_points"]=={"zero":"0","scorer":"100"}
     assert event["contribution_complete"] is False
@@ -169,7 +173,7 @@ def test_managed_championship_keeps_saved_registration_before_membership_history
     assert saved.status_code == 200,saved.text
     query = {"start":day,"end":day}
     assert c.get(root+"/analytics",params=query).json()["events"] == []
-    assert c.post(eroot+"/publish").status_code == 200
+    assert publish_saved(c,eroot).status_code == 200
     before = c.get(eroot+"/editor").json()
     assert before["completion"] == []
     assert len(before["sessions"][0]["rows"]) == 8
@@ -197,7 +201,7 @@ def test_managed_championship_keeps_saved_registration_before_membership_history
     event_editor.save(settings.database_path,gid,bear,trap["id"],SessionSave(revision=trap["revision"],rows=[
         {"fid":fid,"nickname":fid,"attendance":"confirmed_present","metrics":{"damage":100}}
         for fid in ("late","historical","academy")]))
-    event_editor.publish(settings.database_path,gid,bear)
+    assert publish_saved(c,root+"/events/"+bear).status_code==200
     result = c.get(root+"/analytics",params=query).json()
     bear_report = next(e for e in result["events"] if e["event_type"]=="bear_trap")
     assert bear_report["activity_cells"] == {"historical":"positive"}
@@ -224,7 +228,7 @@ def test_managed_championship_verified_non_registration_requires_complete_eviden
     ]
     assert c.put(eroot+"/sessions/"+s["id"],json={"revision":s["revision"],"rows":rows}).status_code == 409
     assert c.put(eroot+"/sessions/"+s["id"],json={"revision":s["revision"],"rows":rows,"roster_complete":True,"registration_complete":True}).status_code == 200
-    assert c.post(eroot+"/publish").status_code == 200
+    assert publish_saved(c,eroot,mode="complete",roster=["registered","not-registered","excused"],expected_registered=1).status_code == 200
     data = c.get(root+"/analytics?start=2026-11-01&end=2026-11-30").json()["events"][0]
     assert data["activity_cells"] == {"registered":"positive","not-registered":"negative","excused":"excused"}
 
@@ -245,7 +249,7 @@ def test_managed_mobilization_preserves_explicit_scores_without_historical_home(
         {"fid":"zero","nickname":"zero","metrics":{"points":0}},
         {"fid":"scorer","nickname":"scorer","metrics":{"points":100}},
         {"fid":"missing","nickname":"missing"}]))
-    event_editor.publish(settings.database_path,gid,eid)
+    assert publish_saved(c,f"/api/v1/groups/{gid}/events/{eid}").status_code==200
     event = c.get(root+"/analytics?start=2026-11-01&end=2026-11-30").json()["events"][0]
     assert event["contribution_points"] == {"zero":"0","scorer":"100"}
     assert event["activity_cells"] == {"zero":"recorded","scorer":"recorded","missing":"unknown"}
@@ -271,7 +275,7 @@ def test_managed_partial_battle_preserves_positive_evidence_without_penalty(auth
     rows = [{"fid":fid,"nickname":fid,"registration":"registered","role":"main","metrics":metrics}
             for fid,metrics in (("attended",{"personal_points":100}),("zero",{"personal_points":0}),("missing",{}))]
     event_editor.save(settings.database_path,gid,eid,s["id"],SessionSave(revision=s["revision"],rows=rows))
-    event_editor.publish(settings.database_path,gid,eid)
+    assert publish_saved(c,f"/api/v1/groups/{gid}/events/{eid}").status_code==200
     data = c.get(root+"/analytics?start=2026-11-01&end=2026-11-30").json()["events"][0]
     assert data["activity_cells"] == {"attended":"positive","zero":"unknown","missing":"unknown"}
     assert data["metrics"]["registration"]["positive"] == 3

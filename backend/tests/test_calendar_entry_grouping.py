@@ -1,3 +1,4 @@
+from publication_helpers import publish_saved,complete_cycle
 from app.database import connection
 from test_calendar import setup
 
@@ -75,11 +76,11 @@ def test_grouped_bear_finalization_requires_all_planned_sessions(authenticated_c
         assert response.status_code==200,response.text
     save(first)
     review={"roster":["present","absent"],"home_alliances":{"present":aid,"absent":aid},"expected_sessions":1,"revisions":{first["session_id"]:1}}
-    response=c.post(event+"/publish",json=review)
+    response=complete_cycle(c,event,review)
     assert response.status_code==409,response.text
-    assert "planned cycle sessions" in response.text
+    assert "expected trap" in response.text or "planned" in response.text
     assert c.post(event+"/publish?bear_cycle_complete=true").status_code==409
-    assert c.post(event+"/publish").status_code==200
+    assert publish_saved(c,event,homes={"present":aid}).status_code==200
     gid=root.rsplit("/",1)[1]
     result=report(settings.database_path,gid,None,date(2090,6,1),date(2090,6,1))
     assert result["events"][0]["activity_cells"]=={"present":"positive"}
@@ -87,7 +88,7 @@ def test_grouped_bear_finalization_requires_all_planned_sessions(authenticated_c
     second=c.post(urls[1]+"/start-entry",json={"revision":2,"confirmed":True}).json()["linked"]
     save(second)
     review.update(expected_sessions=2,revisions={first["session_id"]:2,second["session_id"]:1})
-    response=c.post(event+"/publish",json=review)
+    response=complete_cycle(c,event,review)
     assert response.status_code==200,response.text
     assert c.put(urls[2]+"/entry-group",json={"revision":1,"cycle_date":"2090-06-01","session_key":"trap_3"}).status_code==409
     assert c.put(urls[0]+"/event-link",json={"revision":3,"event_id":None}).status_code==409

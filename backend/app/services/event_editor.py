@@ -7,7 +7,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 from ..database import connection, transaction
-from .alliance_scope import managed_bear_fids, resolve_alliance_scope
+from .alliance_scope import managed_bear_fids, managed_roster_condition, resolve_alliance_scope
 
 SESSION_KEYS = {
     "alliance_mobilization": {"main"},
@@ -473,6 +473,12 @@ def publish_single(path, group_id, event_id, payload: SinglePublication):
                 (group_id,event["alliance_id"],event["occurred_on"],event["occurred_on"]))}
             if roster & conflicts:
                 raise ValueError("Reviewed roster conflicts with historical primary membership")
+            condition, args = managed_roster_condition("tracked", event["alliance_id"])
+            tracked = {r["player_fid"] for r in db.execute(
+                f"SELECT player_fid FROM player_group_profiles pgp WHERE group_id=? AND {condition}",
+                (group_id,*args))}
+            if not roster <= tracked:
+                raise ValueError("Resolve untracked technical players before confirming a complete primary roster")
         if kind == "alliance_championship":
             registered = {r.fid for r in rows.values() if r.registration == "registered" and r.eligibility != "no_duty"}
             if complete and (payload.expected_registered != len(registered) or not registered <= roster):

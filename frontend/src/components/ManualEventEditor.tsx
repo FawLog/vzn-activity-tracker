@@ -55,6 +55,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const [host,setHost]=useState(record.alliance_id);
   useEffect(()=>{if(record.event_type==="bear_trap")api.alliances(groupId).then(v=>setHosts(v.items.filter(a=>a.status==="active"))).catch(e=>setError(String(e.message)))},[groupId,record.event_type]);
   const [candidates,setCandidates]=useState<Player[]>([]);
+  const [trackedIds,setTrackedIds]=useState<Set<string>>(new Set());
   const [query,setQuery]=useState("");
   const [loaded,setLoaded]=useState(false);
   const [paste,setPaste]=useState("");
@@ -99,10 +100,18 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
         items.push(...result.items);
         if(items.length>=result.total || !result.items.length)break;
       }
-      if(active){setCandidates(items);setLoaded(true)}
+      const tracked=new Set<string>();
+      if(single){
+        for(let offset=0;;offset+=100){
+          const result=await api.players(groupId,"","nickname","asc",{mode:"tracked"},100,offset);
+          for(const player of result.items)tracked.add(player.fid);
+          if(offset+result.items.length>=result.total||!result.items.length)break;
+        }
+      }
+      if(active){setCandidates(items);setTrackedIds(tracked);setLoaded(true)}
     })().catch(e=>{if(active)setError(e instanceof Error?e.message:"Unable to load roster")});
     return ()=>{active=false};
-  },[groupId]);
+  },[groupId,single]);
   const blank=(p:Player):ManualRow=>({fid:p.fid,nickname:p.nickname??p.fid,eligibility:"unknown",registration:"unknown",role:null,registered_by:null,attendance:"unknown",metrics:{}});
   const historical=editor?.historical_homes??{};
   const currentRoster=candidates.filter(p=>historical[p.fid]===record.alliance_id||!historical[p.fid]&&p.primary_alliance_id===record.alliance_id&&p.group_status==="active");
@@ -112,7 +121,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const displayRows=showExcluded?visibleRows:visibleRows.filter(r=>!excludedIds.has(r.fid));
   const champSummary=championshipSummary(visibleRows,!!draft?.roster_complete&&!!draft?.registration_complete);
   const proposedIds=new Set(currentRoster.map(p=>p.fid));
-  const reviewedRoster=visibleRows.filter(r=>(!historical[r.fid]||historical[r.fid]===record.alliance_id)&&(rosterOverrides[r.fid]??(proposedIds.has(r.fid)||r.eligibility==="confirmed"||r.eligibility==="no_duty"))).map(r=>r.fid);
+  const reviewedRoster=visibleRows.filter(r=>trackedIds.has(r.fid)&&(!historical[r.fid]||historical[r.fid]===record.alliance_id)&&(rosterOverrides[r.fid]??(proposedIds.has(r.fid)||r.eligibility==="confirmed"||r.eligibility==="no_duty"))).map(r=>r.fid);
   const reviewedIds=new Set(reviewedRoster);
   const fullChampSummary=championshipSummary(visibleRows.filter(r=>reviewedIds.has(r.fid)),true);
   const scoredRows=visibleRows.filter(r=>r.metrics.points!==undefined);
@@ -295,9 +304,9 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
       </fieldset>
       {publicationMode==="complete"&&<>
         {championship&&<label>Registered in game<input type="number" min={0} max={500} step={1} value={expectedRegistered} disabled={busy} onChange={e=>setExpectedRegistered(e.target.value)}/></label>}
-        <p>Review the event-date roster using the table below. The proposed roster is not historical proof.</p>
+        <p>Review the event-date roster using the table below. The proposed roster is not historical proof. Only tracked primary players without a known conflicting home can be included.</p>
         <p role="status">{reviewedRoster.length} reviewed players{championship?" · "+fullChampSummary.registered+" registered · "+fullChampSummary.notRegistered+" would be not registered · "+fullChampSummary.excused+" excused / no duty":" · "+missingScores.length+" missing eligible scores"}</p>
-        {outsideEvidence.length>0&&<p role="alert">{outsideEvidence.length} players with recorded evidence are outside the reviewed roster. Resolve the roster or publish partial results.</p>}
+        {outsideEvidence.length>0&&<p role="alert">{outsideEvidence.length} players with recorded evidence are outside the reviewed roster. Resolve the roster or publish partial results: {outsideEvidence.map(r=>r.nickname).join(", ")}.</p>}
         {championship&&expectedRegistered!==""&&Number(expectedRegistered)!==fullChampSummary.registered&&<p role="alert">Game registration count does not match the reviewed registered players.</p>}
         {!championship&&missingScores.length>0&&<p className="manual-help">Enter actual points for every eligible player or publish recorded results. Missing scores never become zero.</p>}
         <p className="manual-help">By publishing complete results, you confirm the event-date roster and the complete {championship?"registration list":"results list"}.</p>
@@ -336,7 +345,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     {definition.battle&&<td>{selectField(row,"role")}</td>}
     {definition.attendance&&(definition.battle||review||!editable)&&<td>{selectField(row,"attendance")}</td>}
     {definition.metrics.map(([key,label])=><td key={key}><input type="number" min={0} max={Number.MAX_SAFE_INTEGER} step={1} aria-label={row.nickname+" "+label} disabled={!editable||busy} value={row.metrics[key]??""} onChange={e=>{const next=metricPatch(row,key,e.target.value);if(definition.attendance&&Number(e.target.value)>0)next.attendance="confirmed_present";patchVisible(row.fid,next)}}/></td>)}
-    {editable&&single&&showRosterReview&&<td><input type="checkbox" aria-label={row.nickname+" in event roster"} checked={reviewedIds.has(row.fid)} disabled={busy||!!historical[row.fid]&&historical[row.fid]!==record.alliance_id} onChange={e=>setRosterOverrides(old=>({...old,[row.fid]:e.target.checked}))}/></td>}
+    {editable&&single&&showRosterReview&&<td><input type="checkbox" aria-label={row.nickname+" in event roster"} checked={reviewedIds.has(row.fid)} disabled={busy||!trackedIds.has(row.fid)||!!historical[row.fid]&&historical[row.fid]!==record.alliance_id} onChange={e=>setRosterOverrides(old=>({...old,[row.fid]:e.target.checked}))}/></td>}
     {editable&&showRosterReview&&<td><label><input type="checkbox" checked={row.eligibility==="no_duty"} disabled={busy||single&&!reviewedIds.has(row.fid)} onChange={e=>patchVisible(row.fid,{eligibility:e.target.checked?"no_duty":draft.roster_complete?"confirmed":"unknown",registration:championship&&row.eligibility==="no_duty"&&!e.target.checked&&row.registration==="excused"?"unknown":championship&&e.target.checked&&row.registration==="registered"?"excused":row.registration==="not_registered"?"unknown":row.registration,registered_by:championship&&e.target.checked?null:row.registered_by,attendance:row.attendance==="confirmed_absent"?"unknown":row.attendance})}/>Not eligible</label></td>}
     </tr>)}
     </tbody></table></div>

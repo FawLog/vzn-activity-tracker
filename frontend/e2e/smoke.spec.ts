@@ -1297,11 +1297,22 @@ test("member access renders read-only views and denies direct mutations", async 
   const context=await browser.newContext({baseURL:testInfo.project.use.baseURL,viewport:page.viewportSize()??undefined});
   const viewer=await context.newPage();
   try{
-    const session=await page.request.get(root+"/events/"+publishedId+"/editor");
-    expect(session.status()).toBe(200);
-    const sid=(await session.json()).sessions[0].id;
-    expect((await page.request.put(root+"/events/"+publishedId+"/sessions/"+sid,{headers,data:{revision:0,rows:[{fid,nickname,registration:"registered"}]}})).status()).toBe(200);
-    expect((await page.request.post(root+"/events/"+publishedId+"/publish",{headers})).status()).toBe(200);
+    // Publish unsaved Championship edits directly from the simplified editor.
+    // The existing member flow still verifies the actual published result.
+    await page.goto("/events/"+publishedId);
+    const publish=page.getByRole("button",{name:"Publish event",exact:true});
+    await expect(publish).toBeDisabled();
+    await expect(page.getByRole("radio",{name:"Publish recorded results",exact:true})).toBeChecked();
+    await expect(page.getByRole("button",{name:"Review completeness",exact:true})).toHaveCount(0);
+    await page.getByLabel(nickname+" Registered",{exact:true}).check();
+    await expect(publish).toBeEnabled();
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await page.screenshot({path:testInfo.outputPath("championship-single-publication.png")});
+    await publish.click();
+    await expect.poll(async()=> (await (await page.request.get(root+"/events/"+publishedId)).json()).status).toBe("published");
+    await expect(page.getByRole("button",{name:"Publish event",exact:true})).toHaveCount(0);
+    const stored=await (await page.request.get(root+"/events/"+publishedId+"/editor")).json();
+    expect(stored.sessions[0].rows.find((r:{fid:string})=>r.fid===fid).registration).toBe("registered");
     await page.goto("/admin?mode=access");
     await expect(page.getByRole("heading",{name:"Member access",exact:true})).toBeVisible();
     await expect(page.locator(".app-shell.admin-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");

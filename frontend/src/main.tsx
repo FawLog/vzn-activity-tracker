@@ -8,6 +8,7 @@ import "./overview-theme.css";
 import "./calendar-theme.css";
 import "./players-theme.css";
 import "./activity-theme.css";
+import "./rankings-theme.css";
 
 function SessionWorkspace(){
   const {role}=useAuth();

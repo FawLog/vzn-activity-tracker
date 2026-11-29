@@ -1,7 +1,7 @@
-/* Approved charcoal theme shared by Overview, Calendar, Players, Activity and player dialogs. Route-specific rules remain scoped.
+/* Approved charcoal theme shared by Overview, Calendar, Players, Activity, Rankings and player dialogs. Route-specific rules remain scoped.
  * Retain native selects, keyboard interaction, data semantics and table scrolling.
  */
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) {
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) {
   --bg:#141414; --bg-deep:#101010; --sidebar:#1b1b1b;
   --surface:#1d1d1d; --surface-raised:#252525; --surface-hover:#292929;
   --line:#393939; --line-soft:#303030;
@@ -13,199 +13,199 @@
   --shadow:0 12px 32px rgb(0 0 0 / 24%);
   color:var(--text); background:var(--bg); color-scheme:dark;
 }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .workspace { background:var(--bg); grid-template-rows:auto 1fr auto; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .sidebar { background:var(--sidebar); padding:22px 14px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .sidebar__rule { margin:22px 4px 14px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .brand__mark,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .brand__copy strong { color:var(--cyan); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .nav-item { min-height:46px; font-size:14px; font-weight:550; border-radius:var(--radius); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .nav-item svg { color:var(--muted); flex-shrink:0; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .nav-item:hover { background:var(--surface-hover); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .nav-item--selected { color:var(--text); background:#20354e; border-color:#315374; box-shadow:none; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .nav-item--selected svg { color:var(--cyan); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .context-mark { border-radius:var(--radius-sm); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar { background:var(--bg); min-height:68px; padding:12px 24px; gap:12px; flex-wrap:wrap; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar__workspace-tools { flex:1 1 540px; gap:12px; min-width:0; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar__actions { gap:10px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .context-select { font-size:11px; text-transform:none; letter-spacing:0; gap:6px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .context-select select { max-width:180px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .member-access-label { color:var(--text-soft); background:var(--surface-raised); border:1px solid var(--line); border-radius:999px; padding:5px 10px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .statusbar { color:var(--muted); background:var(--bg); font-size:11px; gap:10px 20px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .system-state i,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .statusbar i { box-shadow:none; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .production-version .version-refresh { border-radius:var(--radius); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .utility-button { border-radius:var(--radius); min-height:44px; padding:0 10px; font-size:12px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .utility-button:hover { background:var(--surface-hover); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .workspace { background:var(--bg); grid-template-rows:auto 1fr auto; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .sidebar { background:var(--sidebar); padding:22px 14px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .sidebar__rule { margin:22px 4px 14px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .brand__mark,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .brand__copy strong { color:var(--cyan); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .nav-item { min-height:46px; font-size:14px; font-weight:550; border-radius:var(--radius); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .nav-item svg { color:var(--muted); flex-shrink:0; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .nav-item:hover { background:var(--surface-hover); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .nav-item--selected { color:var(--text); background:#20354e; border-color:#315374; box-shadow:none; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .nav-item--selected svg { color:var(--cyan); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .context-mark { border-radius:var(--radius-sm); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar { background:var(--bg); min-height:68px; padding:12px 24px; gap:12px; flex-wrap:wrap; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar__workspace-tools { flex:1 1 540px; gap:12px; min-width:0; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar__actions { gap:10px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .context-select { font-size:11px; text-transform:none; letter-spacing:0; gap:6px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .context-select select { max-width:180px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .member-access-label { color:var(--text-soft); background:var(--surface-raised); border:1px solid var(--line); border-radius:999px; padding:5px 10px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .statusbar { color:var(--muted); background:var(--bg); font-size:11px; gap:10px 20px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .system-state i,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .statusbar i { box-shadow:none; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .production-version .version-refresh { border-radius:var(--radius); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .utility-button { border-radius:var(--radius); min-height:44px; padding:0 10px; font-size:12px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .utility-button:hover { background:var(--surface-hover); }
 
 /* Same control appearance and dimensions across every overview section. */
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) select,
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])) {
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) select,
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])) {
   color:var(--text); background-color:var(--surface-raised); border:1px solid var(--line);
   border-radius:var(--radius); min-height:44px; padding:10px 12px; font-size:14px; line-height:1.35;
 }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) select { cursor:pointer; padding-right:24px; color-scheme:dark; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) select option { background:var(--surface-raised); color:var(--text); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) select:hover,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) input:hover { border-color:#606060; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) input::placeholder { color:var(--muted); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) :is(input,select,button,a,summary):focus-visible { outline:2px solid var(--cyan-bright); outline-offset:3px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .global-search { height:44px; min-width:0; flex:1 1 180px; border-radius:var(--radius); background:var(--surface-raised); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .global-search input { padding:0; border:0; background:transparent; min-height:0; font-size:13px; outline:none; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .global-search:focus-within { outline:2px solid var(--cyan-bright); outline-offset:2px; box-shadow:none; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .global-search kbd { border-color:var(--line); color:var(--muted); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .button { border-radius:var(--radius); min-height:44px; font-size:13px; font-weight:650; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .button--primary { background:var(--action); color:#fff; border-color:var(--action-line); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .button--primary:hover:not(:disabled) { background:var(--action-hover); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .button--secondary,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .button--quiet { background:var(--surface-raised); color:var(--text); border-color:#474747; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .button--secondary:hover:not(:disabled),:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .button--quiet:hover:not(:disabled) { background:#303030; border-color:var(--cyan); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .button--quiet { padding:8px 12px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .button:disabled { cursor:not-allowed; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) select { cursor:pointer; padding-right:24px; color-scheme:dark; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) select option { background:var(--surface-raised); color:var(--text); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) select:hover,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) input:hover { border-color:#606060; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) input::placeholder { color:var(--muted); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) :is(input,select,button,a,summary):focus-visible { outline:2px solid var(--cyan-bright); outline-offset:3px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .global-search { height:44px; min-width:0; flex:1 1 180px; border-radius:var(--radius); background:var(--surface-raised); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .global-search input { padding:0; border:0; background:transparent; min-height:0; font-size:13px; outline:none; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .global-search:focus-within { outline:2px solid var(--cyan-bright); outline-offset:2px; box-shadow:none; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .global-search kbd { border-color:var(--line); color:var(--muted); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .button { border-radius:var(--radius); min-height:44px; font-size:13px; font-weight:650; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .button--primary { background:var(--action); color:#fff; border-color:var(--action-line); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .button--primary:hover:not(:disabled) { background:var(--action-hover); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .button--secondary,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .button--quiet { background:var(--surface-raised); color:var(--text); border-color:#474747; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .button--secondary:hover:not(:disabled),:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .button--quiet:hover:not(:disabled) { background:#303030; border-color:var(--cyan); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .button--quiet { padding:8px 12px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .button:disabled { cursor:not-allowed; }
 
 /* Overview hierarchy: real group counts, selected alliance observation, operations, then detail. */
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-page { width:min(1440px,100%); padding:24px 24px 40px; --panel-inset:20px; --panel-gap:18px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .page-header { padding-bottom:0; border:0; margin-bottom:22px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .page-header h1 { font-size:clamp(28px,3vw,36px); letter-spacing:-.03em; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .page-header p { color:var(--muted); font-size:14px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr)); gap:14px; margin-bottom:16px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-kpi { display:flex; align-items:flex-start; gap:14px; min-width:0; padding:18px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-kpi > div:last-child { min-width:0; display:grid; gap:5px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-kpi small { color:var(--text-soft); font-size:13px; font-weight:550; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-kpi strong { font-size:29px; line-height:1.15; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-kpi span { color:var(--muted); font-size:12px; line-height:1.4; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-kpi-icon { display:grid; place-items:center; width:44px; height:44px; flex:0 0 44px; border-radius:var(--radius); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .tone-blue { background:#20354e; color:var(--cyan); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .tone-green { background:#203b2c; color:var(--green); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .tone-amber { background:#423321; color:var(--amber); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .tone-neutral { background:#303030; color:var(--muted); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-shortcuts { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:18px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-shortcuts .button { gap:9px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .data-panel { border-radius:var(--radius-lg); background:var(--surface); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .section-header { padding:18px var(--panel-inset); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .section-header h2 { font-size:18px; line-height:1.3; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .section-header p { color:var(--muted); font-size:12px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .section-header .button { font-size:12px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .alliance-identity { padding:16px var(--panel-inset); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .alliance-identity strong { font-size:21px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .alliance-intelligence .stats-grid > div { background:var(--surface); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .alliance-intelligence .stats-grid small { color:var(--text-soft); font-size:12px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .alliance-intelligence .stats-grid .power-delta.delta-up { color:var(--green); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .alliance-intelligence .stats-grid .power-delta.delta-down { color:var(--red); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .alliance-intelligence .power-delta small { color:var(--muted); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .foundation-banner { min-height:0; margin:18px 0; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .foundation-banner::after { display:none; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .foundation-banner__content { width:100%; padding:18px var(--panel-inset); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .foundation-banner h2 { font-size:18px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .foundation-banner p { margin:0; color:var(--muted); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-operational-grid { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); align-items:start; gap:18px; margin:18px 0; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-operational-grid > * { min-width:0; margin:0; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-events { padding:0; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-controls { padding:14px var(--panel-inset); margin:0; align-items:flex-end; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-controls label { color:var(--muted); flex:1 1 190px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-controls select { width:100%; min-width:0; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-list { margin:0 var(--panel-inset); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-row { padding:12px 4px; min-height:70px; border-radius:var(--radius); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-name strong,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-time strong { font-size:14px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-name small,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-time small { font-size:12px; color:var(--muted); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-time .upcoming-estimated { color:var(--amber); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-time .upcoming-confirmed { color:var(--green); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-events > p,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-unavailable { padding:12px var(--panel-inset); margin:0; font-size:13px; color:var(--muted); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-events > p[role=alert] { color:var(--red); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-panel { margin:18px 0 0; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-panel .analytics-summary { background:var(--line-soft); border-color:var(--line); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-summary > div { padding:16px var(--panel-inset); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-summary strong { font-size:26px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-summary small { color:var(--text-soft); line-height:1.4; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-panel .activity-toolbar { gap:12px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .activity-toolbar label { color:var(--muted); font-size:12px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .activity-toolbar input,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .activity-toolbar select { background:var(--surface-raised); min-height:44px; border-radius:var(--radius); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-note,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-legend { color:var(--text-soft); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overall-overview-totals { border-radius:var(--radius); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .coverage-covered strong { color:var(--green); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .coverage-provisional strong { color:var(--amber); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .coverage-unknown strong { color:var(--muted); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overall-distribution-track { height:12px; border-radius:999px; background:#333; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overall-distribution-track .distribution-fill { background:#609be0; border-radius:inherit; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-trend svg text { fill:var(--muted); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-trend svg .grid-line { stroke:var(--line); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-trend svg .data-line { stroke:var(--cyan); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-trend svg .data-point { fill:var(--cyan); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) table { font-size:13px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) th { color:var(--muted); background:var(--surface-raised); font-size:11px; text-transform:none; letter-spacing:0; height:42px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) td { color:var(--text-soft); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .table-link { color:var(--text); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .table-link:hover { color:var(--cyan); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-heatmap th:first-child { background:var(--surface-raised); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-heatmap td:first-child { background:var(--surface); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-heatmap .heat-cell { border-radius:7px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .heat-positive { background:#235337; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .heat-negative,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .heat-no_show { background:#71343a; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .heat-excused,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .heat-not_registered { background:#5c4728; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .heat-unknown { background:#3b3b3f; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .heat-mixed,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .heat-present_no_show { background:#6b482d; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .heat-recorded { background:#284b72; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .activity-positive { color:var(--green); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .activity-negative { color:var(--red); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .activity-excused { color:var(--amber); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .activity-unknown,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .activity-cell small { color:var(--muted); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .status { border-radius:999px; font-size:11px; padding:5px 9px; white-space:nowrap; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .status--published { background:#203b2c; color:var(--green); border-color:#33563e; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .status--draft { background:#423321; color:var(--amber); border-color:#5e482a; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .empty-state--compact { min-height:150px; padding:24px var(--panel-inset); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .empty-state > svg { color:var(--muted); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .empty-state p { font-size:13px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .loading-state { min-height:150px; font-size:13px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .loading-state__line { background:var(--line); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .error-state { border-radius:var(--radius); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .player-quick-view { border-radius:var(--radius-lg); }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .player-quick-view::backdrop { background:rgb(0 0 0 / 75%); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-page { width:min(1440px,100%); padding:24px 24px 40px; --panel-inset:20px; --panel-gap:18px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .page-header { padding-bottom:0; border:0; margin-bottom:22px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .page-header h1 { font-size:clamp(28px,3vw,36px); letter-spacing:-.03em; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .page-header p { color:var(--muted); font-size:14px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr)); gap:14px; margin-bottom:16px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-kpi { display:flex; align-items:flex-start; gap:14px; min-width:0; padding:18px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-kpi > div:last-child { min-width:0; display:grid; gap:5px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-kpi small { color:var(--text-soft); font-size:13px; font-weight:550; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-kpi strong { font-size:29px; line-height:1.15; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-kpi span { color:var(--muted); font-size:12px; line-height:1.4; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-kpi-icon { display:grid; place-items:center; width:44px; height:44px; flex:0 0 44px; border-radius:var(--radius); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .tone-blue { background:#20354e; color:var(--cyan); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .tone-green { background:#203b2c; color:var(--green); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .tone-amber { background:#423321; color:var(--amber); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .tone-neutral { background:#303030; color:var(--muted); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-shortcuts { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:18px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-shortcuts .button { gap:9px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .data-panel { border-radius:var(--radius-lg); background:var(--surface); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .section-header { padding:18px var(--panel-inset); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .section-header h2 { font-size:18px; line-height:1.3; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .section-header p { color:var(--muted); font-size:12px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .section-header .button { font-size:12px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .alliance-identity { padding:16px var(--panel-inset); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .alliance-identity strong { font-size:21px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .alliance-intelligence .stats-grid > div { background:var(--surface); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .alliance-intelligence .stats-grid small { color:var(--text-soft); font-size:12px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .alliance-intelligence .stats-grid .power-delta.delta-up { color:var(--green); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .alliance-intelligence .stats-grid .power-delta.delta-down { color:var(--red); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .alliance-intelligence .power-delta small { color:var(--muted); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .foundation-banner { min-height:0; margin:18px 0; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .foundation-banner::after { display:none; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .foundation-banner__content { width:100%; padding:18px var(--panel-inset); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .foundation-banner h2 { font-size:18px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .foundation-banner p { margin:0; color:var(--muted); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-operational-grid { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); align-items:start; gap:18px; margin:18px 0; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-operational-grid > * { min-width:0; margin:0; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-events { padding:0; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-controls { padding:14px var(--panel-inset); margin:0; align-items:flex-end; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-controls label { color:var(--muted); flex:1 1 190px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-controls select { width:100%; min-width:0; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-list { margin:0 var(--panel-inset); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-row { padding:12px 4px; min-height:70px; border-radius:var(--radius); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-name strong,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-time strong { font-size:14px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-name small,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-time small { font-size:12px; color:var(--muted); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-time .upcoming-estimated { color:var(--amber); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-time .upcoming-confirmed { color:var(--green); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-events > p,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-unavailable { padding:12px var(--panel-inset); margin:0; font-size:13px; color:var(--muted); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-events > p[role=alert] { color:var(--red); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-panel { margin:18px 0 0; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-panel .analytics-summary { background:var(--line-soft); border-color:var(--line); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-summary > div { padding:16px var(--panel-inset); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-summary strong { font-size:26px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-summary small { color:var(--text-soft); line-height:1.4; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-panel .activity-toolbar { gap:12px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .activity-toolbar label { color:var(--muted); font-size:12px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .activity-toolbar input,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .activity-toolbar select { background:var(--surface-raised); min-height:44px; border-radius:var(--radius); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-note,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-legend { color:var(--text-soft); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overall-overview-totals { border-radius:var(--radius); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .coverage-covered strong { color:var(--green); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .coverage-provisional strong { color:var(--amber); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .coverage-unknown strong { color:var(--muted); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overall-distribution-track { height:12px; border-radius:999px; background:#333; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overall-distribution-track .distribution-fill { background:#609be0; border-radius:inherit; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-trend svg text { fill:var(--muted); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-trend svg .grid-line { stroke:var(--line); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-trend svg .data-line { stroke:var(--cyan); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-trend svg .data-point { fill:var(--cyan); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) table { font-size:13px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) th { color:var(--muted); background:var(--surface-raised); font-size:11px; text-transform:none; letter-spacing:0; height:42px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) td { color:var(--text-soft); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .table-link { color:var(--text); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .table-link:hover { color:var(--cyan); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-heatmap th:first-child { background:var(--surface-raised); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-heatmap td:first-child { background:var(--surface); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-heatmap .heat-cell { border-radius:7px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .heat-positive { background:#235337; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .heat-negative,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .heat-no_show { background:#71343a; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .heat-excused,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .heat-not_registered { background:#5c4728; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .heat-unknown { background:#3b3b3f; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .heat-mixed,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .heat-present_no_show { background:#6b482d; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .heat-recorded { background:#284b72; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .activity-positive { color:var(--green); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .activity-negative { color:var(--red); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .activity-excused { color:var(--amber); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .activity-unknown,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .activity-cell small { color:var(--muted); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .status { border-radius:999px; font-size:11px; padding:5px 9px; white-space:nowrap; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .status--published { background:#203b2c; color:var(--green); border-color:#33563e; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .status--draft { background:#423321; color:var(--amber); border-color:#5e482a; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .empty-state--compact { min-height:150px; padding:24px var(--panel-inset); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .empty-state > svg { color:var(--muted); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .empty-state p { font-size:13px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .loading-state { min-height:150px; font-size:13px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .loading-state__line { background:var(--line); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .error-state { border-radius:var(--radius); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .player-quick-view { border-radius:var(--radius-lg); }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .player-quick-view::backdrop { background:rgb(0 0 0 / 75%); }
 @media(max-width:1150px) {
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-operational-grid { grid-template-columns:minmax(0,1fr); }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-operational-grid { grid-template-columns:minmax(0,1fr); }
 }
 @media(max-width:820px) {
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:10px; padding:12px 14px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar__mobile-brand { min-width:0; margin:0; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar__menu { width:44px; height:44px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar__actions { grid-column:3; grid-row:1; margin:0; gap:6px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar__actions .system-state { display:none; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar__workspace-tools { grid-column:1/-1; grid-row:2; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); max-width:none; overflow:visible; gap:10px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .context-select { display:grid; gap:4px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .context-select span { display:block; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .context-select select { width:100%; max-width:none; min-width:0; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .global-search { grid-column:1/-1; display:flex; width:100%; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .global-search input { font-size:16px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-page { padding:20px 14px 32px; --panel-inset:14px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .brand--compact .brand__copy { display:grid; gap:2px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .brand--compact .brand__copy > span { font-size:10px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .brand--compact .brand__mark { display:none; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:10px; padding:12px 14px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar__mobile-brand { min-width:0; margin:0; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar__menu { width:44px; height:44px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar__actions { grid-column:3; grid-row:1; margin:0; gap:6px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar__actions .system-state { display:none; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar__workspace-tools { grid-column:1/-1; grid-row:2; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); max-width:none; overflow:visible; gap:10px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .context-select { display:grid; gap:4px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .context-select span { display:block; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .context-select select { width:100%; max-width:none; min-width:0; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .global-search { grid-column:1/-1; display:flex; width:100%; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .global-search input { font-size:16px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-page { padding:20px 14px 32px; --panel-inset:14px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .brand--compact .brand__copy { display:grid; gap:2px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .brand--compact .brand__copy > span { font-size:10px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .brand--compact .brand__mark { display:none; }
 }
 @media(max-width:620px) {
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-kpi { flex-direction:column; padding:12px; gap:10px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-kpi:last-child:nth-child(odd) { grid-column:1/-1; flex-direction:row; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-kpi strong { font-size:25px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-shortcuts .button:first-child { grid-column:1/-1; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-shortcuts .button { padding:8px 10px; min-width:0; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .section-header { gap:10px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .section-header h2 { font-size:16px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .section-header .button { max-width:116px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) select,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .activity-toolbar input,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .activity-toolbar select { font-size:16px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar .context-select select { font-size:16px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-summary strong { font-size:22px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-name strong,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-time strong { font-size:13px; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .upcoming-controls .button { flex:1 1 auto; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .statusbar { padding:12px 14px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-kpi { flex-direction:column; padding:12px; gap:10px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-kpi:last-child:nth-child(odd) { grid-column:1/-1; flex-direction:row; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-kpi strong { font-size:25px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-shortcuts .button:first-child { grid-column:1/-1; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-shortcuts .button { padding:8px 10px; min-width:0; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .section-header { gap:10px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .section-header h2 { font-size:16px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .section-header .button { max-width:116px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) select,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .activity-toolbar input,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .activity-toolbar select { font-size:16px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar .context-select select { font-size:16px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-summary strong { font-size:22px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-name strong,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-time strong { font-size:13px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .upcoming-controls .button { flex:1 1 auto; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .statusbar { padding:12px 14px; }
 }
 @media(prefers-reduced-motion:reduce) {
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) *, :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) *::before,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) *::after { scroll-behavior:auto!important; transition:none!important; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) *, :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) *::before,:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) *::after { scroll-behavior:auto!important; transition:none!important; }
 }
 
 /* Explicitly keep the search input borderless inside its shared control. */
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .global-search input:hover { border:0; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .global-search input:focus-visible { outline:none; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar__workspace-tools .global-search { flex:1 1 180px; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar__workspace-tools .context-select { min-width:0; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-recent .event-name { white-space:normal; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .analytics-recent .event-name span { overflow-wrap:anywhere; }
-:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .overview-shortcuts .button:disabled { opacity:.55; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .global-search input:hover { border:0; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .global-search input:focus-visible { outline:none; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar__workspace-tools .global-search { flex:1 1 180px; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar__workspace-tools .context-select { min-width:0; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-recent .event-name { white-space:normal; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .analytics-recent .event-name span { overflow-wrap:anywhere; }
+:is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .overview-shortcuts .button:disabled { opacity:.55; }
 @media(max-width:820px) {
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .topbar__workspace-tools .global-search { width:100%; }
-  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.player-dialog-theme) .global-search input { font-size:16px; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .topbar__workspace-tools .global-search { width:100%; }
+  :is(.overview-theme,.calendar-theme,.players-theme,.activity-theme,.rankings-theme,.player-dialog-theme) .global-search input { font-size:16px; }
 }

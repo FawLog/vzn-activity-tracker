@@ -1,0 +1,93 @@
+/* Rankings uses the approved charcoal palette; all score/rank logic stays in lib. */
+.rankings-theme .rankings-page { width:min(1440px,100%); min-width:0; padding:24px 24px 40px; --panel-inset:20px; --panel-gap:18px; }
+.rankings-theme .rankings-tabs {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px;
+  padding:8px; margin:0 0 16px; background:var(--surface);
+  border:1px solid var(--line); border-radius:var(--radius-lg);
+}
+.rankings-theme .rankings-tabs .button { min-width:0; min-height:46px; padding:10px 12px; font-size:14px; gap:9px; }
+.rankings-theme .rankings-tabs .button svg { flex-shrink:0; }
+.rankings-theme .rankings-tabs .button--secondary { background:transparent; color:var(--text-soft); border-color:transparent; }
+.rankings-theme .rankings-tabs .button--secondary:hover { background:var(--surface-raised); border-color:var(--line); color:var(--text); }
+.rankings-theme .rankings-filter-panel {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:14px;
+  padding:16px; margin:0 0 16px; background:var(--surface);
+  border:1px solid var(--line); border-radius:var(--radius-lg);
+}
+.rankings-theme .rankings-filter-panel label { min-width:0; max-width:none; font-size:13px; color:var(--text-soft); gap:7px; }
+.rankings-theme .rankings-filter-panel :is(input,select) { width:100%; min-width:0; min-height:44px; padding:10px 12px; border-radius:var(--radius); background:var(--surface-raised); color:var(--text); font-size:14px; }
+.rankings-theme .rankings-filter-panel select { padding-right:24px; }
+.rankings-theme .rankings-method-note { display:flex; gap:12px; padding:14px 16px; margin:0 0 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); }
+.rankings-theme .rankings-method-note > svg { flex-shrink:0; color:var(--cyan); }
+.rankings-theme .rankings-method-note > div { min-width:0; }
+.rankings-theme .rankings-method-note strong { font-size:13px; }
+.rankings-theme .rankings-method-note .activity-explainer { font-size:12px; color:var(--muted); line-height:1.55; margin:5px 0 0; }
+.rankings-theme .rankings-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin:0 0 14px; }
+.rankings-theme .rankings-summary--metric { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.rankings-theme .rankings-summary-card { min-width:0; display:grid; gap:6px; align-content:start; padding:18px; border:1px solid var(--line); border-radius:var(--radius-lg); background:var(--surface); }
+.rankings-theme .rankings-summary-card small { color:var(--text-soft); font-size:13px; font-weight:550; }
+.rankings-theme .rankings-summary-card strong { font-size:29px; line-height:1.2; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.rankings-theme .rankings-summary-card > span { color:var(--muted); font-size:12px; line-height:1.45; }
+.rankings-theme .ranking-evidence-covered { color:var(--green); }
+.rankings-theme .ranking-evidence-provisional { color:var(--amber); }
+.rankings-theme .ranking-evidence-unknown { color:var(--muted); }
+.rankings-theme .ranking-evidence-label { font-weight:650; }
+.rankings-theme .rankings-coverage-note { margin:0 0 12px; color:var(--muted); font-size:12px; line-height:1.55; }
+.rankings-theme .rankings-panel { min-width:0; max-width:100%; margin-top:16px; }
+.rankings-theme .rankings-scroll-hint { color:var(--muted); font-size:12px; margin:0; padding:12px var(--panel-inset); }
+.rankings-theme .rankings-table-scroll { width:100%; min-width:0; max-width:100%; overflow-x:auto; }
+.rankings-theme .rankings-table-scroll:focus-visible { outline:2px solid var(--cyan-bright); outline-offset:-2px; }
+.rankings-theme .rankings-table-scroll table { min-width:1100px; border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums; }
+.rankings-theme .rankings-panel--overall table { min-width:1400px; }
+.rankings-theme .rankings-panel--metric table { min-width:1100px; }
+.rankings-theme .rankings-table-scroll th { padding:8px 14px; height:54px; white-space:normal; font-size:12px; }
+.rankings-theme .rankings-table-scroll td { height:72px; padding:10px 14px; vertical-align:middle; }
+.rankings-theme .rankings-sort { white-space:normal; min-height:44px; line-height:1.35; color:var(--muted); }
+.rankings-theme th[aria-sort]:not([aria-sort=none]) .rankings-sort { color:var(--cyan); }
+.rankings-theme .rankings-table-scroll .roster-player { min-height:44px; width:100%; gap:9px; }
+.rankings-theme .rankings-table-scroll .roster-player > span:last-child { min-width:0; overflow-wrap:anywhere; }
+.rankings-theme .rankings-table-scroll .roster-player:focus-visible { outline-offset:0; }
+.rankings-theme .rankings-table-scroll .roster-avatar { width:36px; height:36px; flex-basis:36px; border-radius:var(--radius); }
+.rankings-theme .rankings-table-scroll .table-subline { color:var(--muted); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.rankings-theme .rankings-table-scroll tbody tr:hover td { background:var(--surface-hover); }
+.rankings-theme .rankings-table-scroll { --rank-width:68px; --player-width:190px; }
+.rankings-theme .rankings-panel--overall :is(th,td):first-child,
+.rankings-theme .rankings-panel--metric :is(th,td):nth-child(2) {
+  position:sticky; left:0; z-index:1; background:var(--surface); border-right:1px solid var(--line);
+  width:var(--player-width); min-width:var(--player-width); max-width:var(--player-width);
+}
+.rankings-theme .rankings-panel--metric :is(th,td):nth-child(2) { left:var(--rank-width); }
+.rankings-theme .rankings-panel--metric :is(th,td):first-child {
+  position:sticky; left:0; z-index:1; background:var(--surface); border-right:1px solid var(--line);
+  width:var(--rank-width); min-width:var(--rank-width); max-width:var(--rank-width);
+}
+.rankings-theme .rankings-panel--overall th:first-child,
+.rankings-theme .rankings-panel--metric th:nth-child(-n+2) { z-index:2; background:var(--surface-raised); }
+.rankings-theme .ranking-rank-value { font-size:15px; font-weight:650; color:var(--text); }
+.rankings-theme .ranking-score-value,.rankings-theme .ranking-metric-value { font-size:16px; color:var(--text); font-weight:650; }
+.rankings-theme .ranking-coverage-cell { display:grid; gap:5px; min-width:125px; }
+.rankings-theme .ranking-coverage-track { display:block; height:6px; border-radius:999px; overflow:hidden; background:var(--line); }
+.rankings-theme .ranking-coverage-track > span { display:block; height:100%; border-radius:inherit; background:var(--cyan); }
+.rankings-theme .rankings-method-details { margin:18px 0 0; padding:16px var(--panel-inset); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); }
+.rankings-theme .rankings-method-details summary { color:var(--cyan); font-weight:650; cursor:pointer; padding:6px 0; }
+.rankings-theme .rankings-method-details p { margin:10px 0 0; color:var(--text-soft); line-height:1.65; }
+.rankings-theme .rankings-page > .empty-state { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); margin-top:16px; }
+@media(max-width:820px) {
+  .rankings-theme .rankings-page { padding:20px 14px 32px; --panel-inset:14px; }
+  .rankings-theme .rankings-summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .rankings-theme .rankings-summary--metric { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(max-width:620px) {
+  .rankings-theme .rankings-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .rankings-theme .rankings-tabs .button { font-size:13px; padding-inline:8px; }
+  .rankings-theme .rankings-filter-panel { grid-template-columns:repeat(2,minmax(0,1fr)); padding:12px; gap:12px; }
+  .rankings-theme .rankings-filter-panel :is(input,select) { font-size:16px; }
+  .rankings-theme .rankings-summary--metric { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .rankings-theme .rankings-summary--metric > :first-child { grid-column:1/-1; }
+  .rankings-theme .rankings-summary-card { padding:12px; gap:5px; }
+  .rankings-theme .rankings-summary-card strong { font-size:25px; }
+  .rankings-theme .rankings-table-scroll { --rank-width:52px; --player-width:132px; }
+  .rankings-theme .rankings-table-scroll :is(th,td) { padding-inline:10px; }
+  .rankings-theme .rankings-table-scroll .roster-avatar { width:28px; height:28px; flex-basis:28px; border-radius:8px; }
+  .rankings-theme .rankings-table-scroll .roster-player { gap:6px; font-size:12px; }
+}

@@ -138,7 +138,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.locator(".overview-kpi").first()).toHaveCSS("border-radius","16px");
   await expect(page.getByRole("region",{name:"Upcoming events"})).toHaveCSS("background-color","rgb(29, 29, 29)");
   await expect(page.getByLabel("Schedule scope")).toHaveCount(0);
-  await expect(page.getByLabel("Current alliance",{exact:true})).toHaveCSS("border-radius","12px");
+  await expect(page.getByLabel("Current alliance",{exact:true})).toHaveCount(0);
   await expect(page.locator(".overview-shortcuts .button--primary")).toHaveCSS("background-color","rgb(36, 95, 168)");
   await page.screenshot({path:testInfo.outputPath("overview-redesign-viewport.png")});
   await page.screenshot({path:testInfo.outputPath("overview-intelligence.png"),fullPage:true});
@@ -356,6 +356,11 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const allianceSwitcher = page.getByLabel("Current alliance");
   const academyOption = allianceSwitcher.locator("option").filter({ hasText: "WZNA" });
   await allianceSwitcher.selectOption(await academyOption.first().getAttribute("value") ?? "");
+  await expect(allianceSwitcher.locator("option:checked")).toContainText("WZNA");
+  await page.goto("/players");
+  await expect(page.getByRole("button",{name:"Roster Scout",exact:true})).toBeVisible();
+  await expect(page.getByLabel("Current alliance",{exact:true})).toHaveCount(0);
+  await page.goto("/groups");
   await expect(allianceSwitcher.locator("option:checked")).toContainText("WZNA");
   await expect(page.locator(".group-sync-card")).toHaveCount(2);
   await expect(page.locator(".group-sync-card").first()).toHaveCSS("border-radius","16px");

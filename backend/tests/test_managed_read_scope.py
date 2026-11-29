@@ -113,7 +113,7 @@ def test_managed_analytics_preserves_history_and_filters_conflicting_legacy_rost
         # Simulate previously saved review evidence, including one erroneous
         # primary attribution for a known academy member. Never rewrite it.
         db.execute("INSERT INTO event_completion_reviews(event_id) VALUES (?)",(eid,))
-        for fid in ("academy","reviewed"):
+        for fid in ("visitor","former","academy","reviewed"):
             db.execute("""INSERT INTO event_completion_roster
                 (event_id,player_fid,nickname,home_alliance_id,roster_member,outcome)
                 VALUES (?,?,?,?,1,'positive')""",(eid,fid,fid,primary))
@@ -123,6 +123,7 @@ def test_managed_analytics_preserves_history_and_filters_conflicting_legacy_rost
     report = response.json()
     assert {p["fid"] for p in report["players"]} == {"visitor","former","reviewed"}
     assert report["events"][0]["metrics"]["damage"]["total"] == "300"
+    assert report["events"][0]["metrics"]["attendance"]["positive"] == 3
     assert c.get(root+"/players/reviewed").status_code == 200
     assert c.get(root+"/players/reviewed/activity",params=query).status_code == 200
     assert c.get(root+"/players/academy").status_code == 404

@@ -195,11 +195,18 @@ function foundryBattleReport(lines:Line[],sessionKey:string,source:string):Parse
     if(value===undefined){warnings.push(label+": total unreadable; replace the screenshot.");continue}
     const stat:FoundryStat={label,value};
     if(mvpLine){
-      const mvpRegion=region.filter(v=>v.y>=mvpLine.y-mvpLine.height&&v.y<end&&v.y<=mvpLine.y+mvpLine.height*3.5);
-      const mvpNumbers=mvpRegion.flatMap(v=>numericRuns(v).filter(n=>n.x>=maxX*.35&&v.y>=mvpLine.y));
+      // MVP sits beside the avatar, not necessarily on the name baseline.
+      // Bound the name search by the actual MVP score and the category total;
+      // never borrow a name from a neighboring tally category.
+      const mvpRegion=region.filter(v=>v.y>=mvpLine.y-mvpLine.height*2.5&&v.y<end&&v.y<=mvpLine.y+mvpLine.height*3.5);
+      const mvpNumbers=mvpRegion.flatMap(v=>numericRuns(v).filter(n=>n.x>=maxX*.35&&v.y>=mvpLine.y-mvpLine.height*.55));
       if(mvpNumbers.length===1){
-        stat.mvp_value=mvpNumbers[0].value;
-        const names=mvpRegion.filter(v=>v.y<=mvpNumbers[0].y-mvpNumbers[0].height*.45).map(v=>v.words.filter(w=>w.x>=maxX*.43&&w.right>maxX*.46).map(w=>w.text).join(" ").trim()).filter(n=>/[\p{L}\p{N}]/u.test(n)&&!/^(?:MVP|\d+)$/iu.test(n));
+        const score=mvpNumbers[0];
+        stat.mvp_value=score.value;
+        const marker=mvpLine.words.find(w=>/\bMVP\b/u.test(w.text));
+        const nameLeft=Math.max(maxX*.35,score.x-score.height*2.7,(marker?.right??0)+score.height*.5);
+        const totalBottom=Math.max(l.y,...nums.map(n=>n.y+n.height*.5));
+        const names=mvpRegion.filter(v=>v.y>totalBottom&&v.y>=score.y-score.height*4.5&&v.y<=score.y-score.height*.45).map(v=>v.words.filter(w=>w.x>=nameLeft&&w.right>score.x-score.height*.8&&!/\bMVP\b/u.test(w.text)).map(w=>w.text).join(" ").trim()).filter(n=>/[\p{L}\p{N}]/u.test(n)&&numberFrom(n)===undefined&&!/^(?:Mail|Delete)$/iu.test(n));
         if(names.length===1)stat.mvp=names[0];
         else warnings.push(label+": MVP nickname unreadable; score retained without identity.");
       }else warnings.push(label+": MVP score unreadable.");

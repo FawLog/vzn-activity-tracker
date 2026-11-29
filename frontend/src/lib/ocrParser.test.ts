@@ -263,3 +263,22 @@ it("reads the complete eight-image Foundry report, all 40 positions, tally and n
  expect(parseScreenshot(fixture(banner),"foundry_results","legion_2","wrong").foundry).toBeUndefined();
  expect(parseScreenshot(fixture(banner),"canyon_results","legion_1","wrong").rows).toEqual([]);
 });
+
+
+it("reads offset MVP names inside their own tally card without borrowing from a neighboring card",()=>{
+ const preview=fixture([
+  ["Legion Tally",330,100,180],
+  ["Control Rewards",207,200,250],["173,974",246,245,135],
+  ["Player",414,332,70],["One",491,332,50],["MVP",272,364,50],["66,120",446,385,105],
+  ["Gathering Rewards",207,468,270],["87,796",246,515,120],
+  ["MVP",272,618,50],["16,808",446,640,105],
+  ["Loot Rewards",207,735,190],["48,476",246,780,120],
+  ["Another",414,864,105],["MVP",272,886,50],["7,605",446,906,100],
+  ["Delete",410,1100,85]]);
+ const parsed=parseScreenshot(preview,"foundry_results","legion_1","offset");
+ expect(parsed.rows).toEqual([]);
+ expect(parsed.foundry?.foundry_report?.stats).toEqual([
+  {label:"Control Rewards",value:"173974",mvp:"Player One",mvp_value:66120},
+  {label:"Gathering Rewards",value:"87796",mvp_value:16808},
+  {label:"Loot Rewards",value:"48476",mvp:"Another",mvp_value:7605}]);
+});

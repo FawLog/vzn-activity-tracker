@@ -64,6 +64,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const [expectedRoster,setExpectedRoster]=useState("");
   const [rosterAttested,setRosterAttested]=useState(false);
   const [sort,setSort]=useState("nickname");
+  const [showExcluded,setShowExcluded]=useState(false);
   const [confirmPublish,setConfirmPublish]=useState(false);
   const [finalError,setFinalError]=useState("");
   const [cycleComplete,setCycleComplete]=useState(false);
@@ -103,8 +104,12 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     return ()=>{active=false};
   },[groupId]);
   const blank=(p:Player):ManualRow=>({fid:p.fid,nickname:p.nickname??p.fid,eligibility:"unknown",registration:"unknown",role:null,registered_by:null,attendance:"unknown",metrics:{}});
-  const currentRoster=candidates.filter(p=>p.primary_alliance_id===(draft?.host_alliance_id??record.alliance_id)&&p.group_status==="active");
+  const historical=editor?.historical_homes??{};
+  const currentRoster=candidates.filter(p=>historical[p.fid]===record.alliance_id||!historical[p.fid]&&p.primary_alliance_id===record.alliance_id&&p.group_status==="active");
   const visibleRows=draft?[...draft.rows,...(editable&&!draft.roster_complete?currentRoster.filter(p=>!draft.rows.some(r=>r.fid===p.fid)).map(blank):[])]:[];
+  const excludedRows=bear?visibleRows.filter(r=>historical[r.fid]&&historical[r.fid]!==record.alliance_id):[];
+  const excludedIds=new Set(excludedRows.map(r=>r.fid));
+  const displayRows=showExcluded?visibleRows:visibleRows.filter(r=>!excludedIds.has(r.fid));
   const champSummary=championshipSummary(visibleRows,!!draft?.roster_complete&&!!draft?.registration_complete);
   const materialize=(rows:ManualRow[])=>{if(draft)change({...draft,rows})};
   const patchVisible=(fid:string,patch:Partial<ManualRow>)=>{
@@ -288,8 +293,9 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     </div>
     {query.trim()&&<div className="manual-controls">{candidates.filter(p=>!visibleRows.some(r=>r.fid===p.fid)&&((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase())).slice(0,15).map(p=><button className="button button--quiet" key={p.fid} disabled={busy} onClick={()=>add(p)}>Add {p.nickname??p.fid}</button>)}</div>}
     </>}
+    {bear&&excludedRows.length>0&&<label className="manual-help"><input type="checkbox" checked={showExcluded} onChange={e=>setShowExcluded(e.target.checked)}/>Show {excludedRows.length} non-primary historical players (raw trap evidence; excluded from managed analytics)</label>}
     <div className="table-wrap"><table><thead><tr><th>Player / ID</th>{definition.registration&&<th>Registered</th>}{definition.battle&&<th>Role</th>}{definition.attendance&&(definition.battle||review||!editable)&&<th>Attendance</th>}{definition.metrics.map(([k,l])=><th key={k}>{l}</th>)}{editable&&review&&<th>Roster exception</th>}</tr></thead><tbody>
-    {visibleRows.filter(r=>!query.trim()|| (r.nickname+" "+r.fid).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==="nickname"?a.nickname.localeCompare(b.nickname):(b.metrics[sort]??-1)-(a.metrics[sort]??-1)).map(row=><tr key={row.fid}><td>{row.nickname}<small className="table-subline mono">{row.fid}</small></td>
+    {displayRows.filter(r=>!query.trim()|| (r.nickname+" "+r.fid).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==="nickname"?a.nickname.localeCompare(b.nickname):(b.metrics[sort]??-1)-(a.metrics[sort]??-1)).map(row=><tr key={row.fid}><td>{row.nickname}<small className="table-subline mono">{row.fid}</small></td>
     {definition.registration&&<td><input type="checkbox" aria-label={row.nickname+" Registered"} checked={row.registration==="registered"} disabled={!editable||busy} onChange={e=>patchVisible(row.fid,regPatch(row,e.target.checked))}/>{championship?(row.eligibility==="no_duty"||row.registration==="excused"?" Excused / no duty":row.registration==="registered"?" Registered":row.registration==="not_registered"?" Not registered":" Unknown"):row.registration==="unknown"&&!editable?" Unknown":row.registration==="excused"?" Excused":""}</td>}
     {definition.battle&&<td>{selectField(row,"role")}</td>}
     {definition.attendance&&(definition.battle||review||!editable)&&<td>{selectField(row,"attendance")}</td>}
@@ -299,7 +305,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     </tbody></table></div>
     {editable&&<><div className="manual-controls"><button className="button button--primary" disabled={busy||!loaded||(!dirty&&draft.rows.length===0&&visibleRows.length===0)} onClick={()=>void run(save)}>Save draft</button><button className="button button--secondary" disabled={busy||!loaded} onClick={()=>setReview(v=>!v)}>Review completeness</button>{dirty&&<span>Unsaved changes</span>}</div>
     {review&&!championship&&<div className="manual-review"><h3>Review before publishing</h3><p>Leave unchecked if the information is partial. Missing entries remain unknown.</p>
-    <label><input type="checkbox" checked={!!draft.roster_complete} onChange={e=>confirmRoster(e.target.checked)}/>This is the full alliance roster at the time of the event (mark exceptions in the table).</label>
+    <label><input type="checkbox" checked={!!draft.roster_complete} onChange={e=>confirmRoster(e.target.checked)}/>This is the full reviewed roster for the session (mark exceptions in the table).</label>
     {definition.registration&&!legionBattle&&<label><input type="checkbox" checked={!!draft.registration_complete} onChange={e=>complete("registration_complete",e.target.checked)}/>I entered the complete registration list.</label>}
     {definition.attendance&&<label><input type="checkbox" checked={!!draft.attendance_complete} onChange={e=>complete("attendance_complete",e.target.checked)}/>{legionBattle?"Use the complete personal ranking to determine attendance; registered players with zero or missing points are no-shows.":"I verified who actually attended, not just who scored points. Use Final attendance review to calculate absences automatically."}</label>}
     {!definition.registration&&!definition.attendance&&<label><input type="checkbox" checked={!!draft.results_complete} onChange={e=>complete("results_complete",e.target.checked)}/>I entered the full results list.</label>}

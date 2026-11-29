@@ -392,7 +392,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByRole("button",{name:defaultCalendarView,exact:true})).toHaveAttribute("aria-pressed","true");
   await expect(page.getByRole("region",{name:defaultCalendarView+" schedule",exact:true})).toBeVisible();
   const currentGroupId=await page.getByRole("combobox",{name:"Current group",exact:true}).inputValue();
-  const currentAllianceId=await page.getByRole("combobox",{name:"Current alliance",exact:true}).inputValue();
+  const currentAllianceId=(await (await page.request.get(`/api/v1/groups/${currentGroupId}/alliances`)).json()).items.find((a:{alliance_type:string})=>a.alliance_type==="primary").id;
   await page.route("**/api/v1/groups/*/calendar?*",async route=>{
     const response=await route.fetch();
     expect(response.ok()).toBe(true);
@@ -402,7 +402,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const day=(offset:number)=>new Date(Date.parse(start+"T00:00Z")+offset*86400000).toISOString().slice(0,10);
     // Keep timed fixtures upcoming regardless of the CI runner's current UTC hour.
     const fixtureDay=day(1);
-    const common={group_id:currentGroupId,series_id:null,sequence:0,state_id:"1002",ends_at:null,source:"manual",revision:1};
+    const common={group_id:currentGroupId,series_id:null,sequence:0,state_id:"1001",ends_at:null,source:"manual",revision:1};
     await route.fulfill({response,json:{items:[
       {...common,id:"calendar-bear",event_type:"bear_trap",scope:"alliance",alliance_id:currentAllianceId,starts_at:fixtureDay+"T15:00Z",precision:"minute",phase:"Trap 1",confidence:"confirmed",schedule_status:"scheduled"},
       {...common,id:"calendar-state",event_type:"svs_preparation",scope:"state",alliance_id:null,starts_at:fixtureDay,precision:"date",phase:"Day 1",confidence:"estimated",schedule_status:"scheduled"},
@@ -420,7 +420,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.locator(".app-shell.calendar-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
   await expect(calendar.locator(".calendar-compact-nav")).toHaveCSS("border-radius","16px");
   await expect(calendar.getByRole("button",{name:"Add event",exact:true})).toHaveCSS("background-color","rgb(36, 95, 168)");
-  await expect(page.getByRole("combobox",{name:"Current alliance",exact:true})).toHaveCSS("border-radius","12px");
+  await expect(page.getByRole("combobox",{name:"Current alliance",exact:true})).toHaveCount(0);
   await expect(calendar.getByRole("button",{name:"Game event catalog",exact:true})).toHaveCount(0);
   await expect(calendar.getByLabel("Scope")).toHaveCount(0);
   await calendar.getByRole("button",{name:"More calendar options"}).click();
@@ -1083,7 +1083,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByLabel(/^Event type/).selectOption("foundry");
   await page.getByLabel(/^Event date/).fill("2026-11-24");
   await page.getByRole("button", { name: "Import historical event",exact:true }).click();
-  await expect(page.getByText("Event record created for the selected alliance.")).toBeVisible();
+  await expect(page.getByText("Event record created for the primary alliance.")).toBeVisible();
   await page.goto("/events");
   await expect(page.getByRole("heading",{name:"Event history",exact:true})).toBeVisible();
   await expect(page.locator(".app-shell.events-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
@@ -1166,7 +1166,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(registrationImport.getByText("2 of 2 screenshots recognized")).toBeVisible();
   await expect(registrationImport.locator(".ocr-preview-status--done")).toHaveCount(2);
   await expect(registrationImport.locator(".ocr-preview-status--done").first()).toHaveCSS("color","rgb(81, 214, 138)");
-  await expect(page.getByLabel("Roster Scout Personal points")).toHaveCount(0);
+  // Recognition alone must not modify the prefilled primary roster.
+  await expect(page.getByLabel("Roster Scout Personal points")).toHaveValue("");
+  await expect(page.getByLabel("Roster Scout Attendance")).toHaveValue("unknown");
   await registrationImport.getByRole("button",{name:"Clear screenshots"}).click();
   await page.unroute("**/ocr/preview");
   await page.unroute("**/api/v1/ocr/status");

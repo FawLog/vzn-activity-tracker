@@ -35,7 +35,7 @@ const navItems = [
 export function AppShell({ path, children }: { path: string; children: ReactNode }) {
   const { authenticated, logout, canEdit, role } = useAuth();
   const { groups, alliances, selectedGroup, selectedAlliance, selectGroup, selectAlliance } = useGroupContext();
-  const managedReadPage = path === "/" || path === "/players" || path.startsWith("/players/") || path === "/activity" || path === "/rankings";
+  const managedReadPage = path === "/" || path === "/players" || path.startsWith("/players/") || path === "/activity" || path === "/rankings" || path === "/calendar" || path === "/admin" || path === "/events" || path.startsWith("/events/");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);

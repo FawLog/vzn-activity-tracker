@@ -10,7 +10,7 @@ import {calendarEndLabel,type CalendarOccurrence} from "../lib/calendar";
 type Props={eventType:string;groupId:string;alliances:Alliance[];preferred?:string;day:string;onEvent:(type:string)=>void;onManual:()=>void;onClose:()=>void;onSaved:(day:string)=>void};
 type Plan={active_rule_id:string|null;active_from:string|null;items:CalendarOccurrence[]};
 export function FollowScheduleEditor({eventType,groupId,alliances,preferred,day,onEvent,onManual,onClose,onSaved}:Props){
-  const active=alliances.filter(a=>a.group_id===groupId&&a.status==="active");
+  const active=alliances.filter(a=>a.group_id===groupId&&a.status==="active"&&a.alliance_type==="primary");
   const defaultState=(active.find(a=>a.id===preferred)??active[0])?.state_id??"";
   const [stateId,setStateId]=useState(defaultState);
   const [start,setStart]=useState(day);

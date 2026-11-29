@@ -32,7 +32,7 @@ function GeneralScheduleEditor({forecast,groupId,alliances,preferred,day,row,onC
   const {confirmAction}=useActionDialog(groupId+":"+(row?.id??initialType));
   const initialRepeat=referenceRepeat(gameEventForCalendar(initialType));
   const active=alliances.filter(a=>a.group_id===groupId&&a.status==="active");
-  const defaultAlliance=active.find(a=>a.id===preferred)??active[0];
+  const defaultAlliance=active.find(a=>a.alliance_type==="primary"&&a.id===preferred)??active.find(a=>a.alliance_type==="primary");
   const [autoEnd,setAutoEnd]=useState(!row&&!forecast);
   const [fields,setFields]=useState<ScheduleFields>(()=>{
     if(row)return scheduleFields(row);
@@ -91,7 +91,9 @@ function GeneralScheduleEditor({forecast,groupId,alliances,preferred,day,row,onC
   const [error,setError]=useState("");
   const request=useRef<{fingerprint:string;key:string}|null>(null);
   const lock=useRef(false);
-  const states=[...new Set(active.map(a=>a.state_id))];
+  const states=defaultAlliance?[defaultAlliance.state_id]:[];
+  const allianceOnly=["foundry","canyon","alliance_mobilization","alliance_championship"].includes(fields.event_type);
+  const ownerOptions=fields.event_type==="bear_trap"?active:active.filter(a=>a.alliance_type==="primary");
   const patch=(next:Partial<ScheduleFields>)=>setFields(old=>({...old,...next}));
   const changeOwner=(value:string)=>{
     const a=active.find(a=>a.id===value);
@@ -131,9 +133,9 @@ function GeneralScheduleEditor({forecast,groupId,alliances,preferred,day,row,onC
     if(!row&&cycleTypes[type]){onCycle?.(cycleTypes[type]);return;}
     if(!row&&followType(type)){onFollow(type);return;}
     setReviewed(null);setGroupBear(false);setBearAnchor("");setBearKey("");
-    if(row){patch({event_type:type});return;}
+    if(row){const fixed=["foundry","canyon","alliance_mobilization","alliance_championship"].includes(type);patch({event_type:type,...(fixed?{scope:"alliance" as const,alliance_id:defaultAlliance?.id??null,state_id:defaultAlliance?.state_id??""}:{})});return;}
     setAutoEnd(true);
-    setFields(old=>{const next={...old,event_type:type,phase:"",ends_at:null};return {...next,ends_at:referenceEnd(gameEventForCalendar(type),next)};});
+    setFields(old=>{const fixed=["foundry","canyon","alliance_mobilization","alliance_championship"].includes(type);const next={...old,event_type:type,phase:"",ends_at:null,...(fixed||old.scope==="alliance"&&type!=="bear_trap"?{scope:"alliance" as const,alliance_id:defaultAlliance?.id??null,state_id:defaultAlliance?.state_id??""}:{})};return {...next,ends_at:referenceEnd(gameEventForCalendar(type),next)};});
     const plan=referenceRepeat(gameEventForCalendar(type));
     setRepeatMode(plan.mode);setIntervalUnit("days");setDays(plan.days);setMonths(plan.months);setWeekdays(plan.weekdays.length?plan.weekdays:[1,3]);setCount(plan.count);
   }
@@ -226,7 +228,7 @@ function GeneralScheduleEditor({forecast,groupId,alliances,preferred,day,row,onC
         <label>Event type<select disabled={!!row?.cycle_id} value={row?fields.event_type:creationType(fields.event_type)} onChange={e=>changeEvent(e.target.value)}>{row?<>{eventTypeOptions.map(([v,label])=><option key={v} value={v}>{label}</option>)}{(fields.event_type.startsWith("game:")||["svs_matchmaking","svs_triage"].includes(fields.event_type))&&<option value={fields.event_type}>{fields.event_type.startsWith("game:")?gameEventForCalendar(fields.event_type)?.name??fields.event_type:eventLabel(fields.event_type)}</option>}</>:creationEventOptions.map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
         {!row&&fields.event_type==="bear_trap"&&<button type="button" className="button button--quiet" onClick={onBear}>Use multi-trap editor</button>}
         {!row&&["foundry","canyon"].includes(fields.event_type)&&onCycle&&<button type="button" className="button button--quiet" onClick={()=>onCycle(fields.event_type as CycleKind)}>Use full event cycle</button>}
-        <label>Schedule owner<select disabled={!!row?.cycle_id} required value={fields.scope==="alliance"?fields.alliance_id??"":"state:"+fields.state_id} onChange={e=>changeOwner(e.target.value)}><option value="" disabled>Choose owner</option>{active.map(a=><option key={a.id} value={a.id}>{a.tag} · #{a.state_id}</option>)}{states.map(s=><option key={s} value={"state:"+s}>State #{s}</option>)}</select></label>
+        {allianceOnly?<p className="manual-help">Primary alliance: {defaultAlliance?.tag??"Not configured"} · #{defaultAlliance?.state_id??"—"}</p>:<label>{fields.event_type==="bear_trap"?"Trap host":"Schedule owner"}<select disabled={!!row?.cycle_id} required value={fields.scope==="alliance"?fields.alliance_id??"":"state:"+fields.state_id} onChange={e=>changeOwner(e.target.value)}><option value="" disabled>Choose owner</option>{ownerOptions.map(a=><option key={a.id} value={a.id}>{a.tag} · #{a.state_id}</option>)}{fields.event_type!=="bear_trap"&&states.map(s=><option key={s} value={"state:"+s}>State #{s}</option>)}</select></label>}
         {!row&&localTemplates.length>0&&<label>Saved alliance template<select value="" onChange={e=>applyTemplate(e.target.value)}><option value="">Choose a template</option>{localTemplates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
         {!row&&followType(fields.event_type)&&<button type="button" className="button button--quiet" onClick={()=>onFollow(fields.event_type)}>Follow parent event instead</button>}
         {!row&&reference?.id==="hall-of-chief"&&<label>Event season<select value={fields.phase} onChange={e=>{setAutoEnd(true);setFields(old=>{const next={...old,phase:e.target.value};return {...next,ends_at:referenceEnd(reference,next)};});}}><option value="">Choose season</option><option value="Season 1">Season 1</option><option value="Season 2">Season 2</option></select></label>}

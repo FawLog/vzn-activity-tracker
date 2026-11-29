@@ -31,7 +31,8 @@ const monthLabel=(day:string)=>new Intl.DateTimeFormat("en",{month:"long",year:"
 
 export function CalendarPage(){
   const {canEdit}=useAuth();
-  const {selectedGroup,alliances,selectedAlliance}=useGroupContext();
+  const {selectedGroup,alliances}=useGroupContext();
+  const selectedAlliance=alliances.find(a=>a.group_id===selectedGroup?.id&&a.alliance_type==="primary");
   const groupId=selectedGroup?.id;
   const [showCatalog,setShowCatalog]=useState(false);
   const [showForecast,setShowForecast]=useState(false);
@@ -76,7 +77,7 @@ export function CalendarPage(){
   useEffect(()=>{const row=items?.find(r=>r.id===pendingOccurrence);if(row&&groupId&&!editor&&!cycleEditor&&!detail&&!showForecast){setDetail({groupId,row});setPendingOccurrence(null);}},[items,groupId,pendingOccurrence,editor,cycleEditor,detail,showForecast]);
   const error=failure?.key===key?failure.message:"";
   const visible=(items??[]).filter(row=>(showCancelled||row.schedule_status!=="cancelled") &&
-    (scope==="all"||(scope==="state"?row.scope==="state":row.scope==="alliance"&&row.alliance_id===selectedAlliance?.id)) &&
+    (scope==="all"||(scope==="state"?row.scope==="state":row.scope==="alliance")) &&
     (recordFilter==="all"||(recordFilter==="unlinked"?!row.review:row.review?.publication===recordFilter)));
   const agenda=view==="Agenda"?agendaGroups(visible,start,end,now):[];
   const owner=(row:CalendarOccurrence)=>row.scope==="state"?"State #"+row.state_id:(alliances.find(a=>a.id===row.alliance_id)?.tag??"Alliance")+" · #"+row.state_id;
@@ -107,7 +108,7 @@ export function CalendarPage(){
       </div>
       {moreOpen&&<div className="calendar-more"><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>navigate("/events")}>Event history</button><button className="button button--quiet" aria-expanded={showCatalog} onClick={()=>{setShowCatalog(v=>!v);setMoreOpen(false);}}>Game event catalog</button>{canEdit&&<button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(!allowNavigation())return;closeWorkspace();setShowCatalog(false);setMoreOpen(false);setShowForecast(true);}}>State progression &amp; forecast</button>}</div>}
       {filtersOpen&&<div className="calendar-filter-panel">
-      <label className="select-control">Scope<select disabled={workspaceBlocked} value={scope} onChange={e=>{if(!allowNavigation())return;closeWorkspace();setScope(e.target.value);}}><option value="all">All events</option><option value="alliance">Current alliance</option><option value="state">State events</option></select></label>
+      <label className="select-control">Scope<select disabled={workspaceBlocked} value={scope} onChange={e=>{if(!allowNavigation())return;closeWorkspace();setScope(e.target.value);}}><option value="all">All events</option><option value="alliance">Alliance events and Bear hosts</option><option value="state">State events</option></select></label>
       <label className="select-control">Actual record<select disabled={workspaceBlocked} value={recordFilter} onChange={e=>{if(!allowNavigation())return;closeWorkspace();setRecordFilter(e.target.value);}}><option value="all">All record statuses</option><option value="unlinked">No linked record</option>{canEdit&&<option value="draft">Draft records</option>}<option value="published">Published records</option></select></label>
       <label className="calendar-checkbox"><input type="checkbox" disabled={workspaceBlocked} checked={showCancelled} onChange={e=>{if(!allowNavigation())return;closeWorkspace();setShowCancelled(e.target.checked);}}/>Show cancelled</label>
       </div>}

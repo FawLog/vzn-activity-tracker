@@ -15,11 +15,12 @@ export function StateForecastPanel({groupId,preferredState,writable,onClose,onRe
     setData(null);setError("");
     Promise.all([api.stateCalendarProfiles(groupId,controller.signal),api.calendar(groupId,addDays(today,-90),today,controller.signal),api.calendar(groupId,today,addDays(today,61),controller.signal)]).then(([profiles,past,future])=>{
       if(controller.signal.aborted)return;
-      setData({profiles:profiles.items,rows:[...new Map([...past.items,...future.items].map(r=>[r.id,r])).values()],today});
-      setState(old=>profiles.items.some(p=>p.state_id===old)?old:profiles.items[0]?.state_id??"");
+      const primaryProfiles=profiles.items.filter(p=>p.state_id===preferredState);
+      setData({profiles:primaryProfiles,rows:[...new Map([...past.items,...future.items].map(r=>[r.id,r])).values()],today});
+      setState(primaryProfiles[0]?.state_id??"");
     }).catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Unable to load state forecast");});
     return ()=>controller.abort();
-  },[groupId,retry]);
+  },[groupId,retry,preferredState]);
   const profile=data?.profiles.find(p=>p.state_id===state);
   let progress:ReturnType<typeof progression>|null=null,reviews:ReturnType<typeof reviewRotation>=[],calculationError="";
   if(data&&profile?.opened_on){

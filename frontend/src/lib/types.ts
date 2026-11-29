@@ -184,6 +184,10 @@ export interface BearPlan {
   slots:{id:string;key:string;host_alliance_id:string;tag:string;starts_at:string;precision:string;confidence:string;schedule_status:string;revision:number;linked:number}[];
   expected_keys:string[];missing_forecasts:string[];revisions:Record<string,number>;
 }
+export interface LegionPublication {
+  mode:"partial"|"complete";revisions:Record<string,number>;roster?:string[];
+  excused?:string[];no_duty?:string[];empty_rankings?:string[];
+}
 export interface BearPublication {
   mode:"partial"|"complete";revisions:Record<string,number>;plan_revisions:Record<string,number>;
   expected_keys?:string[];roster?:string[];home_alliances:Record<string,string>;excused?:string[];no_duty?:string[];

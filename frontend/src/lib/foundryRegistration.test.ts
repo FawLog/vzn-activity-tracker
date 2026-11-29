@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
-import {foundryRegistrationPreview,registrationCountsMatch,legionEvidenceStatus} from "./foundryRegistration";
-import type {ManualRow} from "./types";
+import {foundryRegistrationPreview,registrationCountsMatch,legionEvidenceStatus,legionReview,legionCyclePreview} from "./foundryRegistration";
+import type {ManualRow,ManualSession} from "./types";
 const selected=(fid:string):ManualRow=>({fid,nickname:fid,registration:"registered",eligibility:"unknown",role:"main",registered_by:"unknown",attendance:"unknown",metrics:{}});
 const legion=(session_key:string,fids:string[],registration_complete=true)=>({session_key,registration_complete,rows:fids.map(selected)});
 it("keeps unlisted roster players unknown until both registration lists are verified, without battle results",()=>{
@@ -41,4 +41,29 @@ it("allows one final attestation after both kinds of evidence are recorded, not 
  expect(legionEvidenceStatus({...s,rows:[{...s.rows[0],registration:"unknown",role:null},s.rows[1]],foundry_details:{main_count:1,substitute_count:0}}).ready).toBe(false);
  expect(legionEvidenceStatus({...s,rows:[s.rows[0],{...selected("b"),metrics:{rank:2}}]}).ready).toBe(false);
  expect(legionEvidenceStatus(undefined).ready).toBe(false);
+});
+
+
+const savedLegion=(key:string,rows:ManualRow[],main:number,sub=0):ManualSession=>({id:key,session_key:key,started_at:"2026-11-25T18:00Z",revision:1,rows,roster_complete:false,registration_complete:false,attendance_complete:false,results_complete:false,foundry_details:{main_count:main,substitute_count:sub}});
+it("allows only explicitly attested empty rankings with matching registration counts",()=>{
+ const s=savedLegion("legion_1",[selected("a")],1);
+ expect(legionReview(s)).toMatchObject({registrationReady:true,rankingReady:false,canAttestEmpty:true});
+ expect(legionReview(s,true)).toMatchObject({rankingReady:true,emptyConfirmed:true});
+ expect(legionReview({...s,rows:[{...selected("a"),metrics:{rank:1}}]},true)).toMatchObject({rankingReady:false,canAttestEmpty:false});
+ expect(legionReview({...s,rows:[{...selected("a"),attendance:"confirmed_present"}]},true)).toMatchObject({rankingReady:false,canAttestEmpty:false});
+ expect(legionReview({...s,rows:[{...selected("a"),metrics:{personal_points:0}}]},true)).toMatchObject({rankingReady:true,canAttestEmpty:false,scoreCount:1});
+ expect(legionReview({...s,rows:[{...selected("a"),registration:"unknown",role:null,metrics:{personal_points:50}}]},true)).toMatchObject({rankingReady:false,canAttestEmpty:false});
+ expect(legionReview({...s,rows:[{...selected("a"),metrics:{personal_points:100,rank:41}}]})).toMatchObject({rankingReady:false});
+ expect(legionReview({...s,rows:[]},true).rankingReady).toBe(false);
+ expect(legionReview(undefined)).toMatchObject({registrationReady:false,rankingReady:false});
+});
+it("distinguishes unique attendees, separate legion obligations and not registered",()=>{
+ const s1=savedLegion("legion_1",[{...selected("a"),metrics:{personal_points:100}},selected("b"),{...selected("visitor"),metrics:{personal_points:500}}],3);
+ const s2=savedLegion("legion_2",[selected("a"),selected("d")],2);
+ const roster=["a","b","c","d","e","visitor","conflict"];
+ const home={visitor:"academy"};
+ const partial=legionCyclePreview([s1,s2],roster,["d"],["e"],"primary",home,false,["conflict"]);
+ expect(partial.registered).toEqual(["a","b"]);expect(partial.present).toEqual(["a"]);expect(partial.noShows).toEqual([]);expect(partial.notRegistered).toEqual([]);expect(partial.unknown).toEqual(["c"]);
+ const full=legionCyclePreview([s1,s2],roster,["d"],["e"],"primary",home,true,["conflict"]);
+ expect(full.present).toEqual(["a"]);expect(full.noShows).toEqual([{fid:"b",session_key:"legion_1"},{fid:"a",session_key:"legion_2"}]);expect(full.notRegistered).toEqual(["c"]);
 });

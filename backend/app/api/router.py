@@ -865,6 +865,16 @@ def create_api_router(settings: Settings) -> APIRouter:
         except ValueError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
 
+    @router.post("/groups/{group_id}/events/{event_id}/publish-legions")
+    async def publish_legions_event(request: Request, group_id: str, event_id: str, payload: event_editor.LegionPublication):
+        require_csrf(request, require_admin(request, settings))
+        try:
+            return event_editor.publish_legions(settings.database_path,group_id,event_id,payload)
+        except LookupError as error:
+            raise _not_found(str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
     @router.post("/groups/{group_id}/events/{event_id}/publish-bear")
     async def publish_bear_event(request: Request, group_id: str, event_id: str, payload: event_editor.BearPublication):
         require_csrf(request, require_admin(request, settings))

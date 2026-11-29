@@ -38,3 +38,37 @@ export function legionEvidenceStatus(session?: Pick<ManualSession,"rows"|"foundr
  const ranking=conflicts?conflicts+" results without registration":missingPoints?missingPoints+" ranking rows missing points":scores.length?(session.results_complete?"Verified · ":"Recorded · ")+scores.length+" scores":session.results_complete?"Empty ranking verified":"Import personal ranking";
  return {registration,ranking,present,registered,stage:!countsMatch||conflicts?"registration" as const:"results" as const,ready:session.rows.length>0&&countsMatch&&!conflicts&&!missingPoints&&(scores.length>0||session.results_complete)};
 }
+
+
+export function legionReview(session?:ManualSession,emptyAttested=false){
+ const base=legionEvidenceStatus(session);
+ const rows=session?.rows??[];
+ const registered=rows.filter(r=>r.registration==="registered");
+ const main=registered.filter(r=>r.role==="main").length;
+ const sub=registered.filter(r=>r.role==="substitute").length;
+ const scores=rows.filter(r=>r.metrics.personal_points!==undefined);
+ const rankOnly=rows.filter(r=>r.metrics.rank!==undefined&&r.metrics.personal_points===undefined).length;
+ const ranks=rows.flatMap(r=>r.metrics.rank===undefined?[]:[r.metrics.rank]);
+ const badRanks=ranks.some(r=>!Number.isInteger(r)||r<1||r>40)||new Set(ranks).size!==ranks.length;
+ const conflicts=scores.filter(r=>r.registration!=="registered").length;
+ const contradictory=rows.filter(r=>r.attendance==="confirmed_present"&&!(r.metrics.personal_points>0)).length;
+ const countsMatch=!!session&&registrationCountsMatch(rows,session.foundry_details);
+ const canAttestEmpty=!!session&&!scores.length&&!rankOnly&&!contradictory;
+ const emptyConfirmed=canAttestEmpty&&(emptyAttested||!!session?.results_complete);
+ const registration= session? main+"/"+(session.foundry_details?.main_count??"—")+" main · "+sub+"/"+(session.foundry_details?.substitute_count??"—")+" substitutes":"Not recorded";
+ const ranking=!session?"Not recorded":!rows.length?"Save player records":conflicts?conflicts+" results without registration":rankOnly?rankOnly+" ranking rows missing points":badRanks?"Resolve invalid or duplicate ranking positions":contradictory?contradictory+" present without positive points":scores.length?scores.length+" scores · "+base.present+" positive":emptyConfirmed?"Empty ranking confirmed":"Import personal ranking";
+ return {registration,ranking,registrationReady:countsMatch,rankingReady:!!session&&rows.length>0&&!conflicts&&!rankOnly&&!badRanks&&!contradictory&&(scores.length>0||emptyConfirmed),canAttestEmpty,emptyConfirmed,scoreCount:scores.length,main,sub,present:base.present,registered:registered.length};
+}
+
+export function legionCyclePreview(sessions:ManualSession[],roster:string[],excused:string[],noDuty:string[],allianceId:string,historical:Record<string,string>,complete=false,conflictingFids:string[]=[]){
+ const conflicts=new Set(conflictingFids);
+ const allowed=(fid:string)=>!conflicts.has(fid)&&(!historical[fid]||historical[fid]===allianceId);
+ const exceptions=new Set([...excused,...noDuty]);
+ const registered=new Set(sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered"&&allowed(r.fid)).map(r=>r.fid)));
+ const present=new Set(sessions.flatMap(s=>s.rows.filter(r=>r.metrics.personal_points>0&&allowed(r.fid)).map(r=>r.fid)));
+ const eligible=[...new Set(roster)].filter(f=>allowed(f)&&!exceptions.has(f));
+ const noShows=complete?sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered"&&eligible.includes(r.fid)&&r.eligibility!=="no_duty"&&!["excused","no_duty"].includes(r.attendance)&&!(r.metrics.personal_points>0)).map(r=>({fid:r.fid,session_key:s.session_key}))):[];
+ const notRegistered=complete?eligible.filter(f=>!registered.has(f)&&!present.has(f)):[];
+ const unknown=complete?[]:eligible.filter(f=>!registered.has(f)&&!present.has(f));
+ return {registered:[...registered].filter(f=>!exceptions.has(f)),present:[...present],noShows,notRegistered,unknown};
+}

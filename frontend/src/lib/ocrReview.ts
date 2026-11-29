@@ -49,7 +49,7 @@ export function reviewImportState(rows:ReviewRow[],eventType:string,hasCanyonRep
  const suggested=selected.filter(r=>r.match==="suggested");
  // The final Review & import action attests the visible suggestions, not
  // the OCR algorithm. Never promote unknown identities or excluded rows.
- const ready=(summary.rows.length>0||hasCanyonReport)&&!summary.conflicts.size&&!issues.length;
+ const ready=(summary.rows.length>0||(eventType==="canyon_results"&&hasCanyonReport))&&!summary.conflicts.size&&!issues.length;
  const confirmedRows=ready?summarizeReview(rows.map(r=>r.include&&r.match==="suggested"?{...r,match:"manual" as const}:r),eventType).rows:[];
  return {summary,issues,suggested,ready,confirmedRows};
 }

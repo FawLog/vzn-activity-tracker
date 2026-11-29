@@ -34,7 +34,7 @@ export function CalendarDraftEditor({groupId,row,data,onCreated}:{groupId:string
   if(!session&&(data.linked||choices.length))return null;
   if(data.truncated)return <p>Too many matching records; review Events before creating a draft.</p>;
   return <details><summary>Create draft from calendar</summary>
-    <p>Uses the saved alliance and UTC schedule. Creates a draft only, with no participants or results.</p>
+    <p>Uses the saved alliance and UTC schedule. Creates a draft only, with no participants or results.{session?" Confirm the manually chosen session identity.":""}</p>
     <fieldset disabled={busy} className="calendar-editor-fields">
       {bear&&<><label>Group Bear cycle date (UTC)<input type="date" value={cycle} onChange={e=>{setCycle(e.target.value);setCycles(null);setEventId("");setReview(false);}}/></label><button type="button" className="button button--quiet" disabled={!cycle} onClick={()=>void lookup()}>Check Bear cycle</button></>}
       {(!bear||cycles?.date===cycle)&&<>{existing.length?<label>Existing draft event<select value={eventId} disabled={!!data.linked} onChange={e=>{setEventId(e.target.value);setReview(false);}}><option value="">Choose existing record</option>{existing.map(e=><option key={e.id} value={e.id} disabled={e.status!=="draft"}>{e.occurred_on} · {e.status} · {e.id.slice(0,12)}</option>)}</select></label>:<p>No event on the selected cycle date. A new draft will be created.</p>}

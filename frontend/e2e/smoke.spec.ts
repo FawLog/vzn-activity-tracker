@@ -902,6 +902,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await expect(calendarUpload).toHaveCSS("border-radius","12px");
     await expect(calendarUpload).toHaveCSS("background-color","rgb(37, 37, 37)");
     await page.screenshot({path:testInfo.outputPath("calendar-editor-polish.png")});
+    // Calendar and history use the same autosaving session editor.
+    await workspace.getByLabel("Combatants in mail",{exact:true}).fill("0");
+    await expect(workspace.getByRole("status",{name:"Draft save status"})).toContainText("Saved");
     await workspace.getByLabel("Legion 2 start (UTC)").fill("19:00");
     const added=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/workspace"));
     await workspace.getByRole("button",{name:"Add Legion 2",exact:true}).click();
@@ -915,6 +918,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await calendar.getByRole("region",{name:"Jul 05, 2091",exact:true}).getByRole("button",{name:/Canyon Clash.*Registration.*Estimated/}).click();
     await expect(workspace.getByRole("button",{name:"Legion 1 · Registration",exact:true})).toBeVisible();
     await expect(workspace.getByRole("button",{name:"Legion 2 · Registration",exact:true})).toBeVisible();
+    await workspace.getByRole("button",{name:"Legion 1 · Registration",exact:true}).click();
+    await expect(workspace.getByLabel("Combatants in mail",{exact:true})).toHaveValue("0");
     await card.getByRole("button",{name:"Back to calendar"}).click();
     await page.unroute("**/api/v1/ocr/status");
   }
@@ -1570,7 +1575,7 @@ test("draft autosave is revision checked, recoverable and never publishes",async
       await expect(status).toContainText("Saving");
       await expect(points).toBeDisabled();
       await expect(page.getByRole("button",{name:"Publish event",exact:true})).toBeDisabled();
-      expect(requests).toBe(1);
+      await expect.poll(()=>requests).toBe(1);
     }finally{release()}
     await expect(status).toContainText("Save failed");
     await expect(points).toHaveValue("0");

@@ -77,7 +77,11 @@ it("blocks conflicting results even if the suggested identity is confirmed at im
 });
 it("allows a recognized Canyon summary alone, but not unresolved personal rows",()=>{
  expect(reviewImportState([],"canyon_results",true).ready).toBe(true);
- expect(reviewImportState([],"foundry_results",true).ready).toBe(false);
+ expect(reviewImportState([],"foundry_results",true).ready).toBe(true);
  expect(reviewImportState([],"canyon_results").ready).toBe(false);
  expect(reviewImportState([row("","Unreadable",{match:"unknown",rank:2})],"canyon_results",true).ready).toBe(false);
+});
+
+it("blocks two Foundry players at the same rank",()=>{
+ expect(reviewImportState([row("1","A",{rank:1,points:100}),row("2","B",{rank:1,points:100})],"foundry_results").ready).toBe(false);
 });

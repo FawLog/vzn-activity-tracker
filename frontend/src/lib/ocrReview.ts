@@ -13,7 +13,7 @@ export function summarizeReview(rows:ReviewRow[],eventType:string){
    duplicates++;
    byFid.set(row.fid,{...first,...((eventType==="foundry_results"||eventType==="canyon_results")&&first.rank===undefined&&row.rank!==undefined?{rank:row.rank}:{}),source:[...new Set([first.source,row.source])].join("; ")});
  }
- if(eventType==="canyon_results"){const rankOwners=new Map<number,string>();for(const row of byFid.values()){if(row.rank===undefined)continue;const prior=rankOwners.get(row.rank);if(prior&&prior!==row.fid){conflicts.add(prior);conflicts.add(row.fid)}else rankOwners.set(row.rank,row.fid)}}
+ if(eventType==="canyon_results"||eventType==="foundry_results"){const rankOwners=new Map<number,string>();for(const row of byFid.values()){if(row.rank===undefined)continue;const prior=rankOwners.get(row.rank);if(prior&&prior!==row.fid){conflicts.add(prior);conflicts.add(row.fid)}else rankOwners.set(row.rank,row.fid)}}
  return {rows:[...byFid.values()],conflicts,duplicates};
 }
 
@@ -49,7 +49,7 @@ export function reviewImportState(rows:ReviewRow[],eventType:string,hasCanyonRep
  const suggested=selected.filter(r=>r.match==="suggested");
  // The final Review & import action attests the visible suggestions, not
  // the OCR algorithm. Never promote unknown identities or excluded rows.
- const ready=(summary.rows.length>0||(eventType==="canyon_results"&&hasCanyonReport))&&!summary.conflicts.size&&!issues.length;
+ const ready=(summary.rows.length>0||((eventType==="canyon_results"||eventType==="foundry_results")&&hasCanyonReport))&&!summary.conflicts.size&&!issues.length;
  const confirmedRows=ready?summarizeReview(rows.map(r=>r.include&&r.match==="suggested"?{...r,match:"manual" as const}:r),eventType).rows:[];
  return {summary,issues,suggested,ready,confirmedRows};
 }

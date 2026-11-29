@@ -82,7 +82,7 @@ it("reads explicit zero and personal score, excluding tally MVP and supporting m
 it("reads a reviewed team summary without creating player results",()=>{
  const parsed=parseScreenshot(fixture([["Legion 2",60,80,100],["DEFEAT!",340,150,145],["#4284",170,190,65],["#4271",570,190,65],["[AAA]Alpha",100,230,200],["[BBB]Beta",500,230,180],["254,292",180,280,100],["263,311",575,280,100],["Legion Tally",300,340,180]]),"foundry_results","legion_2","summary");
  expect(parsed.rows).toEqual([]);
- expect(parsed.foundry).toEqual({outcome:"defeat",own_score:254292,opponent_score:263311,opponent_tag:"BBB",opponent_name:"Beta",opponent_state:"4271"});
+ expect(parsed.foundry).toMatchObject({outcome:"defeat",own_score:254292,opponent_score:263311,opponent_tag:"BBB",opponent_name:"Beta",opponent_state:"4271",foundry_report:{legion:2,own_tag:"AAA",own_name:"Alpha",own_state:"4284",stats:[]}});
 });
 
 

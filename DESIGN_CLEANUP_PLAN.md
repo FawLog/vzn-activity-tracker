@@ -16,7 +16,7 @@ Status: merged in PR #97; all six CI jobs passed. Production verification remain
 
 ## Stage 2 — Dialogs & Components Polish
 
-Status: Stage 2A merged in PR #98 (six CI checks passed). Stage 2B implements shared manual/OCR styles, catalog panels, honest workspace labels and retired asset removal; CI pending. Synchronous navigation remains unchanged deliberately until a dedicated routing review.
+Status: Stage 2A merged in PR #98; post-merge mobile dialog hover failure fixed in PR #99. Stage 2B merged in PR #99; all six post-merge jobs passed at 84c5212f0a7bd68ae460fdff6962ae6708471650. Synchronous navigation remains unchanged deliberately until a dedicated routing review.
 
 - [x] Replace explicit event/session deletion, event date/reopen, archive alliance, OCR confirmation/overwrite, template deletion and stop-follow dialogs with native modal UI. Cancel, Escape, unmount, scope changes and history navigation must never approve an action.
 - [ ] Preserve synchronous navigation guards until a separately tested asynchronous routing design is available. Replace remaining application-owned confirm/alert/prompt dialogs with accessible native-dialog based UI; preserve safe cancel defaults, focus/keyboard, busy/dirty behavior, exact destructive operations and all existing guards. Do not remove browser beforeunload protection.
@@ -27,7 +27,7 @@ Status: Stage 2A merged in PR #98 (six CI checks passed). Stage 2B implements sh
 
 ## Stage 3 — Final Visual QA
 
-Status: planned.
+Status: in progress. Historical Playwright screenshots from PR #98 reviewed at all three viewport sizes; PR #99 exact-main full-stack CI green. Follow-up fixes in this PR. See FINAL_VISUAL_QA.md for evidence, findings, and limitations; visual acceptance of the latest build remains open.
 
 - Review all 13 named route surfaces plus unknown routes, boot, login, player quick view, Calendar views/editors, event results/OCR, admin/member permissions and empty/error/loading states on external runner at 1440×900, 1280×800, 390×844.
 - Compare actual screenshots/computed styles, detect unexpected blue neutral surfaces, inconsistent radii, focus indicators, clipping, horizontal page overflow, contrast, native select behavior and responsive breakpoints.

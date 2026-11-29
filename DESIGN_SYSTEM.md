@@ -99,3 +99,8 @@ Explicit action confirmations and event date input use a shared native dialog wi
 ## Shared editor and resource polish (stage 2B)
 
 Calendar and historical event editors share `editor-theme.css` for native controls, OCR uploads/preview status, selected session, evidence review, expandable sections and destructive session action. The OCR status color is recognition state only, not a match or publication approval. Calendar reference catalog, tasks/rewards and preview surfaces retain existing game data and labels. Remove the unverified static health label from the shell; actual production/version status remains unchanged. The obsolete mountain asset is removed; game art and historical docs are retained. The synchronous navigation guard, beforeunload, backend, OCR processing and all mutations remain untouched. Browser verification is pending.
+
+
+## Final visual QA refinements
+
+Week and Month share a minimum 1190px grid (170px per day) with internal horizontal scrolling; the scroll hint also covers compact desktop. Agenda is unchanged. This prevents short status words from breaking into fragments while preserving complete event text. Rankings category selection changes color immediately, with one active state; hover feedback is neutral and restricted to fine-pointer devices. Rankings filters use full-width fields at mobile sizes to make long metric and scope labels more readable. These are presentation-only fixes from the historical browser screenshot review; current-build visual acceptance remains pending.

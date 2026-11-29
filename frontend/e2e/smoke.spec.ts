@@ -592,9 +592,11 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await expect(scheduleEditor.getByLabel("Starts (UTC)",{exact:true})).toHaveValue("2091-02-03");
     await expect(scheduleEditor.getByLabel("Confidence",{exact:true})).toHaveValue("estimated");
     await scheduleEditor.getByLabel("Confidence",{exact:true}).selectOption("confirmed");
-    page.once("dialog", dialog=>dialog.accept());
     const templateDeleted=page.waitForResponse(r=>r.request().method()==="DELETE"&&r.url().includes("/calendar/templates/"));
     await scheduleEditor.getByRole("button",{name:"Delete template "+verificationPhase,exact:true}).click();
+    const templateDialog=page.getByRole("dialog",{name:"Delete template?",exact:true});
+    await expect(templateDialog.getByRole("button",{name:"Cancel",exact:true})).toBeFocused();
+    await templateDialog.getByRole("button",{name:"Delete template",exact:true}).click();
     expect((await templateDeleted).status()).toBe(200);
     await scheduleEditor.getByLabel("Phase (optional)").fill(verificationPhase);
     const created=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/calendar"));
@@ -786,9 +788,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const parent=calendar.getByRole("region",{name:"Parent schedule"});
     await expect(parent).toContainText("Follows SvS preparation");
     await expect(calendar.getByRole("button",{name:"Edit schedule",exact:true})).toHaveCount(0);
-    page.once("dialog", dialog=>dialog.accept());
     const followStopped=page.waitForResponse(r=>r.request().method()==="DELETE"&&r.url().includes("/calendar/follow/"));
     await parent.getByRole("button",{name:"Stop following",exact:true}).click();
+    await page.getByRole("dialog",{name:"Stop following?",exact:true}).getByRole("button",{name:"Stop following",exact:true}).click();
     expect((await followStopped).status()).toBe(200);
     await expect(flames).toHaveCount(0);
   }
@@ -1116,8 +1118,35 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("alliance-event.png"), fullPage: true });
   await page.screenshot({path:testInfo.outputPath("event-detail-redesign-viewport.png")});
-  page.once("dialog", dialog=>dialog.accept());
-  await page.getByRole("button",{name:"Delete event",exact:true}).click();
+  const deleteEvent=page.getByRole("button",{name:"Delete event",exact:true});
+  const deleteUrl=page.url();
+  await deleteEvent.click();
+  const deleteDialog=page.getByRole("dialog",{name:"Delete event?",exact:true});
+  await expect(deleteDialog).toHaveCSS("background-color","rgb(29, 29, 29)");
+  await expect(deleteDialog).toHaveCSS("border-radius","16px");
+  await expect(deleteDialog.getByRole("button",{name:"Cancel",exact:true})).toBeFocused();
+  await expect(deleteDialog.getByRole("button",{name:"Delete event",exact:true})).toHaveCSS("background-color","rgb(150, 62, 70)");
+  await page.screenshot({path:testInfo.outputPath("delete-event-dialog.png")});
+  await page.keyboard.press("Escape");
+  await expect(deleteDialog).toHaveCount(0);
+  await expect(page).toHaveURL(deleteUrl);
+  await expect(deleteEvent).toBeFocused();
+  await deleteEvent.click();
+  await deleteDialog.getByRole("button",{name:"Cancel",exact:true}).click();
+  await expect(page).toHaveURL(deleteUrl);
+  await expect(deleteDialog).toHaveCount(0);
+  if(await page.getByRole("button",{name:"Edit date",exact:true}).count()&&await page.getByRole("button",{name:"Edit date",exact:true}).isEnabled()){
+    await page.getByRole("button",{name:"Edit date",exact:true}).click();
+    const dateDialog=page.getByRole("dialog",{name:"Edit event date",exact:true});
+    await dateDialog.getByLabel("Event date (UTC)",{exact:true}).fill("2099-01-02");
+    await dateDialog.getByRole("button",{name:"Continue",exact:true}).click();
+    const dateConfirm=page.getByRole("dialog",{name:"Change event date?",exact:true});
+    await expect(dateConfirm).toContainText("2099-01-02");
+    await dateConfirm.getByRole("button",{name:"Cancel",exact:true}).click();
+    await expect(page).toHaveURL(deleteUrl);
+  }
+  await deleteEvent.click();
+  await deleteDialog.getByRole("button",{name:"Delete event",exact:true}).click();
   await expect(page).toHaveURL(/\/events$/);
 });
 

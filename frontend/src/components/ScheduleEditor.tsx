@@ -1,3 +1,4 @@
+import {useActionDialog} from "../lib/action-dialog";
 import { allowNavigation, useNavigationGuard } from "../lib/navigation-guard";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type StateCalendarProfile } from "../lib/api";
@@ -28,6 +29,7 @@ export function ScheduleEditor(props:Props){
   return <GeneralScheduleEditor key={type} {...props} initialType={type==="bear:batch"?"bear_trap":type} onBear={()=>choose("bear:batch")} onFollow={choose}/>;
 }
 function GeneralScheduleEditor({forecast,groupId,alliances,preferred,day,row,onCycle,onClose,onSaved,initialType,onBear,onFollow}:Props&{initialType:string;onBear:()=>void;onFollow:(type:string)=>void}){
+  const {confirmAction}=useActionDialog(groupId+":"+(row?.id??initialType));
   const initialRepeat=referenceRepeat(gameEventForCalendar(initialType));
   const active=alliances.filter(a=>a.group_id===groupId&&a.status==="active");
   const defaultAlliance=active.find(a=>a.id===preferred)??active[0];
@@ -160,7 +162,7 @@ function GeneralScheduleEditor({forecast,groupId,alliances,preferred,day,row,onC
     }catch(e){setTemplateError(message(e));}finally{lock.current=false;setBusy(false);}
   }
   async function deleteTemplate(template:ScheduleTemplate){
-    if(lock.current||!window.confirm("Delete saved template "+template.name+"? Scheduled events will not change."))return;
+    if(lock.current||!await confirmAction({title:"Delete template?",message:"Delete saved template "+template.name+"? Scheduled events will not change.",confirmLabel:"Delete template",danger:true})||lock.current)return;
     lock.current=true;setBusy(true);setTemplateError("");setTemplateMessage("");
     try{await api.deleteScheduleTemplate(groupId,template.id);setTemplates(old=>old.filter(t=>t.id!==template.id));setTemplateMessage("Template deleted.");}
     catch(e){setTemplateError(message(e));}finally{lock.current=false;setBusy(false);}

@@ -1,3 +1,4 @@
+import {useActionDialog} from "../lib/action-dialog";
 import { Archive, Building2, Pencil, Plus, RefreshCw, Save, Settings2, X, Layers, CheckCircle2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
@@ -10,6 +11,7 @@ import type { Alliance, SyncStatus } from "../lib/types";
 
 export function GroupsPage() {
   const { groups, alliances, selectedGroup, selectedAlliance, selectGroup, selectAlliance, refresh, loading } = useGroupContext();
+  const {confirmAction}=useActionDialog(selectedGroup?.id??"");
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const [editingAllianceId, setEditingAllianceId] = useState<string | null>(null);
@@ -86,7 +88,7 @@ export function GroupsPage() {
   };
 
   const archiveAlliance = async (alliance: Alliance) => {
-    if (!window.confirm(`Archive ${alliance.name}? Historical records will remain.`)) return;
+    if (!await confirmAction({title:"Archive alliance?",message:`Archive ${alliance.name}? Historical records will remain.`,confirmLabel:"Archive alliance",danger:true})) return;
     try {
       await api.updateAlliance(selectedGroup.id, alliance.id, { status: "archived", confirm_archive: true });
       if (editingAllianceId === alliance.id) setEditingAllianceId(null);

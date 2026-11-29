@@ -450,7 +450,15 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await expect(confirmedEntry.locator(".calendar-entry-status")).toHaveText("Confirmed");
     await expect(confirmedEntry.locator(".calendar-entry-status")).toHaveCSS("color","rgb(81, 214, 138)");
     await expect(schedule.getByRole("button",{name:/SvS Preparation/}).first().locator(".calendar-entry-status")).toHaveCSS("color","rgb(242, 189, 102)");
-    if(testInfo.project.name==="mobile-390"&&mode!=="Agenda")await expect.poll(()=>schedule.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+    if(mode!=="Agenda"){
+      await expect.poll(()=>schedule.locator(".calendar-days").evaluate(el=>el.clientWidth)).toBeGreaterThanOrEqual(1120);
+      await expect.poll(()=>confirmedEntry.locator(".calendar-entry-copy").evaluate(el=>el.clientWidth)).toBeGreaterThanOrEqual(90);
+      await expect(confirmedEntry.locator(".calendar-entry-status")).toHaveCSS("white-space","nowrap");
+      if(testInfo.project.name==="mobile-390"||testInfo.project.name==="desktop-1280"){
+        await expect.poll(()=>schedule.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+        await expect(calendar.locator(".calendar-scroll-hint")).toBeVisible();
+      }
+    }
     await expect(calendar.getByRole("button",{name:/Bear Trap.*Trap 1/})).toBeVisible();
     if(mode==="Agenda"){
       const agenda=calendar.getByRole("region",{name:"Agenda schedule",exact:true});
@@ -884,6 +892,25 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.locator(".app-shell.rankings-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
   await expect(page.getByRole("button",{name:"Overall",exact:true})).toHaveAttribute("aria-pressed","true");
   await expect(page.getByRole("button",{name:"Overall",exact:true})).toHaveCSS("background-color","rgb(36, 95, 168)");
+  const rankingCategories=page.getByRole("group",{name:"Ranking category",exact:true});
+  async function expectRankingSelection(category:string){
+    const active=rankingCategories.getByRole("button",{pressed:true});
+    await expect(active).toHaveCount(1);
+    await expect(active).toHaveText(category);
+    await expect(active).toHaveCSS("transition-duration","0s");
+    await page.mouse.move(0,0);
+    await expect(active).toHaveCSS("background-color","rgb(36, 95, 168)");
+    for(const inactive of await rankingCategories.getByRole("button",{pressed:false}).all()){
+      await expect(inactive).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
+    }
+    if(testInfo.project.name==="mobile-390"){
+      const inactive=rankingCategories.getByRole("button",{pressed:false}).first();
+      await inactive.hover();
+      await expect(inactive).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
+      await page.mouse.move(0,0);
+    }
+  }
+  await expectRankingSelection("Overall");
   const rankingFilters=page.getByRole("group",{name:"Ranking filters",exact:true});
   await expect(rankingFilters).toHaveCSS("border-radius","16px");
   await expect(rankingFilters.getByLabel("Find player",{exact:true})).toHaveCSS("border-radius","12px");
@@ -977,7 +1004,14 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByLabel("Event / metric")).toBeVisible();
   for(const category of ["Attendance","Contribution"]){
     await page.getByRole("button",{name:category,exact:true}).click();
+    await expectRankingSelection(category);
     if(category==="Contribution")await page.getByLabel("Event / metric").selectOption("bear_damage");
+    if(testInfo.project.name==="mobile-390"){
+      const metricWidth=await rankingFilters.getByLabel("Event / metric").evaluate(el=>el.getBoundingClientRect().width);
+      const scopeWidth=await rankingFilters.getByLabel("Scope",{exact:true}).evaluate(el=>el.getBoundingClientRect().width);
+      expect(metricWidth).toBeGreaterThanOrEqual(270);
+      expect(scopeWidth).toBeGreaterThanOrEqual(270);
+    }
     const table=page.locator(".rankings-panel tbody");
     await expect.poll(()=>table.getByRole("button",{name:"Review Low",exact:true}).locator(".roster-avatar img").evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
     await expect(table.getByRole("button",{name:"Review Unknown",exact:true}).locator(".roster-avatar svg")).toBeVisible();
@@ -990,6 +1024,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   }
   await page.getByRole("button",{name:"Reliability",exact:true}).click();
   await expect(page.getByRole("button",{name:"Reliability",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expectRankingSelection("Reliability");
   await expect(page.getByText("No published events for this metric",{exact:true})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("rankings-reliability-empty-redesign-viewport.png")});

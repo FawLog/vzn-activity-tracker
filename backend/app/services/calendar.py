@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..database import connection, transaction
 from ..schemas import EventType
+from .alliance_scope import resolve_alliance_scope
 from .calendar_catalog_ids import CATALOG_IDS
 from calendar import monthrange
 
@@ -1639,10 +1640,7 @@ def create_linked_draft(path,group_id,occurrence_id,payload):
             cycle=payload.cycle_date.isoformat()
             if abs((parse(day)-parse(cycle)).days)>7:
                 raise ValueError("Bear cycle date must be within seven days of the trap")
-            primary=db.execute("SELECT id FROM alliances WHERE group_id=? AND alliance_type='primary' AND status='active'",(group_id,)).fetchone()
-            if primary is None:
-                raise ValueError("An active primary alliance is required")
-            owner=primary["id"]
+            owner=resolve_alliance_scope(db,group_id).primary_alliance_id
             candidates=db.execute("""SELECT e.id,e.status FROM events e JOIN alliances a ON a.id=e.alliance_id
                 WHERE a.group_id=? AND e.event_type=? AND e.occurred_on=?""",(group_id,kind,cycle)).fetchall()
         else:
@@ -1798,10 +1796,7 @@ def start_entry_locked(db,group_id,occurrence_id,payload):
         owner=row["alliance_id"]
         event_owner=owner
         if kind=="bear_trap":
-            primary=db.execute("SELECT id FROM alliances WHERE group_id=? AND alliance_type='primary' AND status='active'",(group_id,)).fetchone()
-            if primary is None:
-                raise ValueError("An active primary alliance is required")
-            event_owner=primary["id"]
+            event_owner=resolve_alliance_scope(db,group_id).primary_alliance_id
             events=db.execute("""SELECT e.id,e.status,e.alliance_id FROM events e JOIN alliances a ON a.id=e.alliance_id
                 WHERE a.group_id=? AND e.event_type=? AND e.occurred_on=? ORDER BY e.id""",(group_id,kind,day)).fetchall()
             if any(e["alliance_id"]!=event_owner for e in events):
@@ -1878,10 +1873,7 @@ def occurrence_workspace_state(db,group_id,occurrence_id):
         day=row["entry_cycle_date"]
         if not day:
             raise ValueError("This advanced single trap needs a reviewed cycle identity")
-        primary=db.execute("SELECT id FROM alliances WHERE group_id=? AND alliance_type='primary' AND status='active'",(group_id,)).fetchone()
-        if not primary:
-            raise ValueError("An active primary alliance is required")
-        owner=primary["id"]
+        owner=resolve_alliance_scope(db,group_id).primary_alliance_id
         members=db.execute("""SELECT c.*,a.tag FROM calendar_occurrences c JOIN alliances a ON a.id=c.alliance_id
             WHERE c.group_id=? AND c.event_type='bear_trap' AND c.entry_cycle_date=? ORDER BY c.starts_at,c.id""",(group_id,day)).fetchall()
         candidates=db.execute("""SELECT e.id,e.status,e.alliance_id FROM events e JOIN alliances a ON a.id=e.alliance_id

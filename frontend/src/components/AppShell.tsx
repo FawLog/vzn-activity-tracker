@@ -67,7 +67,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
   };
 
   return (
-    <div className={`app-shell${path==="/"?" overview-theme":path==="/calendar"?" calendar-theme":path==="/players"||path.startsWith("/players/")?" players-theme":path==="/activity"?" activity-theme":path==="/rankings"?" rankings-theme":path==="/events"||path.startsWith("/events/")?" events-theme":""}`}>
+    <div className={`app-shell${path==="/"?" overview-theme":path==="/calendar"?" calendar-theme":path==="/players"||path.startsWith("/players/")?" players-theme":path==="/activity"?" activity-theme":path==="/rankings"?" rankings-theme":path==="/events"||path.startsWith("/events/")?" events-theme":path==="/groups"||path==="/groups/new"||path==="/onboarding"?" groups-theme":""}`}>
       <aside className={`sidebar${mobileOpen ? " sidebar--open" : ""}`}>
         <div className="sidebar__mobile-head">
           <Brand />

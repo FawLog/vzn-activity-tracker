@@ -21,6 +21,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   if (await setupButton.isVisible()) {
     await setupButton.click();
     await expect(page.getByRole("heading", { name: "Set up the first alliance group" })).toBeVisible();
+    await expect(page.locator(".app-shell.groups-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
+    await expect(page.locator(".setup-layout .editor-panel")).toHaveCSS("border-radius","16px");
+    await page.screenshot({path:testInfo.outputPath("onboarding-redesign.png")});
     await page.getByLabel("Group name").fill("WZN");
     await page.getByLabel("Primary alliance name").fill("WZN");
     await page.getByLabel("Tag").fill("WZN");
@@ -261,10 +264,18 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
 
   await page.goto("/groups");
   await expect(page.getByRole("heading", { name: "Alliance groups" })).toBeVisible();
+  await expect(page.locator(".app-shell.groups-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
+  await expect(page.getByRole("region",{name:"Alliance group list",exact:true})).toHaveCSS("border-radius","16px");
+  await expect(page.locator(".group-row--selected")).toHaveAttribute("aria-pressed","true");
+  const groupSettings=page.getByRole("region",{name:"Group settings",exact:true});
+  await expect(groupSettings).toHaveCSS("border-radius","16px");
+  await expect(groupSettings.getByLabel("Group name",{exact:true})).toHaveCSS("border-radius","12px");
+  await expect(groupSettings.getByRole("button",{name:"Save settings",exact:true})).toHaveCSS("background-color","rgb(36, 95, 168)");
   await expect(page.getByRole("button", { name: "WZN WZN" })).toBeVisible();
   const academy = page.getByRole("button", { name: /^WZN Academy(?: Updated)? WZNA$/ });
   if (await academy.count() === 0) {
     await page.getByRole("button", { name: "Add alliance" }).click();
+    await expect(page.getByPlaceholder("Alliance name")).toHaveCSS("border-radius","12px");
     await page.getByPlaceholder("Alliance name").fill("WZN Academy");
     await page.getByPlaceholder("Tag").fill("WZNA");
     await page.getByPlaceholder("State ID").fill("1001");
@@ -274,6 +285,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(academy.first()).toBeVisible();
   if (testInfo.project.name === "desktop-1440") {
     await page.getByRole("button", { name: "Edit WZN Academy" }).click();
+    await expect(page.getByLabel("Alliance name",{exact:true})).toHaveCSS("background-color","rgb(37, 37, 37)");
     await page.getByLabel("Alliance name").fill("WZN Academy Updated");
     await page.getByLabel("Alliance tag").fill("WZNA");
     await page.getByLabel("Alliance state ID").fill("1002");
@@ -286,6 +298,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await allianceSwitcher.selectOption(await academyOption.first().getAttribute("value") ?? "");
   await expect(allianceSwitcher.locator("option:checked")).toContainText("WZNA");
   await expect(page.locator(".group-sync-card")).toHaveCount(2);
+  await expect(page.locator(".group-sync-card").first()).toHaveCSS("border-radius","16px");
+  await expect(page.locator(".group-sync-card").first()).toHaveCSS("background-color","rgb(37, 37, 37)");
+  await expect(page.getByRole("region",{name:"Linked alliances",exact:true}).locator(".status--active").first()).toHaveCSS("color","rgb(81, 214, 138)");
   await expect(page.locator(".group-sync-card").first().getByRole("button",{name:"Sync now"})).toBeVisible();
   expect(await page.locator(".group-sync-card").first().evaluate(el=>{
     const style=getComputedStyle(el);
@@ -294,6 +309,16 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   expect(await page.locator(".group-sync-card").evaluateAll(cards=>cards[1].getBoundingClientRect().top-cards[0].getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(10);
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("group-management.png"), fullPage: true });
+  await page.screenshot({path:testInfo.outputPath("groups-redesign-viewport.png")});
+  await page.getByRole("button",{name:"New group",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Create alliance group",exact:true})).toBeVisible();
+  await expect(page.locator(".app-shell.groups-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
+  await expect(page.locator(".editor-panel--narrow")).toHaveCSS("border-radius","16px");
+  await expect(page.locator(".record-form input[name=name]")).toHaveCSS("border-radius","12px");
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath("create-group-redesign.png")});
+  await page.getByRole("main").getByRole("button",{name:"Alliance groups",exact:true}).click();
+  await expect(page).toHaveURL(/\/groups$/);
 
   // Calendar uses real API responses, not fixture data embedded in the page.
   await page.goto("/calendar");
@@ -1104,6 +1129,10 @@ test("member access renders read-only views and denies direct mutations", async 
     await viewer.screenshot({path:testInfo.outputPath("member-overview-redesign.png")});
     await expect(viewer.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Admin",exact:true})).toHaveCount(0);
     await viewer.goto("/admin");
+    await expect(viewer).toHaveURL(/\/$/);
+    await viewer.goto("/groups");
+    await expect(viewer).toHaveURL(/\/$/);
+    await viewer.goto("/groups/new");
     await expect(viewer).toHaveURL(/\/$/);
     await viewer.goto("/players");
     await expect(viewer.getByRole("heading",{name:"Players",exact:true})).toBeVisible();

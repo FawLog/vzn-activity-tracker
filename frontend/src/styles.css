@@ -1061,3 +1061,19 @@ td strong { color: var(--text); font-weight: 650; }
 .member-access-enabled { color:var(--green); font-weight:600; }
 .member-access-disabled { color:var(--amber); font-weight:600; }
 .published-results .manual-review { min-width:0; }
+
+/* Bear cycle: shared summary, source status and historical review. */
+.bear-cycle-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.bear-cycle-stat { display:grid; gap:4px; padding:10px; border:1px solid var(--line); border-radius:var(--radius-sm); min-width:0; }
+.bear-cycle-stat strong { font-size:20px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.bear-cycle-stat small { color:var(--text-soft); font-size:11px; }
+.bear-cycle-panel details > summary { cursor:pointer; padding:6px 0; color:var(--text-soft); }
+.bear-cycle-panel .bear-plan-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; padding:10px; border-bottom:1px solid var(--line); min-width:0; overflow-wrap:anywhere; }
+.bear-cycle-panel .bear-plan-row:last-child { border-bottom:0; }
+.bear-cycle-panel .bear-plan-row > div { display:grid; gap:4px; }
+.bear-cycle-panel .bear-plan-row small { color:var(--text-soft); }
+.bear-cycle-panel fieldset { display:grid; gap:8px; border:1px solid var(--line); border-radius:var(--radius-sm); padding:12px; min-width:0; margin:0; }
+.bear-cycle-panel legend { font-weight:600; padding:0 6px; }
+.bear-cycle-panel .bear-home-actions { display:flex; flex-wrap:wrap; align-items:end; gap:8px; }
+.bear-cycle-panel .bear-home-actions label { flex:1 1 160px; min-width:0; }
+@media (max-width:820px) { .bear-cycle-summary {grid-template-columns:repeat(2,minmax(0,1fr));} .bear-cycle-panel .manual-controls > .button {width:100%;} }

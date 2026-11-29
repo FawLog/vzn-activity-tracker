@@ -110,6 +110,16 @@ class SessionSave(BaseModel):
     foundry_details: FoundryDetails | None = None
 
 
+class SinglePublication(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(min_length=1, max_length=64)
+    revision: StrictInt = Field(ge=0)
+    mode: Literal["partial", "complete"]
+    rows: list[PlayerRow] = Field(min_length=1, max_length=500)
+    roster: list[str] = Field(default_factory=list, max_length=500)
+    expected_registered: StrictInt | None = Field(default=None, ge=0, le=500)
+
+
 def _event(db, group_id, event_id, *, editable=False):
     event = db.execute("""
         SELECT e.*, a.status AS alliance_status, g.status AS group_status
@@ -171,7 +181,7 @@ def read(path, group_id, event_id, *, published_only=False):
         completion = [dict(r) for r in db.execute("SELECT player_fid AS fid,nickname,outcome,roster_member,home_alliance_id FROM event_completion_roster WHERE event_id=? ORDER BY nickname COLLATE NOCASE,player_fid",(event_id,))]
         if eligible is not None:
             completion = [row for row in completion if row["fid"] in eligible]
-        return {"event_id": event_id, "event_type": event["event_type"], "status": event["status"], "bear_cycle_complete": bool(event["bear_cycle_complete"]), "sessions": sessions, "completion": completion, "historical_homes": historical_homes(db, group_id, event["occurred_on"]) if not published_only and event["event_type"] in ("bear_trap", "foundry", "canyon") else {}}
+        return {"event_id": event_id, "event_type": event["event_type"], "status": event["status"], "bear_cycle_complete": bool(event["bear_cycle_complete"]), "sessions": sessions, "completion": completion, "historical_homes": historical_homes(db, group_id, event["occurred_on"]) if not published_only and event["event_type"] in SESSION_KEYS else {}}
 
 
 def create_session(path, group_id, event_id, payload):
@@ -195,76 +205,80 @@ def create_session(path, group_id, event_id, payload):
     return read(path, group_id, event_id)
 
 
+def _save_session(db, group_id, event_id, session_id, payload):
+    event = _event(db, group_id, event_id, editable=True)
+    session = db.execute("SELECT * FROM event_sessions WHERE id=? AND event_id=?", (session_id, event_id)).fetchone()
+    if session is None:
+        raise LookupError("Session not found")
+    if session["revision"] != payload.revision:
+        raise ValueError("Session changed; reload before saving")
+    if payload.foundry_details is not None and event["event_type"] not in ("foundry", "canyon"):
+        raise ValueError("Battle metadata is only supported for legion battles")
+    if event["event_type"] in ("foundry", "canyon"):
+        details = payload.foundry_details.model_dump(mode="json") if payload.foundry_details is not None else foundry_details(db, session_id)
+        summary = details.get("canyon_summary")
+        if summary:
+            teams = sorted(summary["teams"],key=lambda t:t["rank"])
+            if event["event_type"]!="canyon" or session["session_key"]!="legion_"+str(summary["legion"]) or [t["rank"] for t in teams]!=[1,2,3] or len({(t["state"],t["tag"],t["legion"]) for t in teams})!=3 or teams[summary["rank"]-1]["legion"]!=summary["legion"] or any(a["score"]<b["score"] for a,b in zip(teams,teams[1:])) or len({s["label"] for s in summary["stats"]})!=len(summary["stats"]):
+                raise ValueError("Invalid Canyon team report or wrong legion")
+            owner=db.execute("SELECT tag,state_id FROM alliances WHERE id=?",(event["alliance_id"],)).fetchone()
+            own_team=teams[summary["rank"]-1]
+            if own_team["tag"].casefold()!=owner["tag"].casefold() or own_team["state"]!=owner["state_id"]:
+                raise ValueError("Canyon report belongs to a different alliance")
+            if summary.get("reported_at") and str(summary["reported_at"])[:10]!=session["started_at"][:10]:
+                raise ValueError("Canyon report date does not match the selected session")
+        own, opponent, outcome = details.get("own_score"), details.get("opponent_score"), details.get("outcome")
+        if own is not None and opponent is not None and outcome and ((outcome == "victory" and own <= opponent) or (outcome == "defeat" and own >= opponent)):
+            raise ValueError("Battle outcome conflicts with recorded team scores")
+        if payload.registration_complete:
+            selected = [r for r in payload.rows if r.registration == "registered"]
+            if any(not r.role for r in selected) or details.get("main_count") != sum(r.role == "main" for r in selected) or details.get("substitute_count") != sum(r.role == "substitute" for r in selected):
+                raise ValueError("Reviewed registration counts must match the combatant and substitute mail")
+    seen = set()
+    for row in payload.rows:
+        if row.fid in seen:
+            raise ValueError("Duplicate player")
+        seen.add(row.fid)
+        if not db.execute("SELECT 1 FROM player_group_profiles WHERE player_fid=? AND group_id=?", (row.fid, group_id)).fetchone():
+            raise ValueError("Player does not belong to selected group")
+        if row.registered_by and row.registration != "registered":
+            raise ValueError("Registration author requires registration")
+        if row.role and (event["event_type"] not in {"foundry", "canyon"} or row.registration != "registered"):
+            raise ValueError("Role requires battle registration")
+        if row.attendance == "confirmed_absent" and (row.eligibility != "confirmed" or not payload.attendance_complete or not payload.roster_complete):
+            raise ValueError("Absence requires confirmed eligibility and complete attendance evidence and roster")
+        if row.registration == "not_registered" and (row.eligibility != "confirmed" or not payload.registration_complete or not payload.roster_complete):
+            raise ValueError("Non-registration requires confirmed eligibility and complete registration evidence")
+        if any(k not in METRICS[event["event_type"]] or v < 0 or v > 9007199254740991 or (k == "rank" and v == 0) for k,v in row.metrics.items()):
+            raise ValueError("Invalid metric")
+        if row.metrics.get("missions_completed", 0) > row.metrics.get("missions_accepted", 9007199254740991):
+            raise ValueError("Completed missions exceed accepted missions")
+        if event["event_type"] == "alliance_championship" and row.attendance != "unknown":
+            raise ValueError("Championship records registration only")
+        if event["event_type"] in ("foundry","canyon") and row.metrics.get("personal_points", 0) > 0 and (row.attendance in ("excused", "no_duty") or row.eligibility == "no_duty"):
+            raise ValueError("Positive personal points conflict with a battle attendance exception")
+        if row.attendance == "confirmed_absent" and any(row.metrics.get(k, 0) > 0 for k in ("damage", "personal_points")):
+            raise ValueError("Positive battle result conflicts with absence")
+    db.execute("DELETE FROM event_session_roster WHERE session_id=?", (session_id,))
+    for row in payload.rows:
+        db.execute("""INSERT INTO event_session_roster(session_id,player_fid,nickname,eligibility,registration,role,registered_by,attendance)
+            VALUES (?,?,?,?,?,?,?,?)""", (session_id,row.fid,row.nickname,row.eligibility,row.registration,row.role,row.registered_by,row.attendance))
+        db.executemany("INSERT INTO event_session_metrics(session_id,player_fid,metric_key,raw_value) VALUES (?,?,?,?)", [(session_id,row.fid,k,v) for k,v in row.metrics.items()])
+    if event["event_type"] in ("foundry", "canyon") and payload.foundry_details is not None:
+        db.execute("""INSERT INTO foundry_session_details(session_id,main_count,substitute_count,outcome,own_score,opponent_score,opponent_tag,opponent_name,opponent_state)
+            VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET
+            main_count=excluded.main_count,substitute_count=excluded.substitute_count,outcome=excluded.outcome,
+            own_score=excluded.own_score,opponent_score=excluded.opponent_score,opponent_tag=excluded.opponent_tag,
+            opponent_name=excluded.opponent_name,opponent_state=excluded.opponent_state""",
+            (session_id, *(details.get(k) for k in FOUNDRY_FIELDS)))
+        db.execute("UPDATE foundry_session_details SET canyon_summary_json=? WHERE session_id=?", (json.dumps(details["canyon_summary"],ensure_ascii=False) if details.get("canyon_summary") else None,session_id))
+    db.execute("""UPDATE event_sessions SET revision=revision+1,roster_complete=?,registration_complete=?,attendance_complete=?,results_complete=? WHERE id=?""", (payload.roster_complete,payload.registration_complete,payload.attendance_complete,payload.results_complete,session_id))
+    _audit(db, event_id, "session_saved")
+
+
 def save(path, group_id, event_id, session_id, payload):
     with transaction(path) as db:
-        event = _event(db, group_id, event_id, editable=True)
-        session = db.execute("SELECT * FROM event_sessions WHERE id=? AND event_id=?", (session_id, event_id)).fetchone()
-        if session is None:
-            raise LookupError("Session not found")
-        if session["revision"] != payload.revision:
-            raise ValueError("Session changed; reload before saving")
-        if payload.foundry_details is not None and event["event_type"] not in ("foundry", "canyon"):
-            raise ValueError("Battle metadata is only supported for legion battles")
-        if event["event_type"] in ("foundry", "canyon"):
-            details = payload.foundry_details.model_dump(mode="json") if payload.foundry_details is not None else foundry_details(db, session_id)
-            summary = details.get("canyon_summary")
-            if summary:
-                teams = sorted(summary["teams"],key=lambda t:t["rank"])
-                if event["event_type"]!="canyon" or session["session_key"]!="legion_"+str(summary["legion"]) or [t["rank"] for t in teams]!=[1,2,3] or len({(t["state"],t["tag"],t["legion"]) for t in teams})!=3 or teams[summary["rank"]-1]["legion"]!=summary["legion"] or any(a["score"]<b["score"] for a,b in zip(teams,teams[1:])) or len({s["label"] for s in summary["stats"]})!=len(summary["stats"]):
-                    raise ValueError("Invalid Canyon team report or wrong legion")
-                owner=db.execute("SELECT tag,state_id FROM alliances WHERE id=?",(event["alliance_id"],)).fetchone()
-                own_team=teams[summary["rank"]-1]
-                if own_team["tag"].casefold()!=owner["tag"].casefold() or own_team["state"]!=owner["state_id"]:
-                    raise ValueError("Canyon report belongs to a different alliance")
-                if summary.get("reported_at") and str(summary["reported_at"])[:10]!=session["started_at"][:10]:
-                    raise ValueError("Canyon report date does not match the selected session")
-            own, opponent, outcome = details.get("own_score"), details.get("opponent_score"), details.get("outcome")
-            if own is not None and opponent is not None and outcome and ((outcome == "victory" and own <= opponent) or (outcome == "defeat" and own >= opponent)):
-                raise ValueError("Battle outcome conflicts with recorded team scores")
-            if payload.registration_complete:
-                selected = [r for r in payload.rows if r.registration == "registered"]
-                if any(not r.role for r in selected) or details.get("main_count") != sum(r.role == "main" for r in selected) or details.get("substitute_count") != sum(r.role == "substitute" for r in selected):
-                    raise ValueError("Reviewed registration counts must match the combatant and substitute mail")
-        seen = set()
-        for row in payload.rows:
-            if row.fid in seen:
-                raise ValueError("Duplicate player")
-            seen.add(row.fid)
-            if not db.execute("SELECT 1 FROM player_group_profiles WHERE player_fid=? AND group_id=?", (row.fid, group_id)).fetchone():
-                raise ValueError("Player does not belong to selected group")
-            if row.registered_by and row.registration != "registered":
-                raise ValueError("Registration author requires registration")
-            if row.role and (event["event_type"] not in {"foundry", "canyon"} or row.registration != "registered"):
-                raise ValueError("Role requires battle registration")
-            if row.attendance == "confirmed_absent" and (row.eligibility != "confirmed" or not payload.attendance_complete or not payload.roster_complete):
-                raise ValueError("Absence requires confirmed eligibility and complete attendance evidence and roster")
-            if row.registration == "not_registered" and (row.eligibility != "confirmed" or not payload.registration_complete or not payload.roster_complete):
-                raise ValueError("Non-registration requires confirmed eligibility and complete registration evidence")
-            if any(k not in METRICS[event["event_type"]] or v < 0 or v > 9007199254740991 or (k == "rank" and v == 0) for k,v in row.metrics.items()):
-                raise ValueError("Invalid metric")
-            if row.metrics.get("missions_completed", 0) > row.metrics.get("missions_accepted", 9007199254740991):
-                raise ValueError("Completed missions exceed accepted missions")
-            if event["event_type"] == "alliance_championship" and row.attendance != "unknown":
-                raise ValueError("Championship records registration only")
-            if event["event_type"] in ("foundry","canyon") and row.metrics.get("personal_points", 0) > 0 and (row.attendance in ("excused", "no_duty") or row.eligibility == "no_duty"):
-                raise ValueError("Positive personal points conflict with a battle attendance exception")
-            if row.attendance == "confirmed_absent" and any(row.metrics.get(k, 0) > 0 for k in ("damage", "personal_points")):
-                raise ValueError("Positive battle result conflicts with absence")
-        db.execute("DELETE FROM event_session_roster WHERE session_id=?", (session_id,))
-        for row in payload.rows:
-            db.execute("""INSERT INTO event_session_roster(session_id,player_fid,nickname,eligibility,registration,role,registered_by,attendance)
-                VALUES (?,?,?,?,?,?,?,?)""", (session_id,row.fid,row.nickname,row.eligibility,row.registration,row.role,row.registered_by,row.attendance))
-            db.executemany("INSERT INTO event_session_metrics(session_id,player_fid,metric_key,raw_value) VALUES (?,?,?,?)", [(session_id,row.fid,k,v) for k,v in row.metrics.items()])
-        if event["event_type"] in ("foundry", "canyon") and payload.foundry_details is not None:
-            db.execute("""INSERT INTO foundry_session_details(session_id,main_count,substitute_count,outcome,own_score,opponent_score,opponent_tag,opponent_name,opponent_state)
-                VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET
-                main_count=excluded.main_count,substitute_count=excluded.substitute_count,outcome=excluded.outcome,
-                own_score=excluded.own_score,opponent_score=excluded.opponent_score,opponent_tag=excluded.opponent_tag,
-                opponent_name=excluded.opponent_name,opponent_state=excluded.opponent_state""",
-                (session_id, *(details.get(k) for k in FOUNDRY_FIELDS)))
-            db.execute("UPDATE foundry_session_details SET canyon_summary_json=? WHERE session_id=?", (json.dumps(details["canyon_summary"],ensure_ascii=False) if details.get("canyon_summary") else None,session_id))
-        db.execute("""UPDATE event_sessions SET revision=revision+1,roster_complete=?,registration_complete=?,attendance_complete=?,results_complete=? WHERE id=?""", (payload.roster_complete,payload.registration_complete,payload.attendance_complete,payload.results_complete,session_id))
-        _audit(db, event_id, "session_saved")
+        _save_session(db, group_id, event_id, session_id, payload)
     return read(path, group_id, event_id)
 
 
@@ -396,31 +410,101 @@ def finalize_attendance(db, event, group_id, review):
     _audit(db,eid,"attendance_finalized")
 
 
+def _publish_event(db, group_id, event_id, bear_cycle_complete=False, completion=None):
+    event = _event(db, group_id, event_id, editable=True)
+    sessions = db.execute("SELECT id FROM event_sessions WHERE event_id=?", (event_id,)).fetchall()
+    if not sessions or any(not db.execute("SELECT 1 FROM event_session_roster WHERE session_id=?", (s["id"],)).fetchone() for s in sessions):
+        raise ValueError("Every session needs reviewed player records before publication")
+    if event["event_type"] == "foundry" and completion is None:
+        scored = db.execute("SELECT 1 FROM event_session_metrics m JOIN event_sessions s ON s.id=m.session_id WHERE s.event_id=? AND m.metric_key='personal_points' LIMIT 1", (event_id,)).fetchone()
+        outcome = db.execute("SELECT 1 FROM foundry_session_details f JOIN event_sessions s ON s.id=f.session_id WHERE s.event_id=? AND f.outcome IS NOT NULL LIMIT 1", (event_id,)).fetchone()
+        if not scored and not outcome:
+            raise ValueError("Registration alone must remain a draft; import battle results before publishing")
+    if event["event_type"] == "canyon" and completion is None:
+        evidence = db.execute("""SELECT 1 FROM event_sessions s WHERE s.event_id=? AND (s.attendance_complete=1 OR EXISTS (SELECT 1 FROM event_session_roster r WHERE r.session_id=s.id AND r.attendance=\'confirmed_present\') OR EXISTS (SELECT 1 FROM event_session_metrics m WHERE m.session_id=s.id AND m.metric_key=\'personal_points\' AND m.raw_value>0)) LIMIT 1""", (event_id,)).fetchone()
+        if not evidence:
+            raise ValueError("Registration alone must remain a draft; review actual battle attendance before publishing")
+    if completion is not None or (bear_cycle_complete and event["event_type"] == "bear_trap"):
+        require_planned_sessions(db,event,group_id)
+    if completion is not None:
+        finalize_attendance(db,event,group_id,completion)
+        bear_cycle_complete = True
+    else:
+        db.execute("DELETE FROM event_completion_roster WHERE event_id=?", (event_id,))
+        db.execute("DELETE FROM event_completion_reviews WHERE event_id=?", (event_id,))
+    db.execute("UPDATE events SET status='published',bear_cycle_complete=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (int(bear_cycle_complete and event["event_type"] == "bear_trap"), event_id))
+    _audit(db, event_id, "published")
+
+
 def publish(path, group_id, event_id, bear_cycle_complete=False, completion=None):
     with transaction(path) as db:
+        _publish_event(db, group_id, event_id, bear_cycle_complete, completion)
+    return read(path, group_id, event_id)
+
+
+def publish_single(path, group_id, event_id, payload: SinglePublication):
+    """Save and publish a single-session event atomically after explicit review."""
+    with transaction(path) as db:
         event = _event(db, group_id, event_id, editable=True)
-        sessions = db.execute("SELECT id FROM event_sessions WHERE event_id=?", (event_id,)).fetchall()
-        if not sessions or any(not db.execute("SELECT 1 FROM event_session_roster WHERE session_id=?", (s["id"],)).fetchone() for s in sessions):
-            raise ValueError("Every session needs reviewed player records before publication")
-        if event["event_type"] == "foundry" and completion is None:
-            scored = db.execute("SELECT 1 FROM event_session_metrics m JOIN event_sessions s ON s.id=m.session_id WHERE s.event_id=? AND m.metric_key='personal_points' LIMIT 1", (event_id,)).fetchone()
-            outcome = db.execute("SELECT 1 FROM foundry_session_details f JOIN event_sessions s ON s.id=f.session_id WHERE s.event_id=? AND f.outcome IS NOT NULL LIMIT 1", (event_id,)).fetchone()
-            if not scored and not outcome:
-                raise ValueError("Registration alone must remain a draft; import battle results before publishing")
-        if event["event_type"] == "canyon" and completion is None:
-            evidence = db.execute("""SELECT 1 FROM event_sessions s WHERE s.event_id=? AND (s.attendance_complete=1 OR EXISTS (SELECT 1 FROM event_session_roster r WHERE r.session_id=s.id AND r.attendance=\'confirmed_present\') OR EXISTS (SELECT 1 FROM event_session_metrics m WHERE m.session_id=s.id AND m.metric_key=\'personal_points\' AND m.raw_value>0)) LIMIT 1""", (event_id,)).fetchone()
-            if not evidence:
-                raise ValueError("Registration alone must remain a draft; review actual battle attendance before publishing")
-        if completion is not None or (bear_cycle_complete and event["event_type"] == "bear_trap"):
-            require_planned_sessions(db,event,group_id)
-        if completion is not None:
-            finalize_attendance(db,event,group_id,completion)
-            bear_cycle_complete = True
+        kind = event["event_type"]
+        if kind not in ("alliance_championship", "alliance_mobilization"):
+            raise ValueError("This publication mode only supports Championship and Mobilization")
+        sessions = db.execute("SELECT id,session_key,revision FROM event_sessions WHERE event_id=?", (event_id,)).fetchall()
+        if len(sessions) != 1 or sessions[0]["id"] != payload.session_id or sessions[0]["session_key"] != "main":
+            raise ValueError("Select the main session of this event")
+        if sessions[0]["revision"] != payload.revision:
+            raise ValueError("Session changed; reload before publishing")
+        rows = {r.fid: r for r in payload.rows}
+        if len(rows) != len(payload.rows):
+            raise ValueError("Duplicate player")
+        complete = payload.mode == "complete"
+        roster = set(payload.roster)
+        if not complete and (roster or payload.expected_registered is not None):
+            raise ValueError("Partial publication must not attest a complete roster")
+        if complete:
+            if not roster or len(roster) != len(payload.roster) or not roster <= rows.keys():
+                raise ValueError("Review a nonempty event-date roster")
+            # Do not silently let known auxiliary membership enter a reviewed
+            # primary roster. Unknown history requires the officer's attestation.
+            conflicts = {r["player_fid"] for r in db.execute("""SELECT player_fid FROM player_primary_alliance_history
+                WHERE group_id=? AND alliance_id IS NOT NULL AND alliance_id<>?
+                AND substr(effective_observed_at,1,10)<?
+                AND (ended_observed_at IS NULL OR substr(ended_observed_at,1,10)>?)""",
+                (group_id,event["alliance_id"],event["occurred_on"],event["occurred_on"]))}
+            if roster & conflicts:
+                raise ValueError("Reviewed roster conflicts with historical primary membership")
+        if kind == "alliance_championship":
+            registered = {r.fid for r in rows.values() if r.registration == "registered" and r.eligibility != "no_duty"}
+            if complete and (payload.expected_registered != len(registered) or not registered <= roster):
+                raise ValueError("Game registration count must match reviewed registered players in the event roster")
+            if not complete and not registered and not any(r.registration == "excused" or r.eligibility == "no_duty" for r in rows.values()):
+                raise ValueError("Record registration evidence before publishing")
         else:
-            db.execute("DELETE FROM event_completion_roster WHERE event_id=?", (event_id,))
-            db.execute("DELETE FROM event_completion_reviews WHERE event_id=?", (event_id,))
-        db.execute("UPDATE events SET status='published',bear_cycle_complete=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (int(bear_cycle_complete and event["event_type"] == "bear_trap"), event_id))
-        _audit(db, event_id, "published")
+            if payload.expected_registered is not None:
+                raise ValueError("Registration count is only supported for Championship")
+            scored = {r.fid for r in rows.values() if "points" in r.metrics}
+            eligible = {f for f in roster if rows[f].eligibility != "no_duty"}
+            if not scored:
+                raise ValueError("Record actual scores before publishing")
+            if complete and (not eligible <= scored or not scored <= roster):
+                raise ValueError("Complete results require recorded points for each eligible player and all scored players in the reviewed roster")
+        normalized = []
+        for row in payload.rows:
+            eligible = complete and row.fid in roster
+            patch = {"eligibility": "no_duty" if row.eligibility == "no_duty" else "confirmed" if eligible else "unknown"}
+            if kind == "alliance_championship":
+                reg = ("excused" if row.eligibility == "no_duty" or row.registration == "excused"
+                       else "registered" if row.registration == "registered"
+                       else "not_registered" if eligible else "unknown")
+                patch["registration"] = reg
+                if reg != "registered":
+                    patch.update(role=None, registered_by=None)
+            normalized.append(row.model_copy(update=patch))
+        _save_session(db, group_id, event_id, payload.session_id, SessionSave(
+            revision=payload.revision, rows=normalized, roster_complete=complete,
+            registration_complete=complete and kind == "alliance_championship",
+            results_complete=complete and kind == "alliance_mobilization"))
+        _publish_event(db, group_id, event_id)
     return read(path, group_id, event_id)
 
 

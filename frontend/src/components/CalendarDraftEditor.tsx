@@ -18,7 +18,7 @@ export function CalendarDraftEditor({groupId,row,data,onCreated}:{groupId:string
   useNavigationGuard(!!cycle||!!key||review||eventId!==(data.linked?.id??""),busy);
   const choices=bear?(cycles?.date===cycle?cycles.items:[]):data.items;
   const existing=data.linked?[data.linked]:choices;
-  const canCreate=(!bear||cycles?.date===cycle)&&(!existing.length||existing.some(e=>e.id===eventId&&e.status==="draft"))&&(!session||!!key)&&review;
+  const canCreate=(!bear||cycles?.date===cycle)&&(!existing.length||existing.some(e=>e.id===eventId&&e.status==="draft"))&&(!session||!!key&&review);
   async function lookup(){
     if(lock.current)return;lock.current=true;setBusy(true);setError("");setReview(false);setCycles(null);setEventId("");
     try{const r=await api.calendarBearCycles(groupId,row.id,cycle);setCycles({date:cycle,items:r.items});}
@@ -39,7 +39,7 @@ export function CalendarDraftEditor({groupId,row,data,onCreated}:{groupId:string
       {bear&&<><label>Group Bear cycle date (UTC)<input type="date" value={cycle} onChange={e=>{setCycle(e.target.value);setCycles(null);setEventId("");setReview(false);}}/></label><button type="button" className="button button--quiet" disabled={!cycle} onClick={()=>void lookup()}>Check Bear cycle</button></>}
       {(!bear||cycles?.date===cycle)&&<>{existing.length?<label>Existing draft event<select value={eventId} disabled={!!data.linked} onChange={e=>{setEventId(e.target.value);setReview(false);}}><option value="">Choose existing record</option>{existing.map(e=><option key={e.id} value={e.id} disabled={e.status!=="draft"}>{e.occurred_on} · {e.status} · {e.id.slice(0,12)}</option>)}</select></label>:<p>No event on the selected cycle date. A new draft will be created.</p>}
       {session&&<label>{bear?"Unique trap identifier within group cycle":"Legion"}<select value={key} onChange={e=>{setKey(e.target.value);setReview(false);}}><option value="">Choose explicitly</option>{Array.from({length:bear?30:2},(_,i)=><option key={i} value={(bear?"trap_":"legion_")+(i+1)}>{bear?"Trap ":"Legion "}{i+1}</option>)}</select></label>}
-      <label className="calendar-checkbox"><input type="checkbox" checked={review} onChange={e=>setReview(e.target.checked)}/>I reviewed the owner, date and session identity</label></>}
+      {session&&<label className="calendar-checkbox"><input type="checkbox" checked={review} onChange={e=>setReview(e.target.checked)}/>I reviewed the owner, date and session identity</label>}</>}
     </fieldset>
     {error&&<p role="alert">{error}</p>}
     <button type="button" className="button button--primary" disabled={busy||!canCreate} onClick={()=>void save()}>Create linked draft</button>

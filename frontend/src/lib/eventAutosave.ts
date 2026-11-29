@@ -30,6 +30,6 @@ export function draftValidation(payload:ManualSessionSave,kind:string):string{
  return "";
 }
 export function saveFailureKind(error:unknown):"error"|"conflict"{
- if(error instanceof ApiRequestError&&(error.status===404||error.status===409&&/changed|reload|only active draft|no longer|not found/i.test(error.message)))return "conflict";
+ if(error instanceof ApiRequestError&&(error.status===404||error.status===409&&/changed|reload|only active draft|not active|no longer|not found/i.test(error.message)))return "conflict";
  return "error";
 }

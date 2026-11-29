@@ -15,7 +15,7 @@ export function OccurrenceEventWorkspace({groupId,occurrenceId,writable,blocked,
   const [version,setVersion]=useState(0);
   const [preferred,setPreferred]=useState<string|undefined>();
   const lock=useRef(false);
-  useNavigationGuard(false,busy);
+  const checkOtherGuards=useNavigationGuard(false,busy);
   useEffect(()=>{
     const controller=new AbortController();
     api.occurrenceWorkspace(groupId,occurrenceId,controller.signal).then(result=>{
@@ -24,7 +24,7 @@ export function OccurrenceEventWorkspace({groupId,occurrenceId,writable,blocked,
     return ()=>controller.abort();
   },[groupId,occurrenceId,refresh]);
   async function start(slot:OccurrenceWorkspaceState["slots"][number]){
-    if(lock.current||blocked||!writable)return;
+    if(lock.current||blocked||!writable||!checkOtherGuards())return;
     lock.current=true;setBusy(true);onEditingChange(true);setError("");
     try{
       const result=await api.startOccurrenceWorkspace(groupId,occurrenceId,slot.id,slot.revision);

@@ -1,3 +1,4 @@
+import {useActionDialog} from "../lib/action-dialog";
 import {useRef,useState} from "react";
 import {api} from "../lib/api";
 import type {CalendarOccurrence} from "../lib/calendar";
@@ -7,9 +8,10 @@ export function FollowScheduleDetails({groupId,row,writable,onStopped}:{groupId:
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const lock=useRef(false);
+  const {confirmAction}=useActionDialog(groupId+":"+row.id+":"+(row.follow_rule_id??""));
   useNavigationGuard(false,busy);
   async function stop(){
-    if(lock.current||!row.follow_rule_id||!allowNavigation()||!window.confirm("Stop following the parent? Past and already-started dates remain visible."))return;
+    if(lock.current||!row.follow_rule_id||!allowNavigation()||!await confirmAction({title:"Stop following?",message:"Stop following the parent? Past and already-started dates remain visible.",confirmLabel:"Stop following"})||lock.current)return;
     lock.current=true;setBusy(true);setError("");
     try{await api.stopFollow(groupId,row.follow_rule_id);onStopped();}
     catch(e){setError(e instanceof Error?e.message:"Unable to stop following");}

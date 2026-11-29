@@ -4,21 +4,22 @@ Owner-approved follow-up to the completed page redesign (PRs 89–96). Audit bas
 
 ## Stage 1 — Global Design System Cleanup
 
-Status: implementation in this PR; verification pending external CI and merge.
+Status: merged in PR #97; all six CI jobs passed. Production verification remains separate.
 
 - [x] Make approved charcoal tokens the root defaults; share common styles across every shell rather than a route whitelist.
 - [x] Theme browser chrome, initial session loading and 404; retain original routing and access behavior.
 - [x] Unify notices, error/loading/empty states, focus, global table sublines, avatar radius and mobile icon/refresh controls.
 - [x] Remove obsolete mountain/contour CSS and update canonical design documentation; keep historical concepts clearly labeled.
 - [x] Add browser assertions for startup/404 and existing notice paths, without production calls.
-- [ ] Pass all six CI jobs; review screenshots if available; merge/deploy through standard process.
+- [x] Pass all six CI jobs and squash-merge PR #97; production status and visual screenshot review remain separate.
 - [ ] Verify and remove retired background file in the resource cleanup (stage 2); do not remove actual game artwork.
 
 ## Stage 2 — Dialogs & Components Polish
 
-Status: planned, separate PR.
+Status: in progress, split into focused changes. Stage 2A implements action confirmations and date entry in this PR; verification pending. Stage 2B will address remaining component polish, resource cleanup and the synchronous navigation guard separately.
 
-- Replace application-owned confirm/alert/prompt dialogs with accessible native-dialog based UI; preserve safe cancel defaults, focus/keyboard, busy/dirty behavior, exact destructive operations and all existing guards. Do not remove browser beforeunload protection.
+- [x] Replace explicit event/session deletion, event date/reopen, archive alliance, OCR confirmation/overwrite, template deletion and stop-follow dialogs with native modal UI. Cancel, Escape, unmount, scope changes and history navigation must never approve an action.
+- [ ] Preserve synchronous navigation guards until a separately tested asynchronous routing design is available. Replace remaining application-owned confirm/alert/prompt dialogs with accessible native-dialog based UI; preserve safe cancel defaults, focus/keyboard, busy/dirty behavior, exact destructive operations and all existing guards. Do not remove browser beforeunload protection.
 - Consolidate shared manual editor, OCR, Calendar nested panels, game reference/reward tables and expandable sections; unify forms, labels, table spacing and semantic colors without changing data.
 - Review remaining mobile touch sizes, nested scrolling, status/selection consistency; remove proven-unused old CSS and retired resources after reference checks. Static operational labels must not imply a verified health check.
 - Extend tests for every dialog path, cancel, busy state, unsaved navigation, authorized/member permissions, date changes, import overwrite, and publication guards; no auth or backend shortcuts.

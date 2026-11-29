@@ -1,3 +1,4 @@
+import {useActionDialog} from "../lib/action-dialog";
 import { useAuth } from "../lib/auth";
 import { allowNavigation } from "../lib/navigation-guard";
 import { ArrowLeft, FileCheck2 } from "lucide-react";
@@ -18,6 +19,7 @@ export function EventDetailPage({ id }: { id: string }) {
   const { selectedGroup } = useGroupContext();
   const [loaded, setLoaded] = useState<{key:string;record:EventRecord}|null>(null);
   const key=selectedGroup?.id+":"+id;
+  const {confirmAction,promptDate}=useActionDialog(key);
   const record=loaded?.key===key?loaded.record:null;
   const setRecord=(record:EventRecord)=>setLoaded({key,record});
   const [failure, setFailure] = useState<{key:string;message:string}|null>(null);
@@ -32,9 +34,9 @@ export function EventDetailPage({ id }: { id: string }) {
   if (!record) return <div className="page event-detail-page"><LoadingState label="Loading event record" /></div>;
   const manage=async(action:"delete"|"reopen"|"date")=>{
     if(editing||busy||!allowNavigation())return;
-    const date=action==="date"?window.prompt("Event date (YYYY-MM-DD)",record.occurred_on):null;
+    const date=action==="date"?await promptDate("Edit event date","Event date (UTC)",record.occurred_on):null;
     if(action==="date"&&(!date||date===record.occurred_on))return;
-    if(!window.confirm(action==="delete"?"Permanently delete this event and all results?"+(record.status==="published"?" Published statistics will change.":""):action==="reopen"?"Reopen published event for corrections?":"Change event date?"))return;
+    if(!await confirmAction({title:action==="delete"?"Delete event?":action==="reopen"?"Reopen event?":"Change event date?",message:action==="delete"?"Permanently delete this event and all results?"+(record.status==="published"?" Published statistics will change.":""):action==="reopen"?"Reopen published event for corrections?":"Change event date to "+date+"?",confirmLabel:action==="delete"?"Delete event":action==="reopen"?"Reopen event":"Change date",danger:action==="delete"}))return;
     setBusy(true);setManagementError("");
     try{await api.manageEvent(selectedGroup.id,id,{action,confirmed:true,...(date?{occurred_on:date}:{})});if(action==="delete"){navigate("/events");return}setRecord(await api.event(selectedGroup.id,id));setVersion(v=>v+1)}catch(e){setManagementError(e instanceof Error?e.message:"Action failed")}finally{setBusy(false)}
   };

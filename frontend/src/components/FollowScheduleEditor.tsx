@@ -1,3 +1,4 @@
+import {useActionDialog} from "../lib/action-dialog";
 import {useEffect,useRef,useState} from "react";
 import {api} from "../lib/api";
 import {allowNavigation,useNavigationGuard} from "../lib/navigation-guard";
@@ -14,6 +15,7 @@ export function FollowScheduleEditor({eventType,groupId,alliances,preferred,day,
   const [stateId,setStateId]=useState(defaultState);
   const [start,setStart]=useState(day);
   const [plan,setPlan]=useState<Plan|null>(null);
+  const {confirmAction}=useActionDialog(groupId+":"+eventType+":"+stateId+":"+start+":"+(plan?.active_rule_id??""));
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const [retry,setRetry]=useState(0);
@@ -37,7 +39,7 @@ export function FollowScheduleEditor({eventType,groupId,alliances,preferred,day,
     finally{lock.current=false;setBusy(false);}
   }
   async function stop(){
-    if(lock.current||!plan?.active_rule_id||!window.confirm("Stop following the parent event? Past and already-started dates remain visible."))return;
+    if(lock.current||!plan?.active_rule_id||!await confirmAction({title:"Stop following?",message:"Stop following the parent event? Past and already-started dates remain visible.",confirmLabel:"Stop following"})||lock.current)return;
     lock.current=true;setBusy(true);setError("");
     try{await api.stopFollow(groupId,plan.active_rule_id);setRetry(n=>n+1);}
     catch(e){setError(e instanceof Error?e.message:"Unable to stop follow rule");}

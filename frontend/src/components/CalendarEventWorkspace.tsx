@@ -1,3 +1,4 @@
+import {useActionDialog} from "../lib/action-dialog";
 import {useEffect,useState} from "react";
 import {api} from "../lib/api";
 import type {EventRecord} from "../lib/types";
@@ -8,13 +9,14 @@ export function CalendarEventWorkspace({groupId,eventId,sessionId,onRefresh,onEd
   const [error,setError]=useState("");
   const [version,setVersion]=useState(0);
   const [busy,setBusy]=useState(false);
+  const {confirmAction}=useActionDialog(groupId+":"+eventId+":"+(sessionId??""));
   useEffect(()=>{
     let live=true;
     api.event(groupId,eventId).then(r=>{if(live)setRecord(r)}).catch(e=>{if(live)setError(e.message)});
     return()=>{live=false};
   },[groupId,eventId,version]);
   async function reopen(){
-    if(!window.confirm("Reopen published event for corrections?"))return;
+    if(busy||!await confirmAction({title:"Reopen event?",message:"Reopen published event for corrections?",confirmLabel:"Reopen event"}))return;
     setBusy(true);onEditingChange(true);setError("");
     try{await api.manageEvent(groupId,eventId,{action:"reopen",confirmed:true});setRecord(null);setVersion(v=>v+1);onRefresh();}
     catch(e){setError(e instanceof Error?e.message:"Unable to reopen event");}

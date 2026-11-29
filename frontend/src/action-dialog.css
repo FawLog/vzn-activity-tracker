@@ -1,0 +1,22 @@
+/* Native modal top layer, with shared root tokens and safe cancellation. */
+.action-dialog {
+  box-sizing:border-box; width:min(440px,calc(100% - 32px)); max-height:calc(100% - 32px);
+  margin:auto; padding:0; overflow:auto; color:var(--text); background:var(--surface);
+  border:1px solid var(--line); border-radius:var(--radius-lg); box-shadow:var(--shadow);
+}
+.action-dialog::backdrop { background:rgb(0 0 0 / 75%); }
+.action-dialog-content { display:grid; gap:16px; padding:24px; min-width:0; }
+.action-dialog h2 { margin:0; font-size:20px; line-height:1.35; overflow-wrap:anywhere; }
+.action-dialog p { margin:0; color:var(--text-soft); font-size:14px; line-height:1.6; overflow-wrap:anywhere; }
+.action-dialog label { display:grid; gap:8px; font-size:13px; color:var(--text-soft); }
+.action-dialog input { width:100%; min-width:0; min-height:44px; padding:10px 12px; font:inherit; font-size:16px; background:var(--surface-raised); color:var(--text); border:1px solid var(--line); border-radius:var(--radius); }
+.action-dialog-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding-top:16px; border-top:1px solid var(--line); }
+.action-dialog-actions button { min-height:44px; min-width:0; padding:10px 12px; font:inherit; font-size:13px; font-weight:650; border:1px solid var(--line); border-radius:var(--radius); cursor:pointer; overflow-wrap:anywhere; }
+.action-dialog-cancel { background:var(--surface-raised); color:var(--text); }
+.action-dialog-cancel:hover { background:var(--surface-hover); }
+.action-dialog-approve { background:var(--action); color:#fff; border-color:var(--action-line)!important; }
+.action-dialog-approve:hover { background:var(--action-hover); }
+.action-dialog-danger { background:#963e46; border-color:#bd5963!important; }
+.action-dialog-danger:hover { background:#aa4852; }
+.action-dialog :is(button,input):focus-visible { outline:2px solid var(--cyan-bright); outline-offset:3px; }
+@media(max-width:620px) { .action-dialog-content { padding:18px; } }

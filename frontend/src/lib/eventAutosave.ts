@@ -7,7 +7,7 @@ const hasEvidence=(r:ManualRow)=>r.eligibility!=="unknown"||r.registration!=="un
 export function draftSavePayload(draft:ManualSession,previous:ManualSession|undefined,explicit:ReadonlySet<string>,kind:string):ManualSessionSave{
  const stored=new Set(previous?.rows.map(r=>r.fid)??[]);
  const rows=draft.rows.filter(r=>stored.has(r.fid)||explicit.has(r.fid)||hasEvidence(r));
- const normalized=kind==="alliance_championship"?championshipRows(rows,!!draft.roster_complete&&!!draft.registration_complete):rows.map(r=>({...r,registration:r.registration==="not_registered"&&(!draft.roster_complete||!draft.registration_complete)?"unknown" as const:r.registration,attendance:r.attendance==="confirmed_absent"&&(!draft.roster_complete||!draft.attendance_complete)?"unknown" as const:r.attendance}));
+ const normalized=kind==="alliance_championship"?rows.flatMap(r=>championshipRows([r],!!draft.roster_complete&&!!draft.registration_complete&&r.eligibility==="confirmed")):rows.map(r=>({...r,registration:r.registration==="not_registered"&&(!draft.roster_complete||!draft.registration_complete)?"unknown" as const:r.registration,attendance:r.attendance==="confirmed_absent"&&(!draft.roster_complete||!draft.attendance_complete)?"unknown" as const:r.attendance}));
  return {revision:draft.revision,roster_complete:!!draft.roster_complete,registration_complete:!!draft.registration_complete,attendance_complete:!!draft.attendance_complete,results_complete:!!draft.results_complete,rows:normalized,...(kind==="foundry"||kind==="canyon"?{foundry_details:draft.foundry_details??{}}:{})};
 }
 export function draftValidation(payload:ManualSessionSave,kind:string):string{

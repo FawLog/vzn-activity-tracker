@@ -13,7 +13,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const present=new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.metrics.personal_points>0).map(r=>r.fid)));
  const previouslyComplete=event.previous_publication?.mode==="complete";
  const priorRoster=event.previous_publication?.roster??prior.filter(r=>r.roster_member).map(r=>r.fid);
- const [roster,setRoster]=useState(()=>[...new Set(previouslyComplete&&priorRoster.length?priorRoster:[...(prior.length?priorRoster:suggested),...selected])].filter(allowed));
+ const [roster,setRoster]=useState(()=>[...new Set(previouslyComplete&&priorRoster.length?priorRoster:[...(prior.length?priorRoster:suggested),...selected].filter(allowed))]);
  const [excused,setExcused]=useState(prior.filter(r=>r.outcome==="excused").map(r=>r.fid));
  const [noDuty,setNoDuty]=useState(prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid));
  const [mode,setMode]=useState<"partial"|"complete">(previouslyComplete?"complete":"partial");
@@ -29,12 +29,14 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const legions=["legion_1","legion_2"].map((key,i)=>{const session=event.sessions.find(s=>s.session_key===key);return {key,label:"Legion "+(i+1),session,...legionReview(session,!!session&&emptyRankings.includes(session.id))}});
  const evidenceReady=event.sessions.length===2&&legions.every(l=>l.registrationReady&&l.rankingReady);
  const missingSelected=[...new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered"&&!eligible.has(r.fid)&&!(r.metrics.personal_points>0)).map(r=>r.fid)))];
- const fullReady=evidenceReady&&roster.length>0&&!missingSelected.length;
+ const invalidRoster=roster.filter(f=>!allowed(f));
+ const invalidExceptions=[...excused,...noDuty].filter(f=>eligible.has(f)&&present.has(f));
+ const fullReady=evidenceReady&&roster.length>0&&!missingSelected.length&&!invalidRoster.length&&!invalidExceptions.length;
  const partialReady=event.sessions.some(s=>event.event_type==="foundry"?(!!s.foundry_details?.outcome||s.rows.some(r=>r.metrics.personal_points!==undefined)):(s.attendance_complete||s.rows.some(r=>r.metrics.personal_points>0||r.attendance==="confirmed_present")));
  const summary=legionCyclePreview(event.sessions,roster,exceptions,ineligible,allianceId,historical,mode==="complete"&&fullReady,[...conflicts]);
  const previewReady=mode==="complete"&&fullReady;
  const publish=()=>onPublish({mode,...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyRankings.includes(l.session.id)).map(l=>l.session!.id)}:{})});
- const rosterRows=candidates.filter(p=>allowed(p.fid)&&(query.trim()?((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase()):eligible.has(p.fid))).sort((a,b)=>(a.nickname??a.fid).localeCompare(b.nickname??b.fid));
+ const rosterRows=candidates.filter(p=>(allowed(p.fid)||eligible.has(p.fid))&&(query.trim()?((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase()):eligible.has(p.fid))).sort((a,b)=>(a.nickname??a.fid).localeCompare(b.nickname??b.fid));
  return <section className="manual-review legion-publication" aria-label="Battle publication">
    <h3>Review &amp; publish</h3>
    <p>Check both legions and the event-date roster ({occurredOn}). A proposed current roster is not historical proof.</p>
@@ -58,10 +60,12 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
      <p>Review the actual event-date primary roster. Known non-primary and conflicting historical membership cannot be included.</p>
      <label>Find roster player<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nickname or FID"/></label>
      <div className="table-wrap"><table><thead><tr><th>Player</th><th>Event roster</th><th>Excused</th><th>No duty</th></tr></thead><tbody>{rosterRows.map(p=><tr key={p.fid}><td>{name(p.fid)}<small className="table-subline">{historical[p.fid]===allianceId?"Historical primary":"Review eligibility"}</small></td>
-     <td><input type="checkbox" aria-label={p.fid+" in event roster"} checked={eligible.has(p.fid)} disabled={disabled} onChange={e=>{setRoster(old=>e.target.checked?[...new Set([...old,p.fid])]:old.filter(f=>f!==p.fid));if(!e.target.checked){setExcused(old=>old.filter(f=>f!==p.fid));setNoDuty(old=>old.filter(f=>f!==p.fid))}}}/></td>
-     <td><input type="checkbox" aria-label={p.fid+" excused"} checked={exceptions.includes(p.fid)} disabled={disabled||!eligible.has(p.fid)||present.has(p.fid)} onChange={e=>{setExcused(old=>e.target.checked?[...new Set([...old,p.fid])]:old.filter(f=>f!==p.fid));setNoDuty(old=>old.filter(f=>f!==p.fid))}}/></td>
-     <td><input type="checkbox" aria-label={p.fid+" no duty"} checked={ineligible.includes(p.fid)} disabled={disabled||!eligible.has(p.fid)||present.has(p.fid)} onChange={e=>{setNoDuty(old=>e.target.checked?[...new Set([...old,p.fid])]:old.filter(f=>f!==p.fid));setExcused(old=>old.filter(f=>f!==p.fid))}}/></td></tr>)}</tbody></table></div>
+     <td><input type="checkbox" aria-label={p.fid+" in event roster"} checked={eligible.has(p.fid)} disabled={disabled||!eligible.has(p.fid)&&!allowed(p.fid)} onChange={e=>{setRoster(old=>e.target.checked?[...new Set([...old,p.fid])]:old.filter(f=>f!==p.fid));if(!e.target.checked){setExcused(old=>old.filter(f=>f!==p.fid));setNoDuty(old=>old.filter(f=>f!==p.fid))}}}/></td>
+     <td><input type="checkbox" aria-label={p.fid+" excused"} checked={excused.includes(p.fid)} disabled={disabled||!eligible.has(p.fid)||present.has(p.fid)&&!excused.includes(p.fid)} onChange={e=>{setExcused(old=>e.target.checked?[...new Set([...old,p.fid])]:old.filter(f=>f!==p.fid));setNoDuty(old=>old.filter(f=>f!==p.fid))}}/></td>
+     <td><input type="checkbox" aria-label={p.fid+" no duty"} checked={noDuty.includes(p.fid)} disabled={disabled||!eligible.has(p.fid)||present.has(p.fid)&&!noDuty.includes(p.fid)} onChange={e=>{setNoDuty(old=>e.target.checked?[...new Set([...old,p.fid])]:old.filter(f=>f!==p.fid));setExcused(old=>old.filter(f=>f!==p.fid))}}/></td></tr>)}</tbody></table></div>
     </details>
+    {!!invalidRoster.length&&<p role="alert">Historical membership changed: {invalidRoster.map(name).join(", ")}. Review the roster.</p>}
+    {!!invalidExceptions.length&&<p role="alert">Recorded attendance conflicts with prior exceptions: {invalidExceptions.map(name).join(", ")}. Review the exceptions.</p>}
     {!evidenceReady&&<p role="status">Both legions need saved registration counts and coherent personal rankings.</p>}
     {!!missingSelected.length&&<p role="alert">Review selected non-attending players outside the roster: {missingSelected.map(name).join(", ")}.</p>}
     {!roster.length&&<p role="alert">Review a nonempty event roster.</p>}

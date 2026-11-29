@@ -1,6 +1,7 @@
 import type { OcrPreview } from "./api";
 
-export type ParsedRow = { nickname: string; damage?: number; completed?: number; total?: number; points?: number; role?: "main"|"substitute"; rank?: number; unreadableName?: boolean; source: string };
+export type AvatarRegion = {source:string;x:number;y:number;size:number};
+export type ParsedRow = { avatarRegion?:AvatarRegion; nickname: string; damage?: number; completed?: number; total?: number; points?: number; role?: "main"|"substitute"; rank?: number; unreadableName?: boolean; source: string };
 type Word = { text: string; x: number; y: number; right: number; height: number };
 type Line = { words: Word[]; y: number; height: number };
 export const normalizeName = (name:string) => name.normalize("NFC").trim().replace(/^\s*\[[^\]]+\]\s*/, "").replace(/\s+/g," ").toLowerCase();
@@ -189,10 +190,10 @@ function foundryBattleReport(lines:Line[],sessionKey:string,source:string):Parse
     const region=tally.filter(v=>v.y>=l.y&&v.y<end&&v.y<=l.y+l.height*12);
     const mvpLine=region.find(v=>/\bMVP\b/u.test(lineText(v)));
     const totals=region.filter(v=>!mvpLine||v.y<mvpLine.y);
-    const duration=label===labels[0]?totals.map(lineText).join(" ").match(/\b\d{1,3}:\d{2}:\d{2}\b/u)?.[0]:undefined;
+    const duration=label===labels[0]?totals.map(lineText).join(" ").match(/\b\d{1,3}\s*:\s*\d{2}\s*:\s*\d{2}\b/u)?.[0].replace(/\s+/gu,""):undefined;
     const nums=totals.flatMap(v=>numericRuns(v).filter(n=>n.x>=maxX*.24&&v.y>=l.y));
     const value=label===labels[0]?duration:nums.length===1?String(nums[0].value):undefined;
-    if(value===undefined){warnings.push(label+": total unreadable; replace the screenshot.");continue}
+    if(value===undefined){warnings.push(label+": total unreadable on this screenshot.");continue}
     const stat:FoundryStat={label,value};
     if(mvpLine){
       // MVP sits beside the avatar, not necessarily on the name baseline.
@@ -234,8 +235,7 @@ function personalRanking(lines:Line[],sessionKey:string,source:string,headingPat
   const area=lines.filter(l=>l.y>(heading?.y??-Infinity)&&l.y<(footer?.y??Infinity)&&!/^\s*(Mail|Delete)\s*$/iu.test(lineText(l)));
   const all=area.flatMap(l=>l.words);
   const maxX=Math.max(1,...lines.flatMap(l=>l.words.map(w=>w.right)));
-  const rankWords=all.filter(w=>w.x<maxX*.24&&/^\d{1,2}$/u.test(w.text)&&Number(w.text)>=1&&Number(w.text)<=40);
-  if(!heading&&!rankWords.length)return empty("Personal ranking header or rank anchors missing.");
+  const rankCandidates=all.filter(w=>w.x<maxX*.24&&/^\d{1,2}$/u.test(w.text)&&Number(w.text)>=1&&Number(w.text)<=40);
   // A standalone numeric score in the name column. The position is calibrated
   // from the repeated scores, rather than from nickname width or font size.
   const numbers=area.flatMap(l=>numericRuns(l).filter(w=>w.x>=maxX*.26).map(w=>({...w,line:l})));
@@ -244,13 +244,47 @@ function personalRanking(lines:Line[],sessionKey:string,source:string,headingPat
   const pool=seeds.length?seeds:plausible;
   const aligned=pool.map(n=>({n,count:pool.filter(m=>Math.abs(m.x-n.x)<=Math.max(n.height,m.height)*1.5).length})).sort((a,b)=>b.count-a.count||a.n.x-b.n.x)[0]?.n;
   const scores=aligned?plausible.filter(n=>Math.abs(n.x-aligned.x)<=Math.max(n.height,aligned.height)*1.8):[];
-  // A rank is vertically between the nickname and the score. Anchor the
-  // association to that physical row; don't borrow a previous player's name.
+  // Calibrate the narrow rank lane from recurring, increasing anchors.
+  // A digit in an avatar frame or a partially visible medal is not a rank.
+  const center=(w:Word)=>(w.x+w.right)/2;
+  const candidates=rankCandidates.filter(w=>!aligned||w.right<aligned.x-Math.max(w.height,aligned.height)*3);
+  if(candidates.length>120)return empty("Too many ambiguous rank anchors; use a clear ranking screenshot.");
+  const chains=candidates.map(seed=>{
+    const lane=candidates.filter(w=>Math.abs(center(w)-center(seed))<=Math.max(w.height,seed.height)*1.15).sort((a,b)=>a.y-b.y);
+    const paths:Word[][]=lane.map(w=>[w]);
+    for(let i=0;i<lane.length;i++)for(let j=0;j<i;j++){
+      const a=lane[j],b=lane[i];
+      if(Number(a.text)>=Number(b.text)||b.y-a.y<=Math.max(a.height,b.height)*2.1)continue;
+      if(paths[j].length+1>paths[i].length)paths[i]=[...paths[j],b];
+    }
+    return paths.sort((a,b)=>b.length-a.length||a[0].x-b[0].x)[0]??[];
+  });
+  const chain=chains.sort((a,b)=>b.length-a.length||a[0].x-b[0].x)[0]??[];
+  const rankWords=chain.filter((w,i)=>{
+    if(chain.length<4||i>0&&i<chain.length-1)return true;
+    const inner=chain.slice(1,-1);
+    const pitches=inner.slice(1).map((v,j)=>(v.y-inner[j].y)/(Number(v.text)-Number(inner[j].text))).sort((a,b)=>a-b);
+    const pitch=pitches[Math.floor(pitches.length/2)];
+    const neighbour=i===0?chain[1]:chain[i-1];
+    const delta=Math.abs(Number(neighbour.text)-Number(w.text));
+    const distance=Math.abs(neighbour.y-w.y);
+    return !pitch||delta===1||distance>=pitch*delta*.62;
+  });
+  if(!heading&&!rankWords.length)return empty("Personal ranking header or rank anchors missing.");
+  // A rank is vertically between the nickname and the score. Restrict its
+  // score search to the same physical row, allowing real baseline offsets.
   const claimed=new Set<number>();
   const entries:{rank?:number;score?:typeof scores[number];y:number;height:number}[]=[];
-  for(const w of rankWords.sort((a,b)=>a.y-b.y)){
-    const eligible=scores.map((n,i)=>({n,i})).filter(({n,i})=>!claimed.has(i)&&n.x>w.right+w.height*2&&n.y-w.y>=-Math.max(n.height,w.height)*.8&&n.y-w.y<=Math.max(n.height,w.height)*3.2)
-      .sort((a,b)=>Math.abs(a.n.y-w.y-w.height)-Math.abs(b.n.y-w.y-w.height));
+  const orderedRanks=rankWords.sort((a,b)=>a.y-b.y);
+  const pitches=orderedRanks.slice(1).map((w,i)=>(w.y-orderedRanks[i].y)/(Number(w.text)-Number(orderedRanks[i].text))).filter(v=>v>0).sort((a,b)=>a-b);
+  const pitch=pitches[Math.floor(pitches.length/2)];
+  for(let j=0;j<orderedRanks.length;j++){
+    const w=orderedRanks[j],prev=orderedRanks[j-1],next=orderedRanks[j+1];
+    const eligible=scores.map((n,i)=>({n,i})).filter(({n,i})=>{
+      const h=Math.max(n.height,w.height),dy=n.y-w.y;
+      return !claimed.has(i)&&n.x>w.right+w.height*2&&dy>=-h*.8&&dy<=Math.max(h*3.2,Math.min(pitch??h*8,h*8)*.49)
+        &&(!prev||n.y>(prev.y+w.y)/2)&&(!next||n.y<(w.y+next.y)/2);
+    }).sort((a,b)=>Math.abs(a.n.y-w.y-w.height)-Math.abs(b.n.y-w.y-w.height));
     const hit=eligible[0];
     if(hit)claimed.add(hit.i);
     entries.push({rank:Number(w.text),score:hit?.n,y:hit?.n.y??w.y+w.height,height:hit?.n.height??w.height});
@@ -279,7 +313,7 @@ function personalRanking(lines:Line[],sessionKey:string,source:string,headingPat
   for(let i=0;i<entries.length;i++){
     const e=entries[i],prev=entries[i-1],n=e.score,h=e.height;
     const x=n?.x??aligned?.x;
-    const top=Math.max(e.y-h*4.5,prev?prev.y+Math.max(prev.height,h)*.6:-Infinity);
+    const top=Math.max(e.y-Math.max(h*4.5,Math.min(pitch??h*7,h*8)*.72),prev?prev.y+Math.max(prev.height,h)*.6:-Infinity);
     const candidates=x===undefined?[]:area.filter(l=>l.y>=top&&l.y<e.y-h*.55).map(l=>{
       // Decorations may start before the score column. Allow the whole name
       // lane but never pull text from the avatar or rank lane.
@@ -292,7 +326,13 @@ function personalRanking(lines:Line[],sessionKey:string,source:string,headingPat
     if(!name&&e.rank===undefined)continue;
     if(!name)warnings.push("Rank "+e.rank+": nickname unreadable; select the player manually.");
     if(!n)warnings.push("Rank "+e.rank+": points unreadable; enter the visible score manually.");
-    rows.push({nickname:name||("Unreadable nickname · rank "+e.rank),...(!name?{unreadableName:true}:{}),...(e.rank!==undefined?{rank:e.rank}:{}),...(n?{points:n.value}:{}),source});
+    const anchor=e.rank===undefined?undefined:rankWords.find(w=>Number(w.text)===e.rank);
+    const rankCenter=rankWords.length?rankWords.map(center).sort((a,b)=>a-b)[Math.floor(rankWords.length/2)]:undefined;
+    const cropX=x!==undefined&&rankCenter!==undefined?rankCenter+(x-rankCenter)*.56:undefined;
+    const cropSize=x!==undefined&&rankCenter!==undefined?(x-rankCenter)*.36:0;
+    const cropY=anchor?.y??(n?n.y-h*1.1:undefined);
+    const avatarRegion=e.rank!==undefined&&cropX!==undefined&&cropY!==undefined&&cropSize>=20?{source,x:cropX-cropSize/2,y:cropY-cropSize/2,size:cropSize}:undefined;
+    rows.push({nickname:name||("Unreadable nickname · rank "+e.rank),...(!name?{unreadableName:true}:{}),...(e.rank!==undefined?{rank:e.rank}:{}),...(n?{points:n.value}:{}),...(avatarRegion?{avatarRegion}:{}),source});
   }
   warnings.push("Personal results: "+rows.length+" rows including "+rows.filter(r=>r.points===0).length+" explicit zeros. Review all matches.");
   return {rows,warnings};

@@ -282,3 +282,23 @@ it("reads offset MVP names inside their own tally card without borrowing from a 
   {label:"Gathering Rewards",value:"87796",mvp_value:16808},
   {label:"Loot Rewards",value:"48476",mvp:"Another",mvp_value:7605}]);
 });
+
+
+it("rejects avatar-frame digits on a scrolled ranking and binds offset zero to its row",()=>{
+ const preview=fixture([
+  ["Mail",110,140,80],["3",155,250,15],
+  ["8",80,290,24],["Aster",306,265,90],["394,093",306,330,110],
+  ["9",80,456,24],["Birch",306,431,90],["389,794",306,481,110],
+  ["10",76,622,28],["Cedar",306,597,90],["372,893",306,647,110],
+  ["11",76,788,28],["Delta",306,763,90],["0",306,865,18],
+  ["12",76,954,28],["Elm",306,929,90],["0",306,979,18],
+  ["Delete",410,1100,85]]);
+ const parsed=parseScreenshot(preview,"foundry_results","legion_1","scroll");
+ expect(parsed.rows.map(r=>[r.rank,r.nickname,r.points])).toEqual([[8,"Aster",394093],[9,"Birch",389794],[10,"Cedar",372893],[11,"Delta",0],[12,"Elm",0]]);
+ expect(parsed.rows[0].avatarRegion?.size).toBeGreaterThan(20);
+});
+it("does not mistake an isolated low rank near the top of a scrolled page for a genuine row",()=>{
+ const words:[string,number,number,number][]=[["3",80,230,20],["Delete",410,1250,85]];
+ for(let rank=8;rank<=12;rank++){const y=300+(rank-8)*166;words.push([String(rank),80,y+20,24],["Player"+rank,306,y,120],[String(1000-rank),306,y+45,100]);}
+ expect(parseScreenshot(fixture(words),"foundry_results","legion_1","scroll").rows.map(r=>r.rank)).toEqual([8,9,10,11,12]);
+});

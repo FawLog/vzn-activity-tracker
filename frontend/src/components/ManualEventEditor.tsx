@@ -62,7 +62,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const [loaded,setLoaded]=useState(false);
   const [paste,setPaste]=useState("");
   const [pasteKind,setPasteKind]=useState("registration");
-  const [review,setReview]=useState(false);
+  
   const [expectedRegistered,setExpectedRegistered]=useState("");
   const [publicationMode,setPublicationMode]=useState<"partial"|"complete">("partial");
   const [rosterOverrides,setRosterOverrides]=useState<Record<string,boolean>>({});
@@ -72,7 +72,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const apply=(value:ManualEvent, preferred?:string)=>{
     setFinalError("");setEditor(value);setAddingSession(false);
     const session=value.sessions.find(s=>s.id===preferred) ?? value.sessions[0] ?? null;
-    setSelected(session?.id ?? "");setDraft(session);setDirty(false);setReview(false);setPaste("");setPublicationMode("partial");setRosterOverrides({});setExpectedRegistered("");
+    setSelected(session?.id ?? "");setDraft(session);setDirty(false);setPaste("");setPublicationMode("partial");setRosterOverrides({});setExpectedRegistered("");
   };
   useEffect(()=>{
     let active=true;
@@ -86,7 +86,14 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     try{await action()}catch(e){setError(e instanceof Error?e.message:"Request failed")}finally{setBusy(false)}
   };
   const editable=editor?.status==="draft";
-  const change=(next:ManualSession)=>{setDraft(championship?invalidateChampionship(next):single?{...next,roster_complete:false,results_complete:false}:next);setDirty(true)};
+  const change=(next:ManualSession)=>{
+    if(legionBattle){
+      next={...next,rows:next.rows.map(r=>({...r,
+        registration:r.registration==="not_registered"&&(!next.registration_complete||!next.roster_complete)?"unknown":r.registration,
+        attendance:r.attendance==="confirmed_absent"&&(!next.attendance_complete||!next.roster_complete)?"unknown":r.attendance}))};
+    }
+    setDraft(championship?invalidateChampionship(next):single?{...next,roster_complete:false,results_complete:false}:next);setDirty(true)
+  };
   const add=(player:Player)=>{
     if(!draft||draft.rows.some(r=>r.fid===player.fid))return;
     change({...draft,roster_complete:false,rows:[...visibleRows,blank(player)].map(r=>({...r,eligibility:r.eligibility==="no_duty"?"no_duty":"unknown",registration:r.registration==="not_registered"?"unknown":r.registration,attendance:r.attendance==="confirmed_absent"?"unknown":r.attendance}))});
@@ -129,7 +136,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const outsideEvidence=visibleRows.filter(r=>!reviewedIds.has(r.fid)&&(championship?r.registration==="registered"&&r.eligibility!=="no_duty":r.metrics.points!==undefined));
   const fullPublicationReady=reviewedRoster.length>0&&outsideEvidence.length===0&&(championship?/^\d+$/.test(expectedRegistered)&&Number(expectedRegistered)===fullChampSummary.registered:missingScores.length===0&&scoredRows.length>0);
   const partialPublicationReady=championship?champSummary.registered+champSummary.excused>0:scoredRows.length>0;
-  const showRosterReview=single?publicationMode==="complete":review;
+  const showRosterReview=single&&publicationMode==="complete";
   const materialize=(rows:ManualRow[])=>{if(draft)change({...draft,rows})};
   const patchVisible=(fid:string,patch:Partial<ManualRow>)=>{
     if(legionBattle&&draft){const previous=visibleRows.find(r=>r.fid===fid);const reg=("registration" in patch&&patch.registration!==previous?.registration)||("role" in patch&&patch.role!==previous?.role);const score="metrics" in patch&&JSON.stringify(patch.metrics)!==JSON.stringify(previous?.metrics);change({...draft,rows:visibleRows.map(r=>r.fid===fid?{...r,...patch}:r),registration_complete:reg?false:draft.registration_complete,results_complete:reg||score?false:draft.results_complete,attendance_complete:reg||score?false:draft.attendance_complete});return}
@@ -266,6 +273,8 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
       if(dirty||!allowNavigation())return;
       setSelected(id);setDraft(session);setQuery("");setPaste("");setAddingSession(false);
     }
+    if(paste.trim()&&id===selected&&stage!==foundryStage)return;
+    if(stage!==foundryStage)setPaste("");
     setFoundryStage(stage);setPasteKind(stage==="results"?"metrics":"registration");
   };
   const jumpToLegion=(id:string,stage:"registration"|"results")=>{
@@ -283,9 +292,9 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
         {legionBattle&&editable?<div className="legion-workspace-grid" role="group" aria-label="Battle evidence blocks">
           {definition.keys.map(key=>{const s=editor.sessions.find(item=>item.session_key===key);const status=legionReview(s);return <div className="legion-workspace-card" key={key}>
             <strong>{title(key)}</strong>
-            {(["registration","results"] as const).map(stage=><button type="button" className="button button--quiet legion-workspace-block" key={stage} aria-label={title(key)+" · "+(stage==="registration"?"Registration":"Battle results")} aria-pressed={!!s&&selected===s.id&&foundryStage===stage} disabled={!s||busy||dirty&&s.id!==selected} onClick={()=>s&&openLegionBlock(s.id,stage)}><span>{stage==="registration"?"Registration":"Battle results"}</span><small className={(stage==="registration"?status.registrationReady:status.rankingReady)?"legion-ready":"legion-pending"}>{stage==="registration"?status.registration:status.ranking}</small></button>)}
+            {(["registration","results"] as const).map(stage=><button type="button" className="button button--quiet legion-workspace-block" key={stage} aria-label={title(key)+" · "+(stage==="registration"?"Registration":"Battle results")} aria-pressed={!!s&&selected===s.id&&foundryStage===stage} disabled={!s||busy||dirty&&s.id!==selected||!!paste.trim()&&(s.id!==selected||foundryStage!==stage)} onClick={()=>s&&openLegionBlock(s.id,stage)}><span>{stage==="registration"?"Registration":"Battle results"}</span><small className={(stage==="registration"?status.registrationReady:status.rankingReady)?"legion-ready":"legion-pending"}>{stage==="registration"?status.registration:status.ranking}</small></button>)}
           </div>})}
-        </div>:{editor.sessions.map(s=><button key={s.id} type="button" className="button button--quiet manual-session-tab" disabled={busy||dirty} aria-pressed={selected===s.id} onClick={()=>{if(s.id===selected||!allowNavigation())return;setSelected(s.id);setDraft(s);setReview(false);setPaste("");setAddingSession(false)}}>{title(s.session_key)}{legionBattle&&" · "+(s.registration_complete?"Registration verified":"Registration pending")}{bear&&" · "+(hosts.find(a=>a.id===s.host_alliance_id)?.tag??"—")+" · "+s.rows.filter(bearPresent).length+" recorded"}</button>)}}
+        </div>:editor.sessions.map(s=><button key={s.id} type="button" className="button button--quiet manual-session-tab" disabled={busy||dirty} aria-pressed={selected===s.id} onClick={()=>{if(s.id===selected||!allowNavigation())return;setSelected(s.id);setDraft(s);setPaste("");setAddingSession(false)}}>{title(s.session_key)}{legionBattle&&" · "+(s.registration_complete?"Registration verified":"Registration pending")}{bear&&" · "+(hosts.find(a=>a.id===s.host_alliance_id)?.tag??"—")+" · "+s.rows.filter(bearPresent).length+" recorded"}</button>)}}
         {editable&&!calendarMode&&available.length>0&&editor.sessions.length>0&&<button type="button" className="button button--secondary manual-add-session" disabled={busy||dirty} aria-expanded={addingSession} onClick={()=>setAddingSession(v=>!v)}><Plus size={16}/>Add {sessionNoun}</button>}
       </div></div>}
       {editable&&!calendarMode&&available.length>0&&(addingSession||!editor.sessions.length)&&<div className="manual-create-session">
@@ -328,7 +337,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     </div>
     {legionBattle?<div className="manual-review" id="legion-evidence"><h3>{title(draft.session_key)} · {foundryStage==="registration"?"Registration":"Battle results"}</h3><p>Import or enter the evidence below. Both legions are confirmed together at publication.</p>
     <div role="region" aria-label="Registration import" hidden={foundryStage!=="registration"}><ScreenshotImport key={draft.id+":registration"} groupId={groupId} eventId={record.id} sessionId={draft.id} disabled={busy||!loaded||dirty||foundryStage!=="registration"} onBusy={setBusy} eventType={canyon?"canyon_registration":"foundry_registration"} sessionKey={draft.session_key} players={candidates} onImport={(rows,info)=>importOcr(rows,info,"registration")}/>
-    <div className="manual-controls">{(["main_count","substitute_count"] as const).map(k=><label key={k}>{k==="main_count"?"Combatants in mail":"Substitutes in mail"}<input type="number" min={0} max={k==="main_count"?30:10} step={1} disabled={busy} value={draft.foundry_details?.[k]??""} onChange={e=>change({...draft,registration_complete:false,foundry_details:{...draft.foundry_details,[k]:e.target.value===""?undefined:Number(e.target.value)}})}/></label>)}</div>
+    <div className="manual-controls">{(["main_count","substitute_count"] as const).map(k=><label key={k}>{k==="main_count"?"Combatants in mail":"Substitutes in mail"}<input type="number" min={0} max={k==="main_count"?30:10} step={1} disabled={busy} value={draft.foundry_details?.[k]??""} onChange={e=>change({...draft,registration_complete:false,results_complete:false,attendance_complete:false,foundry_details:{...draft.foundry_details,[k]:e.target.value===""?undefined:Number(e.target.value)}})}/></label>)}</div>
     <p>{visibleRows.filter(r=>r.registration==="registered"&&r.role==="main").length} main · {visibleRows.filter(r=>r.registration==="registered"&&r.role==="substitute").length} substitutes · {visibleRows.filter(r=>r.registration==="registered"&&!r.role).length} unresolved roles</p>
     <p className="manual-help">{draft.registration_complete?"Registration verified.":registrationCountsMatch(visibleRows,draft.foundry_details)?"Counts match. Confirm both legions at final publication.":"Check the mail counts and roles before final publication."}</p></div>
     <div role="region" aria-label="Battle results import" hidden={foundryStage!=="results"}>{<ScreenshotImport key={draft.id+":results"} groupId={groupId} eventId={record.id} sessionId={draft.id} disabled={busy||!loaded||dirty||foundryStage!=="results"} onBusy={setBusy} eventType={canyon?"canyon_results":"foundry_results"} sessionKey={draft.session_key} players={candidates} onImport={(rows,info)=>importOcr(rows,info,"results")}/>}
@@ -347,11 +356,11 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     {query.trim()&&<div className="manual-controls">{candidates.filter(p=>!visibleRows.some(r=>r.fid===p.fid)&&((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase())).slice(0,15).map(p=><button className="button button--quiet" key={p.fid} disabled={busy} onClick={()=>add(p)}>Add {p.nickname??p.fid}</button>)}</div>}
     </>}
     {bear&&excludedRows.length>0&&<label className="manual-help"><input type="checkbox" checked={showExcluded} onChange={e=>setShowExcluded(e.target.checked)}/>Show {excludedRows.length} non-primary historical players (raw trap evidence; excluded from managed analytics)</label>}
-    <div className="table-wrap"><table><thead><tr><th>Player / ID</th>{definition.registration&&<th>Registered</th>}{definition.battle&&<th>Role</th>}{definition.attendance&&(bear||definition.battle||review||!editable)&&<th>Attendance</th>}{definition.metrics.map(([k,l])=><th key={k}>{l}</th>)}{editable&&single&&showRosterReview&&<th>Event roster</th>}{editable&&showRosterReview&&<th>Roster exception</th>}</tr></thead><tbody>
+    <div className="table-wrap"><table><thead><tr><th>Player / ID</th>{definition.registration&&<th>Registered</th>}{definition.battle&&<th>Role</th>}{definition.attendance&&(bear||definition.battle||!editable)&&<th>Attendance</th>}{definition.metrics.map(([k,l])=><th key={k}>{l}</th>)}{editable&&single&&showRosterReview&&<th>Event roster</th>}{editable&&showRosterReview&&<th>Roster exception</th>}</tr></thead><tbody>
     {displayRows.filter(r=>!query.trim()|| (r.nickname+" "+r.fid).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==="nickname"?a.nickname.localeCompare(b.nickname):(b.metrics[sort]??-1)-(a.metrics[sort]??-1)).map(row=><tr key={row.fid}><td>{row.nickname}<small className="table-subline mono">{row.fid}</small></td>
     {definition.registration&&<td><input type="checkbox" aria-label={row.nickname+" Registered"} checked={row.registration==="registered"} disabled={!editable||busy} onChange={e=>patchVisible(row.fid,regPatch(row,e.target.checked))}/>{championship?(row.eligibility==="no_duty"||row.registration==="excused"?" Excused / no duty":row.registration==="registered"?" Registered":row.registration==="not_registered"?" Not registered":" Unknown"):row.registration==="unknown"&&!editable?" Unknown":row.registration==="excused"?" Excused":""}</td>}
     {definition.battle&&<td>{selectField(row,"role")}</td>}
-    {definition.attendance&&(bear||definition.battle||review||!editable)&&<td>{bear&&editable?<select aria-label={row.nickname+" Attendance"} value={row.attendance} disabled={busy} onChange={e=>patchVisible(row.fid,{attendance:e.target.value as ManualRow["attendance"],...(e.target.value==="confirmed_present"&&row.eligibility==="no_duty"?{eligibility:"unknown" as const}:{})})}><option value="unknown">Unknown</option><option value="confirmed_present">Present</option>{!["unknown","confirmed_present"].includes(row.attendance)&&<option value={row.attendance} disabled>{title(row.attendance)} (legacy)</option>}</select>:selectField(row,"attendance")}</td>}
+    {definition.attendance&&(bear||definition.battle||!editable)&&<td>{bear&&editable?<select aria-label={row.nickname+" Attendance"} value={row.attendance} disabled={busy} onChange={e=>patchVisible(row.fid,{attendance:e.target.value as ManualRow["attendance"],...(e.target.value==="confirmed_present"&&row.eligibility==="no_duty"?{eligibility:"unknown" as const}:{})})}><option value="unknown">Unknown</option><option value="confirmed_present">Present</option>{!["unknown","confirmed_present"].includes(row.attendance)&&<option value={row.attendance} disabled>{title(row.attendance)} (legacy)</option>}</select>:selectField(row,"attendance")}</td>}
     {definition.metrics.map(([key,label])=><td key={key}><input type="number" min={0} max={Number.MAX_SAFE_INTEGER} step={1} aria-label={row.nickname+" "+label} disabled={!editable||busy} value={row.metrics[key]??""} onChange={e=>{const next=metricPatch(row,key,e.target.value);if(definition.attendance&&Number(e.target.value)>0)next.attendance="confirmed_present";patchVisible(row.fid,next)}}/></td>)}
     {editable&&single&&showRosterReview&&<td><input type="checkbox" aria-label={row.nickname+" in event roster"} checked={reviewedIds.has(row.fid)} disabled={busy||!trackedIds.has(row.fid)||!!historical[row.fid]&&historical[row.fid]!==record.alliance_id} onChange={e=>setRosterOverrides(old=>({...old,[row.fid]:e.target.checked}))}/></td>}
     {editable&&showRosterReview&&<td><label><input type="checkbox" checked={row.eligibility==="no_duty"} disabled={busy||single&&!reviewedIds.has(row.fid)} onChange={e=>patchVisible(row.fid,{eligibility:e.target.checked?"no_duty":draft.roster_complete?"confirmed":"unknown",registration:championship&&row.eligibility==="no_duty"&&!e.target.checked&&row.registration==="excused"?"unknown":championship&&e.target.checked&&row.registration==="registered"?"excused":row.registration==="not_registered"?"unknown":row.registration,registered_by:championship&&e.target.checked?null:row.registered_by,attendance:row.attendance==="confirmed_absent"?"unknown":row.attendance})}/>Not eligible</label></td>}

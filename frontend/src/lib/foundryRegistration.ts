@@ -58,13 +58,14 @@ export function legionReview(session?:ManualSession,emptyAttested=false){
  return {registration,ranking,registrationReady:countsMatch,rankingReady:!!session&&!conflicts&&!rankOnly&&!contradictory&&(scores.length>0||emptyConfirmed),canAttestEmpty,emptyConfirmed,scoreCount:scores.length,main,sub,present:base.present,registered:registered.length};
 }
 
-export function legionCyclePreview(sessions:ManualSession[],roster:string[],excused:string[],noDuty:string[],allianceId:string,historical:Record<string,string>,complete=false){
- const allowed=(fid:string)=>!historical[fid]||historical[fid]===allianceId;
+export function legionCyclePreview(sessions:ManualSession[],roster:string[],excused:string[],noDuty:string[],allianceId:string,historical:Record<string,string>,complete=false,conflictingFids:string[]=[]){
+ const conflicts=new Set(conflictingFids);
+ const allowed=(fid:string)=>!conflicts.has(fid)&&(!historical[fid]||historical[fid]===allianceId);
  const exceptions=new Set([...excused,...noDuty]);
  const registered=new Set(sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered"&&allowed(r.fid)).map(r=>r.fid)));
  const present=new Set(sessions.flatMap(s=>s.rows.filter(r=>r.metrics.personal_points>0&&allowed(r.fid)).map(r=>r.fid)));
  const eligible=[...new Set(roster)].filter(f=>allowed(f)&&!exceptions.has(f));
- const noShows=complete?sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered"&&eligible.includes(r.fid)&&!(r.metrics.personal_points>0)).map(r=>({fid:r.fid,session_key:s.session_key}))):[];
+ const noShows=complete?sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered"&&eligible.includes(r.fid)&&r.eligibility!=="no_duty"&&!["excused","no_duty"].includes(r.attendance)&&!(r.metrics.personal_points>0)).map(r=>({fid:r.fid,session_key:s.session_key}))):[];
  const notRegistered=complete?eligible.filter(f=>!registered.has(f)&&!present.has(f)):[];
  const unknown=complete?[]:eligible.filter(f=>!registered.has(f)&&!present.has(f));
  return {registered:[...registered].filter(f=>!exceptions.has(f)),present:[...present],noShows,notRegistered,unknown};

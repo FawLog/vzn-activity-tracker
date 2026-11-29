@@ -26,10 +26,10 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const ineligible=noDuty.filter(f=>eligible.has(f)&&!present.has(f));
  const legions=["legion_1","legion_2"].map((key,i)=>{const session=event.sessions.find(s=>s.session_key===key);return {key,label:"Legion "+(i+1),session,...legionReview(session,!!session&&emptyRankings.includes(session.id))}});
  const evidenceReady=event.sessions.length===2&&legions.every(l=>l.registrationReady&&l.rankingReady);
- const missingSelected=[...selected].filter(f=>!eligible.has(f)&&!present.has(f));
+ const missingSelected=[...new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered"&&!eligible.has(r.fid)&&!(r.metrics.personal_points>0)).map(r=>r.fid)))];
  const fullReady=evidenceReady&&roster.length>0&&!missingSelected.length;
  const partialReady=event.sessions.some(s=>event.event_type==="foundry"?(!!s.foundry_details?.outcome||s.rows.some(r=>r.metrics.personal_points!==undefined)):(s.attendance_complete||s.rows.some(r=>r.metrics.personal_points>0||r.attendance==="confirmed_present")));
- const summary=legionCyclePreview(event.sessions,roster,exceptions,ineligible,allianceId,historical,mode==="complete"&&fullReady);
+ const summary=legionCyclePreview(event.sessions,roster,exceptions,ineligible,allianceId,historical,mode==="complete"&&fullReady,[...conflicts]);
  const previewReady=mode==="complete"&&fullReady;
  const publish=()=>onPublish({mode,revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyRankings.includes(l.session.id)).map(l=>l.session!.id)}:{})});
  const rosterRows=candidates.filter(p=>allowed(p.fid)&&(query.trim()?((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase()):eligible.has(p.fid))).sort((a,b)=>(a.nickname??a.fid).localeCompare(b.nickname??b.fid));
@@ -49,7 +49,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
      <p>Confirm both registration lists, complete rankings and the historical roster.</p>
    </fieldset>
    {mode==="complete"&&legions.filter(l=>l.session&&l.canAttestEmpty&&!l.session.results_complete).map(l=><label key={l.key}><input type="checkbox" checked={emptyRankings.includes(l.session!.id)} disabled={disabled} onChange={e=>setEmptyRankings(old=>e.target.checked?[...new Set([...old,l.session!.id])]:old.filter(id=>id!==l.session!.id))}/>{l.label}: I verified the complete game ranking contains no personal scores.</label>)}
-   <div className="bear-cycle-summary" role="status">{[[summary.registered.length,"Unique registered"],[summary.present.length,"Unique attendees"],[previewReady?summary.noShows.length:"—","Legion no-shows"],[previewReady?summary.notRegistered.length:"—","Not registered"],[previewReady?exceptions.length:"—","Excused"],[previewReady?ineligible.length:"—","No duty"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>
+   <div className="bear-cycle-summary" role="status">{[[summary.registered.length,"Recorded unique registered"],[summary.present.length,"Recorded unique attendees"],[previewReady?summary.noShows.length:"—","Legion no-shows"],[previewReady?summary.notRegistered.length:"—","Not registered"],[previewReady?exceptions.length:"—","Excused"],[previewReady?ineligible.length:"—","No duty"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>
    {previewReady?<><p>Attendance is unique per cycle. A player attending one legion may still have a no-show obligation in another.</p><details><summary>Legion no-shows ({summary.noShows.length})</summary><p>{summary.noShows.map(r=>name(r.fid)+" · "+r.session_key.replace("_"," ")).join(", ")||"None"}</p></details><details><summary>Not registered ({summary.notRegistered.length})</summary><p>{summary.notRegistered.map(name).join(", ")||"None"}</p></details></>:<p>Missing registrations and attendance are not classified as new absences until the full evidence and roster are confirmed.</p>}
    {mode==="complete"&&<>
     <details><summary>Roster &amp; exceptions ({roster.length})</summary>

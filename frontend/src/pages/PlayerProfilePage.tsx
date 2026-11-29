@@ -35,16 +35,16 @@ export function PlayerProfilePage({ fid }: { fid: string }) {
         <div className="profile-identity">
           <span className="mono">ID {player.fid}</span>
           <h1>{player.nickname ?? "Nickname unconfirmed"}</h1>
-          <p>{player.group_status === "unconfirmed" ? "Unconfirmed alliance" : alliance ?? "Alliance unconfirmed"}</p>
+          <p className={player.group_status === "unconfirmed" || !alliance ? "profile-affiliation-unconfirmed" : undefined}>{player.group_status === "unconfirmed" ? "Unconfirmed alliance" : alliance ?? "Alliance unconfirmed"}</p>
         </div>
       </header>
       <div className="profile-layout">
         <div className="profile-empty-stack">
-          <section className="data-panel">
+          <section className="data-panel player-game-panel">
             <div className="section-header"><div><h2>Game profile</h2><p>{player.stats_observed_at ? "Updated " + formatTimestamp(player.stats_observed_at) : "Latest available game data"}</p></div><History size={18} aria-hidden="true" /></div>
             <div className="profile-stats">
-              <div><small className="game-label"><Swords size={16} aria-hidden="true"/><span>Power</span></small><strong>{player.power?.toLocaleString() ?? "—"}</strong></div>
-              <div><small className="game-label"><Crosshair size={16} aria-hidden="true"/><span>Kills</span></small><strong>{player.kills?.toLocaleString() ?? "—"}</strong></div>
+              <div className="player-metric-primary"><small className="game-label"><Swords size={16} aria-hidden="true"/><span>Power</span></small><strong>{player.power?.toLocaleString() ?? "—"}</strong></div>
+              <div className="player-metric-primary"><small className="game-label"><Crosshair size={16} aria-hidden="true"/><span>Kills</span></small><strong>{player.kills?.toLocaleString() ?? "—"}</strong></div>
               <div><small>Furnace</small><strong><FurnaceLevel level={player.furnace_level}/></strong></div>
               <div><small>Alliance rank</small><strong className={"roster-rank roster-rank--" + rank.toLowerCase()}>{rank}</strong></div>
               <div><small>State</small><strong>{player.state_id ?? "—"}</strong></div>

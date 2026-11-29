@@ -121,6 +121,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await overviewScout.click();
   const overviewDialog=page.getByRole("dialog",{name:"Player quick view"});
   await expect(overviewDialog).toBeVisible();
+  await expect(overviewDialog).toHaveCSS("background-color","rgb(29, 29, 29)");
   await expect(overviewDialog.getByRole("heading",{name:"Overview Scout"})).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   await page.keyboard.press("Escape");
@@ -144,6 +145,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.goto("/players");
   await expect(page.locator(".app-shell.overview-theme")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Players" })).toBeVisible();
+  await expect(page.locator(".app-shell.players-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
   const rosterPlayer = page.getByRole("button", { name: "Roster Scout" });
   if (await rosterPlayer.count() === 0) {
     await page.goto("/admin?mode=players");
@@ -155,7 +157,15 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   }
   await expect(rosterPlayer).toBeVisible();
   await expect(page.getByRole("row").filter({has:rosterPlayer}).getByText("Unconfirmed", { exact: true })).toBeVisible();
-  const affiliation = page.getByLabel("Roster affiliation");
+  const affiliation = page.getByLabel("Roster affiliation",{exact:true});
+  const roster=page.getByRole("region",{name:"Player roster",exact:true});
+  await expect(roster).toHaveCSS("border-radius","16px");
+  await expect(affiliation).toHaveCSS("border-radius","12px");
+  await expect(page.locator(".roster-toolbar .filter-search")).toHaveCSS("background-color","rgb(37, 37, 37)");
+  await expect(page.locator(".roster-toolbar .filter-search")).toHaveCSS("border-radius","12px");
+  await expect(roster.getByText(/of .* matching player profiles/)).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath("players-redesign-viewport.png")});
   await affiliation.selectOption("unconfirmed");
   await expect(rosterPlayer).toBeVisible();
   await affiliation.selectOption({ label: "Primary alliance · WZN" });
@@ -219,6 +229,11 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByRole("heading", { name: "Roster Scout" })).toBeVisible();
   await expect.poll(() => page.locator(".profile-avatar img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(page.locator(".profile-stats > div")).toHaveCount(6);
+  await expect(page.locator(".app-shell.players-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
+  await expect(page.locator(".profile-header")).toHaveCSS("border-radius","16px");
+  await expect(page.locator(".player-game-panel")).toHaveCSS("background-color","rgb(29, 29, 29)");
+  await expect(page.locator(".player-game-panel .player-metric-primary").first()).toHaveCSS("background-color","rgb(37, 37, 37)");
+  await expect(page.locator(".activity-history select")).toHaveCSS("border-radius","12px");
   await expect(page.locator(".profile-stats")).toContainText("ValiantZenith");
   for (const name of ["Game history", "Membership observations"]) {
     const heading = page.getByRole("heading", { name, exact: true });
@@ -234,6 +249,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     }).slice(0, 15).map(el => ({ tag: el.tagName, className: el.getAttribute("class"), right: Math.round(el.getBoundingClientRect().right) }));
   }), { message: "Profile and workspace must fit the viewport" }).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("player-profile.png"), fullPage: true });
+  await page.screenshot({path:testInfo.outputPath("player-profile-redesign-viewport.png")});
   await page.unroute("**/api/v1/groups/*/players/e2e-roster-fid");
   await page.reload();
   await expect(page.locator(".profile-avatar svg")).toBeVisible();
@@ -803,6 +819,11 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await low.click();
   const quickView=page.getByRole("dialog",{name:"Player quick view"});
   await expect(quickView).toBeVisible();
+  await expect(quickView).toHaveCSS("background-color","rgb(29, 29, 29)");
+  await expect(quickView).toHaveCSS("border-radius","16px");
+  await expect(quickView.getByRole("button",{name:"Full profile",exact:true})).toHaveCSS("background-color","rgb(36, 95, 168)");
+  await expect(quickView.locator(".quick-view-identity")).toHaveCSS("border-radius","16px");
+  await expect.poll(()=>quickView.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await expect(quickView.getByRole("heading",{name:"Review Low"})).toBeVisible();
   await expect(quickView.getByRole("heading",{name:"Game profile"})).toBeVisible();
   await expect(quickView.getByRole("heading",{name:"Event activity"})).toBeVisible();
@@ -1018,7 +1039,13 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(viewer).toHaveURL(/\/$/);
     await viewer.goto("/players");
     await expect(viewer.getByRole("heading",{name:"Players",exact:true})).toBeVisible();
+    await expect(viewer.locator(".app-shell.players-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
     await expect(viewer.getByRole("button",{name:"Add player",exact:true})).toHaveCount(0);
+    await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await viewer.screenshot({path:testInfo.outputPath("member-players-redesign.png")});
+    await viewer.goto("/players/"+fid);
+    await expect(viewer.getByRole("heading",{name:nickname,exact:true})).toBeVisible();
+    await expect(viewer.locator(".profile-header")).toHaveCSS("border-radius","16px");
     await viewer.goto("/calendar");
     await expect(viewer.getByRole("heading",{name:"Event Calendar",exact:true})).toBeVisible();
     await expect(viewer.locator(".app-shell.calendar-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");

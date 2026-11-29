@@ -850,8 +850,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(activityReport).toHaveCSS("border-radius","16px");
   await expect(page.locator(".activity-coverage-card").first()).toHaveCSS("background-color","rgb(29, 29, 29)");
   const activityRows=activityReport.getByRole("row");
-  const activityKnown=activityRows.filter({has:activityReport.getByRole("button",{name:"Review High",exact:true})});
-  const activityMissing=activityRows.filter({has:activityReport.getByRole("button",{name:"Review Unknown",exact:true})});
+  // The has locator is evaluated relative to each row, not the outer report region.
+  const activityKnown=activityRows.filter({has:page.getByRole("button",{name:"Review High",exact:true})});
+  const activityMissing=activityRows.filter({has:page.getByRole("button",{name:"Review Unknown",exact:true})});
+  await expect(activityKnown).toHaveCount(1);
+  await expect(activityMissing).toHaveCount(1);
+  await expect(activityKnown.locator(".activity-outcome-track")).toHaveCount(1);
   await expect(activityKnown.locator(".activity-outcome-positive")).toHaveCSS("background-color","rgb(81, 214, 138)");
   await expect(activityMissing.locator(".activity-outcome-track")).toHaveCount(0);
   await expect(activityMissing.getByText("No evidence",{exact:true}).first()).toBeVisible();

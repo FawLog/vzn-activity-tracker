@@ -1,7 +1,6 @@
 import { EventIcon } from "./EventIcon";
 import {useEffect,useState} from "react";
 import {api} from "../lib/api";
-import {useGroupContext} from "../lib/group-context";
 import {eventName,eventNames,formatTotal,period,type AnalyticsReport,type EventKind} from "../lib/analytics";
 import {eventCounts,trend,heatCell,heatLabels,heatMarks,heatmapEvents,overallDistribution,foundryPerformance,type DashboardKind} from "../lib/dashboard";
 import {PeriodSelect} from "./ActivityShared";
@@ -38,15 +37,11 @@ function OverallSummary({rows}:{rows:OverallRow[]}){
   <p className="activity-explainer">Distribution of the same advisory Activity Score used in Rankings, for the selected period and alliance scope. Provisional scores have incomplete evidence; no score is not zero. This is a period summary, not a historical trend.</p>
  </div>;
 }
-export function AllianceAnalytics({groupId,allianceId,allianceLabel}:{groupId:string;allianceId:string;allianceLabel:string}){
- const [days,setDays]=useState(30),[scope,setScope]=useState<string|null>(null),[kind,setKind]=useState<DashboardKind>("overall"),[query,setQuery]=useState(""),[limit,setLimit]=useState(50);
- const {alliances}=useGroupContext();
- const activeScope=scope===null?allianceId:scope;
- const all=activeScope==="";
- useEffect(()=>{setScope(null)},[groupId,allianceId]);
+export function AllianceAnalytics({groupId}:{groupId:string}){
+ const [days,setDays]=useState(30),[kind,setKind]=useState<DashboardKind>("overall"),[query,setQuery]=useState(""),[limit,setLimit]=useState(50);
  const [selected,setSelected]=useState<string|null>(null);
  const [data,setData]=useState<AnalyticsReport|null>(null),[error,setError]=useState("");
- useEffect(()=>{let live=true;setData(null);setError("");setSelected(null);const p=period(days);api.analytics(groupId,activeScope,p.start,p.end).then(v=>{if(live)setData(v)}).catch(e=>{if(live)setError(e.message)});return()=>{live=false}},[groupId,activeScope,days]);
+ useEffect(()=>{let live=true;setData(null);setError("");setSelected(null);const p=period(days);api.analytics(groupId,"",p.start,p.end).then(v=>{if(live)setData(v)}).catch(e=>{if(live)setError(e.message)});return()=>{live=false}},[groupId,days]);
  const events=data?heatmapEvents(data,kind):[];
  const overall=data?overallRows(data):[];
  const scores=new Map(overall.map(r=>[r.player.fid,r]));
@@ -55,10 +50,10 @@ export function AllianceAnalytics({groupId,allianceId,allianceLabel}:{groupId:st
  const order=new Map(sortOverall(overall,"score",false).map((r,i)=>[r.player.fid,i]));
  const players=kind==="overall"?[...matches].sort((a,b)=>(order.get(a.fid)??Infinity)-(order.get(b.fid)??Infinity)||(a.nickname??a.fid).localeCompare(b.nickname??b.fid)):matches;
  return <section className="data-panel analytics-panel"><div className="section-header"><div><h2>Alliance activity</h2><p>Published event evidence · independent dimensions</p></div><button className="button button--quiet" onClick={()=>navigate("/activity")}>Player activity →</button></div>
- <div className="activity-toolbar"><PeriodSelect days={days} onChange={setDays}/><label>Scope<select value={activeScope} onChange={e=>setScope(e.target.value)}>{alliances.filter(a=>a.group_id===groupId&&a.status==="active").map(a=><option key={a.id} value={a.id}>{a.id===allianceId?allianceLabel:a.name}</option>)}<option value="">All alliances</option></select></label></div>
+ <div className="activity-toolbar"><PeriodSelect days={days} onChange={setDays}/></div>
  {error?<ErrorState message={error}/>:!data?<LoadingState label="Loading alliance analytics"/>:!data.published_events?<EmptyState compact title="No published events in this period" description="Publish reviewed event results to populate charts and activity statistics."/>:<>
  <div className="analytics-summary"><div><small>Published events</small><strong>{data.published_events}</strong><span>{data.coverage.events_with_sessions} with session evidence</span></div>{(["alliance_championship","bear_trap","foundry","canyon"] as const).map(k=>{const c=eventCounts(data,k);return <div key={k}><small className="game-label"><EventIcon eventType={k}/><span>{eventNames[k]} {k==="alliance_championship"?"registration":k==="bear_trap"?"attendance":"reliability"}</span></small><strong>{c?.rate==null?"—":c.rate+"%"}</strong><span>{c?.positive??0}/{c?.known??0} known · {c?.unknown??0} unknown</span></div>})}<div><small className="game-label"><EventIcon eventType="alliance_mobilization"/><span>Mobilization recorded points</span></small><strong>{formatTotal(data.events.some(e=>e.metrics.points?.total!=null)?data.events.reduce((n,e)=>n+BigInt(e.event_type==="alliance_mobilization"?e.metrics.points?.total??"0":"0"),0n).toString():null)}</strong><span>Recorded samples only</span></div></div>
- <details className="analytics-note"><summary>Data coverage</summary><p className="activity-explainer">Rates exclude unknown and excused outcomes; recorded rows are not a historical roster. {data.coverage.events_without_sessions} events without session evidence. {!all&&"Bear player-cycle records with unknown historical affiliation excluded: "+data.events.filter(e=>e.event_type==="bear_trap").reduce((n,e)=>n+e.unknown_home_players,0)+"."}</p></details>
+ <details className="analytics-note"><summary>Data coverage</summary><p className="activity-explainer">Rates exclude unknown and excused outcomes; recorded rows are not a historical roster. {data.coverage.events_without_sessions} events without session evidence. {"Bear player-cycle records with unknown historical affiliation excluded: "+data.events.filter(e=>e.event_type==="bear_trap").reduce((n,e)=>n+e.unknown_home_players,0)+"."}</p></details>
  <div className="activity-toolbar"><label>Event type<select aria-label="Event type" value={kind} onChange={e=>{setKind(e.target.value as DashboardKind);setLimit(50)}}><option value="overall">Overall</option>{Object.entries(eventNames).map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label></div>
  {kind==="foundry"&&<FoundrySummary data={data}/>}
  {kind==="overall"?<><div className="section-header"><div><h2>Overall activity</h2><p>Activity score distribution · current active members</p></div></div><OverallSummary rows={overall}/></>:<><div className="section-header"><div><h2 className="game-label"><EventIcon eventType={kind}/><span>{eventNames[kind]} trend</span></h2><p>{kind==="alliance_mobilization"?"Average recorded points":kind==="alliance_championship"?"Registration among known outcomes":kind==="bear_trap"?"Attendance among known cycles":"Reliability among registered players with known attendance"}</p></div></div><TrendChart data={data} kind={kind}/></>}

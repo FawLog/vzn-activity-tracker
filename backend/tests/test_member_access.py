@@ -94,3 +94,47 @@ def test_member_access_is_scoped_read_only_and_revocable(authenticated_client,se
     assert member.get(root+"/players").status_code==401
     assert admin.get("/api/v1/auth/session").json()["role"]=="admin"
     member.close()
+
+
+
+def test_member_bear_projection_keeps_raw_host_evidence_admin_only(authenticated_client,settings):
+    from app.database import transaction
+    admin=authenticated_client
+    gid=create_onboarded_group(admin)["id"]
+    root=f"/api/v1/groups/{gid}"
+    primary=admin.get(root+"/alliances").json()["items"][0]["id"]
+    host=admin.post(root+"/alliances",json={"name":"Academy","tag":"ACA","state_id":"1001"}).json()["id"]
+    for fid in ("primary-visitor","academy-player","unknown-home","reviewed-primary"):
+        assert admin.post(root+"/players",json={"fid":fid,"nickname":fid}).status_code==201
+    with transaction(settings.database_path) as db:
+        for fid,home in (("primary-visitor",primary),("academy-player",host)):
+            db.execute("INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,source_type) VALUES (?,?,?,'2026-11-01','manual')",(fid,gid,home))
+        db.execute("INSERT INTO events(id,alliance_id,event_type,occurred_on,status) VALUES ('legacy-academy-published',?,'foundry','2026-11-25','published')",(host,))
+    eid=admin.post(root+f"/alliances/{primary}/events",json={"event_type":"bear_trap","occurred_on":"2026-11-25"}).json()["id"]
+    eroot=root+"/events/"+eid
+    response=admin.post(eroot+"/sessions",json={"session_key":"trap_1","started_at":"2026-11-25T18:00:00Z","host_alliance_id":host})
+    assert response.status_code==201,response.text
+    sid=response.json()["sessions"][0]["id"]
+    rows=[{"fid":fid,"nickname":fid,"attendance":"confirmed_present","metrics":{"damage":100}} for fid in ("primary-visitor","academy-player","unknown-home","reviewed-primary")]
+    assert admin.put(eroot+"/sessions/"+sid,json={"revision":0,"rows":rows}).status_code==200
+    assert admin.post(eroot+"/publish").status_code==200
+    assert admin.put("/api/v1/admin/member-access",json={"group_id":gid,"password":MEMBER_PASSWORD}).status_code==200
+    member=TestClient(admin.app)
+    assert sign_in(member,MEMBER_PASSWORD).status_code==200
+    assert member.get(root+"/events/legacy-academy-published").status_code==404
+    assert member.get(root+"/events/legacy-academy-published/editor").status_code==404
+    assert member.get(root+f"/alliances/{host}/events").json()["items"]==[]
+    assert member.get(root+f"/alliances/{host}/analytics?start=2026-11-01&end=2026-11-30").status_code==422
+    assert {r["fid"] for r in member.get(eroot+"/editor").json()["sessions"][0]["rows"]}=={"primary-visitor"}
+    assert len(admin.get(eroot+"/editor").json()["sessions"][0]["rows"])==4
+    assert admin.post(eroot+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
+    revision=admin.get(eroot+"/editor").json()["sessions"][0]["revision"]
+    review={"roster":["primary-visitor","reviewed-primary"],"home_alliances":{"reviewed-primary":primary},
+            "expected_sessions":1,"revisions":{sid:revision}}
+    result=admin.post(eroot+"/publish",json=review)
+    assert result.status_code==200,result.text
+    data=member.get(eroot+"/editor").json()
+    assert {r["fid"] for r in data["sessions"][0]["rows"]}=={"primary-visitor","reviewed-primary"}
+    assert {r["fid"] for r in data["completion"]}=={"primary-visitor","reviewed-primary"}
+    assert len(admin.get(eroot+"/editor").json()["sessions"][0]["rows"])==4
+    member.close()

@@ -104,3 +104,27 @@ def managed_roster_condition(mode: str, primary_alliance_id: str) -> tuple[str, 
     if mode == "tracked":
         return tracked, (primary_alliance_id,) * 3
     raise ValueError("Unknown managed roster filter")
+
+
+
+def managed_bear_fids(db: sqlite3.Connection, group_id: str, event) -> set[str]:
+    """Published Bear projection; raw session evidence is unchanged.
+
+    Match event-date historical intervals, allowing a completed officer review
+    to resolve an otherwise unknown home, but never a contradictory history.
+    """
+    primary = event["alliance_id"]
+    homes: dict[str, set[str | None]] = {}
+    for row in db.execute("""SELECT player_fid,alliance_id FROM player_primary_alliance_history
+        WHERE group_id=? AND substr(effective_observed_at,1,10)<?
+        AND (ended_observed_at IS NULL OR substr(ended_observed_at,1,10)>?)""",
+        (group_id,event["occurred_on"],event["occurred_on"])):
+        homes.setdefault(row["player_fid"],set()).add(row["alliance_id"])
+    eligible = {fid for fid, ids in homes.items() if ids == {primary}}
+    if event["status"] == "published" and db.execute(
+        "SELECT 1 FROM event_completion_reviews WHERE event_id=?", (event["id"],)
+    ).fetchone():
+        for row in db.execute("SELECT player_fid,home_alliance_id FROM event_completion_roster WHERE event_id=?", (event["id"],)):
+            if row["home_alliance_id"] == primary and homes.get(row["player_fid"],set()) in (set(),{None}):
+                eligible.add(row["player_fid"])
+    return eligible

@@ -7,7 +7,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 from ..database import connection, transaction
-from .alliance_scope import resolve_alliance_scope
+from .alliance_scope import managed_bear_fids, resolve_alliance_scope
 
 SESSION_KEYS = {
     "alliance_mobilization": {"main"},
@@ -150,12 +150,15 @@ def read(path, group_id, event_id, *, published_only=False):
         if published_only and (event["status"] != "published" or not db.execute(
                 "SELECT 1 FROM alliances WHERE id=? AND alliance_type='primary'",(event["alliance_id"],)).fetchone()):
             raise LookupError("Event not found in selected group")
+        eligible = managed_bear_fids(db,group_id,event) if published_only and event["event_type"] == "bear_trap" else None
         sessions = []
         for session in db.execute("SELECT * FROM event_sessions WHERE event_id=? ORDER BY session_key", (event_id,)):
             item = {key: session[key] for key in ('id', 'session_key', 'started_at', 'revision', 'host_alliance_id')}
             item.update({key: bool(session[key]) for key in ('roster_complete', 'registration_complete', 'attendance_complete', 'results_complete')})
             rows = []
             for row in db.execute("SELECT * FROM event_session_roster WHERE session_id=? ORDER BY nickname COLLATE NOCASE, player_fid", (session["id"],)):
+                if eligible is not None and row["player_fid"] not in eligible:
+                    continue
                 entry = dict(row)
                 entry.pop("session_id")
                 entry["fid"] = entry.pop("player_fid")
@@ -166,6 +169,8 @@ def read(path, group_id, event_id, *, published_only=False):
                 item["foundry_details"] = foundry_details(db, session["id"])
             sessions.append(item)
         completion = [dict(r) for r in db.execute("SELECT player_fid AS fid,nickname,outcome,roster_member,home_alliance_id FROM event_completion_roster WHERE event_id=? ORDER BY nickname COLLATE NOCASE,player_fid",(event_id,))]
+        if eligible is not None:
+            completion = [row for row in completion if row["fid"] in eligible]
         return {"event_id": event_id, "event_type": event["event_type"], "status": event["status"], "bear_cycle_complete": bool(event["bear_cycle_complete"]), "sessions": sessions, "completion": completion, "historical_homes": historical_homes(db, group_id, event["occurred_on"]) if not published_only and event["event_type"] in ("bear_trap", "foundry", "canyon") else {}}
 
 

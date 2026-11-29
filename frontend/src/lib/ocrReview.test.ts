@@ -85,3 +85,16 @@ it("allows a recognized Canyon summary alone, but not unresolved personal rows",
 it("blocks two Foundry players at the same rank",()=>{
  expect(reviewImportState([row("1","A",{rank:1,points:100}),row("2","B",{rank:1,points:100})],"foundry_results").ready).toBe(false);
 });
+
+
+it("reconciles clipped overlapping rows, keeps contradictory scores and marks every missing position",()=>{
+ const rows=canyonReviewRows([
+  {nickname:"B",rank:2,source:"clip"},
+  {nickname:"B",rank:2,points:20,source:"next"},
+  {nickname:"Unknown",rank:4,points:10,unreadableName:true,source:"first"},
+  {nickname:"D",rank:4,points:9,source:"second"}],5);
+ expect(rows.filter(r=>r.rank===2)).toHaveLength(1);
+ expect(rows.find(r=>r.rank===2)).toMatchObject({points:20,source:"next; clip"});
+ expect(rows.filter(r=>r.rank===4)).toHaveLength(2);
+ expect(rows.filter(r=>[1,3,5].includes(r.rank??0)).every(r=>r.unreadableName&&r.points===undefined)).toBe(true);
+});

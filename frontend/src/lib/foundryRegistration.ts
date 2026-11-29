@@ -48,14 +48,16 @@ export function legionReview(session?:ManualSession,emptyAttested=false){
  const sub=registered.filter(r=>r.role==="substitute").length;
  const scores=rows.filter(r=>r.metrics.personal_points!==undefined);
  const rankOnly=rows.filter(r=>r.metrics.rank!==undefined&&r.metrics.personal_points===undefined).length;
+ const ranks=rows.flatMap(r=>r.metrics.rank===undefined?[]:[r.metrics.rank]);
+ const badRanks=ranks.some(r=>!Number.isInteger(r)||r<1||r>40)||new Set(ranks).size!==ranks.length;
  const conflicts=scores.filter(r=>r.registration!=="registered").length;
  const contradictory=rows.filter(r=>r.attendance==="confirmed_present"&&!(r.metrics.personal_points>0)).length;
  const countsMatch=!!session&&registrationCountsMatch(rows,session.foundry_details);
  const canAttestEmpty=!!session&&!scores.length&&!rankOnly&&!contradictory;
  const emptyConfirmed=canAttestEmpty&&(emptyAttested||!!session?.results_complete);
  const registration= session? main+"/"+(session.foundry_details?.main_count??"—")+" main · "+sub+"/"+(session.foundry_details?.substitute_count??"—")+" substitutes":"Not recorded";
- const ranking=!session?"Not recorded":conflicts?conflicts+" results without registration":rankOnly?rankOnly+" ranking rows missing points":contradictory?contradictory+" present without positive points":scores.length?scores.length+" scores · "+base.present+" positive":emptyConfirmed?"Empty ranking confirmed":"Import personal ranking";
- return {registration,ranking,registrationReady:countsMatch,rankingReady:!!session&&!conflicts&&!rankOnly&&!contradictory&&(scores.length>0||emptyConfirmed),canAttestEmpty,emptyConfirmed,scoreCount:scores.length,main,sub,present:base.present,registered:registered.length};
+ const ranking=!session?"Not recorded":!rows.length?"Save player records":conflicts?conflicts+" results without registration":rankOnly?rankOnly+" ranking rows missing points":badRanks?"Resolve invalid or duplicate ranking positions":contradictory?contradictory+" present without positive points":scores.length?scores.length+" scores · "+base.present+" positive":emptyConfirmed?"Empty ranking confirmed":"Import personal ranking";
+ return {registration,ranking,registrationReady:countsMatch,rankingReady:!!session&&rows.length>0&&!conflicts&&!rankOnly&&!badRanks&&!contradictory&&(scores.length>0||emptyConfirmed),canAttestEmpty,emptyConfirmed,scoreCount:scores.length,main,sub,present:base.present,registered:registered.length};
 }
 
 export function legionCyclePreview(sessions:ManualSession[],roster:string[],excused:string[],noDuty:string[],allianceId:string,historical:Record<string,string>,complete=false,conflictingFids:string[]=[]){

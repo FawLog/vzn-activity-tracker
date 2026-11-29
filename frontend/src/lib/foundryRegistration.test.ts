@@ -53,6 +53,8 @@ it("allows only explicitly attested empty rankings with matching registration co
  expect(legionReview({...s,rows:[{...selected("a"),attendance:"confirmed_present"}]},true)).toMatchObject({rankingReady:false,canAttestEmpty:false});
  expect(legionReview({...s,rows:[{...selected("a"),metrics:{personal_points:0}}]},true)).toMatchObject({rankingReady:true,canAttestEmpty:false,scoreCount:1});
  expect(legionReview({...s,rows:[{...selected("a"),registration:"unknown",role:null,metrics:{personal_points:50}}]},true)).toMatchObject({rankingReady:false,canAttestEmpty:false});
+ expect(legionReview({...s,rows:[{...selected("a"),metrics:{personal_points:100,rank:41}}]})).toMatchObject({rankingReady:false});
+ expect(legionReview({...s,rows:[]},true).rankingReady).toBe(false);
  expect(legionReview(undefined)).toMatchObject({registrationReady:false,rankingReady:false});
 });
 it("distinguishes unique attendees, separate legion obligations and not registered",()=>{

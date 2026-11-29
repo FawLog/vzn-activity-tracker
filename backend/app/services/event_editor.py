@@ -207,9 +207,10 @@ def read(path, group_id, event_id, *, published_only=False):
         if eligible is not None:
             completion = [row for row in completion if row["fid"] in eligible]
         result = {"event_id": event_id, "event_type": event["event_type"], "status": event["status"], "bear_cycle_complete": bool(event["bear_cycle_complete"]), "sessions": sessions, "completion": completion, "historical_homes": historical_homes(db, group_id, event["occurred_on"]) if not published_only and event["event_type"] in SESSION_KEYS else {}}
-        if not published_only and event["event_type"]=="bear_trap" and event["status"]=="draft":
-            result["bear_plan"] = bear_plan(db,group_id,event)
+        if not published_only and event["status"]=="draft" and event["event_type"] in ("bear_trap","foundry","canyon"):
             result["historical_conflicts"] = sorted(fid for fid,ids in historical_home_sets(db,group_id,event["occurred_on"]).items() if len(ids)>1)
+            if event["event_type"]=="bear_trap":
+                result["bear_plan"] = bear_plan(db,group_id,event)
         return result
 
 
@@ -504,6 +505,10 @@ def publish_legions(path,group_id,event_id,payload: LegionPublication):
             home_sets=historical_home_sets(db,group_id,event["occurred_on"])
             if any(home_sets.get(fid,set()) not in (set(),{None},{event["alliance_id"]}) for fid in payload.roster):
                 raise ValueError("Reviewed roster conflicts with historical primary membership")
+            if db.execute("""SELECT 1 FROM event_session_roster r JOIN event_sessions s ON s.id=r.session_id
+                LEFT JOIN event_session_metrics m ON m.session_id=s.id AND m.player_fid=r.player_fid AND m.metric_key='personal_points'
+                WHERE s.event_id=? AND r.attendance='confirmed_present' AND COALESCE(m.raw_value,0)<=0 LIMIT 1""",(event_id,)).fetchone():
+                raise ValueError("Reconcile recorded presence with positive personal points before finalizing")
             empty=set(payload.empty_rankings)
             if len(empty)!=len(payload.empty_rankings) or not empty<=payload.revisions.keys():
                 raise ValueError("Invalid empty ranking confirmation")

@@ -470,6 +470,12 @@ def update(path, group_id, occurrence_id, payload: CalendarUpdate):
         return update_locked(db,group_id,occurrence_id,payload)
 
 
+def grouped_bear_status_only(row, payload):
+    return (row["event_type"]=="bear_trap" and bool(row["entry_cycle_date"])
+            and bool(row["entry_session_key"]) and row["schedule_status"]!=payload.schedule_status
+            and all(row[k]==getattr(payload,k) for k in CalendarInput.model_fields))
+
+
 def update_locked(db,group_id,occurrence_id,payload):
     require_group(db,group_id,True)
     row=db.execute("SELECT * FROM calendar_occurrences WHERE id=? AND group_id=?", (occurrence_id,group_id)).fetchone()
@@ -486,7 +492,19 @@ def update_locked(db,group_id,occurrence_id,payload):
         require_open_cycle_for_grouping(db,group_id,row["event_type"],row["entry_cycle_date"],row["alliance_id"])
         if payload.starts_at[:10]!=row["entry_cycle_date"]:
             raise ValueError("Legion must stay on the shared battle date")
-    if not linked_legion and row["entry_cycle_date"] and any(row[k]!=getattr(payload,k) for k in ("event_type","scope","alliance_id","state_id","phase","starts_at","ends_at","precision","schedule_status")):
+    status_only=grouped_bear_status_only(row,payload)
+    if status_only:
+        # Keep the cycle identity as explicit cancellation evidence. This
+        # applies only to unrecorded slots, including historical draft cycles.
+        require_open_cycle_for_grouping(db,group_id,"bear_trap",row["entry_cycle_date"],row["alliance_id"])
+        if db.execute("""SELECT 1 FROM event_sessions s JOIN events e ON e.id=s.event_id
+            JOIN alliances a ON a.id=e.alliance_id
+            WHERE a.group_id=? AND e.event_type='bear_trap'
+            AND ((e.occurred_on=? AND s.session_key=?) OR
+                (s.host_alliance_id=? AND substr(s.started_at,1,16)=?))""",
+            (group_id,row["entry_cycle_date"],row["entry_session_key"],row["alliance_id"],row["starts_at"][:16])).fetchone():
+            raise ValueError("An actual trap session exists; review its record before changing schedule status")
+    if not status_only and not linked_legion and row["entry_cycle_date"] and any(row[k]!=getattr(payload,k) for k in ("event_type","scope","alliance_id","state_id","phase","starts_at","ends_at","precision","schedule_status")):
         grouping=bear_series_rule(db,row["series_id"])
         if not grouping or any(row[k]!=getattr(payload,k) for k in ("event_type","scope","alliance_id","state_id","phase","precision")):
             raise ValueError("Clear the session grouping before changing its identity")
@@ -627,7 +645,7 @@ def scoped_single(db,group_id,row,schedule):
     link=db.execute("SELECT event_id,session_id FROM calendar_event_links WHERE occurrence_id=?",(row["id"],)).fetchone()
     past_bear=row["event_type"]=="bear_trap" and row["entry_cycle_date"] and parse(row["starts_at"])<future_threshold(row["precision"],datetime.now(timezone.utc))
     # Preserve the existing generic edit path for unlinked, non-historical records.
-    if not link and not past_bear:
+    if not link and (not past_bear or grouped_bear_status_only(row,schedule)):
         return update_locked(db,group_id,row["id"],schedule)
     if any(row[k]!=getattr(schedule,k) for k in EDIT_IDENTITY) or schedule.starts_at[:10]!=row["starts_at"][:10]:
         raise ValueError("Actual or historical event identity and UTC date must remain unchanged")

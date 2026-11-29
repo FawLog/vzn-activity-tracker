@@ -140,6 +140,10 @@ def test_bear_calendar_requires_linked_plan_and_accepts_explicit_cancellation(au
     assert [s["linked"] for s in editor["bear_plan"]["slots"]]==[1,0]
     p=payload(editor,mode="complete",expected_keys=["trap_1"],roster=["present","absent"],home_alliances={})
     assert c.post(event+"/publish-bear",json=p).status_code==409
+    # Linked actual evidence must not be cancelled, and grouping identity
+    # cannot be changed in the same request as a cancellation.
+    assert c.put(urls[0][0],json={**urls[0][1],"revision":3,"schedule_status":"cancelled"}).status_code==409
+    assert c.put(urls[1][0],json={**urls[1][1],"revision":2,"phase":"Different trap","schedule_status":"cancelled"}).status_code==409
     # Cancel the explicitly grouped second trap, not an inferred forecast.
     cancel=c.put(urls[1][0],json={**urls[1][1],"revision":2,"schedule_status":"cancelled"})
     assert cancel.status_code==200,cancel.text
@@ -150,6 +154,8 @@ def test_bear_calendar_requires_linked_plan_and_accepts_explicit_cancellation(au
     res=c.post(event+"/publish-bear",json=payload(editor,mode="complete",expected_keys=["trap_1"],roster=["present","absent"]))
     assert res.status_code==200,res.text
     assert report(c,root)["activity_cells"]=={"present":"positive","absent":"negative"}
+    # A finalized cycle cannot retroactively restore a cancelled slot.
+    assert c.put(urls[1][0],json={**urls[1][1],"revision":3,"schedule_status":"scheduled"}).status_code==409
 
 
 def test_bear_conflicting_history_cannot_be_overridden(authenticated_client,settings):

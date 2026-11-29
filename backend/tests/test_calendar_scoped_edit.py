@@ -210,3 +210,35 @@ def test_svs_preparation_following_scope_moves_only_dependent_future_dates(authe
     all_rows=c.get(url,params={"start":"2090-03-01","end":"2090-05-30"}).json()["items"]
     assert [r["starts_at"] for r in all_rows if r["event_type"]=="game:flame-and-fang"]==["2090-03-06","2090-04-04","2090-05-02"]
     assert next(r for r in all_rows if r["id"]==selected["id"])["starts_at"]==selected["starts_at"]
+
+
+
+def test_historical_grouped_bear_status_only_preserves_identity_and_protects_actual_sessions(authenticated_client,settings):
+    c=authenticated_client
+    root,aid=setup(c)
+    day=(datetime.now(timezone.utc).date()-timedelta(days=2)).isoformat()
+    base={"event_type":"bear_trap","scope":"alliance","alliance_id":aid,"state_id":"1001",
+          "starts_at":day+"T15:00Z","precision":"minute","phase":"Trap 1","confidence":"confirmed"}
+    res=c.post(root+"/calendar",json=base)
+    assert res.status_code==201,res.text
+    target=root+"/calendar/"+res.json()["items"][0]["id"]
+    assert c.put(target+"/entry-group",json={"revision":1,"cycle_date":day,"session_key":"trap_1"}).status_code==200
+    fields={**base,"revision":2,"schedule_status":"cancelled"}
+    cancelled=apply(c,target+"/scoped-edit",fields,"single")[0]
+    assert cancelled["entry_cycle_date"]==day and cancelled["entry_session_key"]=="trap_1"
+    assert cancelled["schedule_status"]=="cancelled" and cancelled["revision"]==3
+    assert cancelled["starts_at"]==base["starts_at"]
+    restored=apply(c,target+"/scoped-edit",schedule(cancelled,schedule_status="scheduled"),"single")[0]
+    assert restored["schedule_status"]=="scheduled" and restored["revision"]==4
+    # A manually created but unlinked actual session must be protected too.
+    event=c.post(root+f"/alliances/{aid}/events",json={"event_type":"bear_trap","occurred_on":day})
+    assert event.status_code==201,event.text
+    eroot=root+"/events/"+event.json()["id"]
+    actual=c.post(eroot+"/sessions",json={"session_key":"trap_1","started_at":day+"T15:00:00Z","host_alliance_id":aid})
+    assert actual.status_code==201,actual.text
+    change=schedule(restored,schedule_status="cancelled")
+    denied=c.post(target+"/scoped-edit",json={"scope":"single","schedule":change,"preview":True})
+    assert denied.status_code==409,denied.text
+    assert c.put(target,json=change).status_code==409
+    assert c.get(target+"/event-link").json()["revision"]==4
+    assert c.get(eroot+"/editor").json()["sessions"]==actual.json()["sessions"]

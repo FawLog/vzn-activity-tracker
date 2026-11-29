@@ -7,6 +7,8 @@ import { draftSavePayload, draftValidation, saveFailureKind, AUTOSAVE_DELAY } fr
 import type { ReviewRow } from "../lib/ocrReview";
 import type { FoundryImportInfo } from "../lib/ocrParser";
 import {CanyonSummaryView} from "./CanyonSummaryView";
+import {FoundryReportView} from "./FoundryReportView";
+import {foundryReportReady,mergeFoundryReports} from "../lib/foundryReport";
 import { registrationCountsMatch, legionReview } from "../lib/foundryRegistration";
 import { AttendanceFinalReview } from "./AttendanceFinalReview";
 import { BearCycleReview } from "./BearCycleReview";
@@ -277,7 +279,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
       }else if(legionBattle&&stage==="results"){
         const points=entry.points;
         if(points===undefined||!Number.isSafeInteger(points)||points<0)throw new Error("Invalid personal points.");
-        if((row.metrics.personal_points!==undefined&&row.metrics.personal_points!==points)||row.attendance==="excused"||row.attendance==="no_duty")overwrites++;
+        if((row.metrics.personal_points!==undefined&&row.metrics.personal_points!==points)||(entry.rank!==undefined&&row.metrics.rank!==undefined&&row.metrics.rank!==entry.rank)||row.attendance==="excused"||row.attendance==="no_duty")overwrites++;
         row={...row,attendance:points>0?"confirmed_present":"unknown",metrics:{...row.metrics,personal_points:points,...(entry.rank!==undefined?{rank:entry.rank}:{})}};
       }else if(record.event_type==="alliance_mobilization"){
         const {completed,total,points}=entry;
@@ -287,10 +289,15 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
       }else throw new Error("Automatic import is not supported for this event.");
       rows.set(entry.fid,row);
     }
-    if(!seen.size&&!(canyon&&stage==="results"&&info?.canyon_summary))throw new Error("No reviewed players to import.");
+    const summaryOnly=stage==="results"&&!seen.size&&(canyon&&!!info?.canyon_summary||foundry&&foundryReportReady(info?.foundry_report));
+    if(!seen.size&&!summaryOnly)throw new Error("No reviewed players to import.");
+    if(foundry&&info?.foundry_report){
+      const old=draft.foundry_details?.foundry_report;
+      if(old){const merged=mergeFoundryReports([old,info.foundry_report]);if(!merged.conflicts.length&&merged.report)info={...info,foundry_report:merged.report};else throw new Error("The new Foundry report conflicts with the saved report. Review the existing report before importing.");}
+    }
     if(legionBattle&&info&&Object.entries(info).some(([k,v])=>v!==undefined&&draft.foundry_details?.[k as keyof FoundryImportInfo]!=null&&JSON.stringify(draft.foundry_details?.[k as keyof FoundryImportInfo])!==JSON.stringify(v)))overwrites++;
     if(overwrites&&!await confirmAction({title:"Replace existing results?",message:"Replace existing results or registration for "+overwrites+" players?",confirmLabel:"Replace results",danger:true}))throw new Error("Import cancelled; existing results unchanged.");
-    const summaryOnly=canyon&&stage==="results"&&!seen.size&&!!info?.canyon_summary;
+
     const nextRows=[...rows.values()].map(r=>added||championship?{...r,eligibility:r.eligibility==="no_duty"?"no_duty" as const:"unknown" as const,registration:r.registration==="not_registered"?"unknown" as const:r.registration,attendance:r.attendance==="confirmed_absent"?"unknown" as const:r.attendance}:r);
     const registrationImport=legionBattle&&stage==="registration";
     const mergedDetails={...draft.foundry_details,...Object.fromEntries(Object.entries(info??{}).filter(([,v])=>v!==undefined))};
@@ -301,7 +308,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     operation.current=true;cancelTimer();setBusy(true);setError("");setMessage("");
     try{
       const result=await api.saveEventSession(groupId,record.id,draft.id,{revision:draft.revision,roster_complete:added||championship?false:draft.roster_complete,registration_complete:registrationImport?verified:championship?false:draft.registration_complete,attendance_complete:legionBattle&&!summaryOnly?false:draft.attendance_complete,results_complete:legionBattle&&!summaryOnly?false:draft.results_complete,rows:summaryOnly?draft.rows:savedRows,...(legionBattle?{foundry_details:mergedDetails}:{})});
-      apply(result,draft.id);onSaved?.();setMessage((summaryOnly?"Imported Canyon battle summary and saved draft. ":"Imported "+seen.size+" players and saved draft. ")+(registrationImport?"Registration saved. Confirm both legions together at publication.":"Review before publishing."));
+      apply(result,draft.id);onSaved?.();setMessage((summaryOnly?"Imported "+(canyon?"Canyon":"Foundry")+" battle summary and saved draft. ":"Imported "+seen.size+" players and saved draft. ")+(registrationImport?"Registration saved. Confirm both legions together at publication.":"Review before publishing."));
     }catch(e){if(saveFailureKind(e)==="conflict"){setSaveState("conflict");setSaveError(e instanceof Error?e.message:"Session changed")}throw e}finally{operation.current=false;setBusy(false)}
   };
   const available=(record.event_type==="bear_trap"?Array.from({length:30},(_,i)=>"trap_"+(i+1)):definition.keys).filter(k=>!editor?.sessions.some(s=>s.session_key===k));
@@ -392,6 +399,8 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     <div role="region" aria-label="Battle results import" hidden={foundryStage!=="results"}>{<ScreenshotImport key={draft.id+":results"} groupId={groupId} eventId={record.id} sessionId={draft.id} disabled={busy||!loaded||saveState==="conflict"||!!paste.trim()||dirty||foundryStage!=="results"} onBusy={setBusy} eventType={canyon?"canyon_results":"foundry_results"} sessionKey={draft.session_key} players={candidates} onImport={(rows,info)=>importOcr(rows,info,"results")}/>}
     {foundry&&<><div className="manual-controls"><label>Battle outcome<select value={draft.foundry_details?.outcome??""} disabled={busy} onChange={e=>change({...draft,foundry_details:{...draft.foundry_details,outcome:(e.target.value||undefined) as FoundryImportInfo["outcome"]}})}><option value="">Unknown</option><option value="victory">Victory</option><option value="defeat">Defeat</option></select></label>{(["own_score","opponent_score","opponent_state","opponent_tag","opponent_name"] as const).map(k=><label key={k}>{k.replaceAll("_"," ")}<input type={k.endsWith("_score")?"number":"text"} min={0} value={draft.foundry_details?.[k]??""} disabled={busy} onChange={e=>change({...draft,foundry_details:{...draft.foundry_details,[k]:e.target.value===""?undefined:k.endsWith("_score")?Number(e.target.value):e.target.value}})}/></label>)}</div></>}
     {canyon&&draft.foundry_details?.canyon_summary&&<CanyonSummaryView summary={draft.foundry_details.canyon_summary}/>}
+    {foundry&&draft.foundry_details?.foundry_report&&<FoundryReportView report={draft.foundry_details.foundry_report}/>}
+    {foundry&&draft.foundry_details?.foundry_report&&<button type="button" className="button button--quiet" disabled={busy} onClick={async()=>{if(await confirmAction({title:"Remove Foundry report?",message:"Remove the reviewed report metadata and tally only? Personal results are unchanged.",confirmLabel:"Remove report",danger:true}))change({...draft,foundry_details:{...draft.foundry_details,foundry_report:undefined}})}}>Remove Foundry report</button>}
     <p>{visibleRows.filter(r=>(r.metrics.personal_points??0)>0).length} positive · {visibleRows.filter(r=>r.metrics.personal_points===0).length} explicit zero · {visibleRows.filter(r=>r.registration==="registered"&&r.metrics.personal_points===undefined).length} selected without results · {visibleRows.filter(r=>r.registration!=="registered"&&r.metrics.personal_points!==undefined).length} results without registration</p>
     <p className="manual-help">Ranking completeness is confirmed in the shared publication review. An actually empty ranking needs an explicit attestation there.</p></div>
     </div>:<ScreenshotImport key={groupId+":"+record.id+":"+draft.id} groupId={groupId} eventId={record.id} sessionId={draft.id} disabled={busy||!loaded||saveState==="conflict"||!!paste.trim()||dirty} onBusy={setBusy} eventType={record.event_type} sessionKey={draft.session_key} players={candidates} onImport={importOcr} />}

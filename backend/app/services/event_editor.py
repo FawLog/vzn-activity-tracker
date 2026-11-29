@@ -78,9 +78,28 @@ class CanyonSummary(BaseModel):
     stats: list[CanyonStat] = Field(default_factory=list,max_length=40)
 
 
+class FoundryStat(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: Literal["Imperial Foundry Control Duration","Control Rewards","Gathering Rewards","Loot Rewards","KO Rewards","Sieges by Mercenaries"]
+    value: str = Field(pattern=r"^(?:\d{1,3}:\d{2}:\d{2}|\d{1,16})$",max_length=16)
+    mvp: str | None = Field(default=None,max_length=120)
+    mvp_value: StrictInt | None = Field(default=None,ge=0,le=9007199254740991)
+
+
+class FoundryReport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    legion: StrictInt = Field(ge=1,le=2)
+    own_tag: str = Field(min_length=1,max_length=24)
+    own_name: str = Field(min_length=1,max_length=120)
+    own_state: str = Field(pattern=r"^\d{1,6}$")
+    reported_at: str | None = Field(default=None,pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$")
+    stats: list[FoundryStat] = Field(default_factory=list,max_length=6)
+
+
 class FoundryDetails(BaseModel):
     model_config = ConfigDict(extra="forbid")
     canyon_summary: CanyonSummary | None = None
+    foundry_report: FoundryReport | None = None
     main_count: StrictInt | None = Field(default=None, ge=0, le=30)
     substitute_count: StrictInt | None = Field(default=None, ge=0, le=10)
     outcome: Literal["victory", "defeat"] | None = None
@@ -96,7 +115,7 @@ FOUNDRY_FIELDS = ("main_count", "substitute_count", "outcome", "own_score", "opp
 
 def foundry_details(db, session_id):
     row = db.execute("SELECT * FROM foundry_session_details WHERE session_id=?", (session_id,)).fetchone()
-    return {**{k: row[k] for k in FOUNDRY_FIELDS}, **({"canyon_summary":json.loads(row["canyon_summary_json"])} if row["canyon_summary_json"] else {})} if row else {}
+    return {**{k: row[k] for k in FOUNDRY_FIELDS}, **({"canyon_summary":json.loads(row["canyon_summary_json"])} if row["canyon_summary_json"] else {}), **({"foundry_report":json.loads(row["foundry_report_json"])} if row["foundry_report_json"] else {})} if row else {}
 
 
 class SessionSave(BaseModel):
@@ -257,6 +276,33 @@ def _save_session(db, group_id, event_id, session_id, payload):
                 raise ValueError("Canyon report belongs to a different alliance")
             if summary.get("reported_at") and str(summary["reported_at"])[:10]!=session["started_at"][:10]:
                 raise ValueError("Canyon report date does not match the selected session")
+        report = details.get("foundry_report")
+        if report:
+            owner=db.execute("SELECT tag,state_id FROM alliances WHERE id=?",(event["alliance_id"],)).fetchone()
+            if event["event_type"]!="foundry" or session["session_key"]!="legion_"+str(report["legion"]) or report["own_tag"].casefold()!=owner["tag"].casefold() or report["own_state"]!=owner["state_id"]:
+                raise ValueError("Foundry report belongs to a different alliance or legion")
+            if report.get("reported_at"):
+                try:
+                    reported=datetime.fromisoformat(report["reported_at"])
+                    started=datetime.fromisoformat(session["started_at"].replace("Z","+00:00"))
+                except ValueError as error:
+                    raise ValueError("Invalid Foundry report timestamp") from error
+                # Mail may display device local time, not UTC. Allow midnight
+                # rollover without interpreting the timestamp as session start.
+                if abs((reported.date()-started.date()).days)>1:
+                    raise ValueError("Foundry report date does not match the selected session")
+            if len({s["label"] for s in report["stats"]})!=len(report["stats"]):
+                raise ValueError("Duplicate Foundry tally statistic")
+            for stat in report["stats"]:
+                if stat["label"]=="Imperial Foundry Control Duration":
+                    if not re.fullmatch(r"\d{1,3}:[0-5]\d:[0-5]\d",stat["value"]) or stat.get("mvp") or stat.get("mvp_value") is not None:
+                        raise ValueError("Invalid Foundry control duration")
+                elif not stat["value"].isdigit() or int(stat["value"])>9007199254740991 or (stat.get("mvp_value") is not None and stat["mvp_value"]>int(stat["value"])) or (stat.get("mvp") and stat.get("mvp_value") is None):
+                    raise ValueError("Invalid Foundry tally statistic")
+            tally={s["label"]:s["value"] for s in report["stats"]}
+            parts=("Control Rewards","Gathering Rewards","Loot Rewards")
+            if all(k in tally for k in parts) and details.get("own_score") is not None and sum(int(tally[k]) for k in parts)!=details["own_score"]:
+                raise ValueError("Foundry tally conflicts with own team score")
         own, opponent, outcome = details.get("own_score"), details.get("opponent_score"), details.get("outcome")
         if own is not None and opponent is not None and outcome and ((outcome == "victory" and own <= opponent) or (outcome == "defeat" and own >= opponent)):
             raise ValueError("Battle outcome conflicts with recorded team scores")
@@ -301,7 +347,7 @@ def _save_session(db, group_id, event_id, session_id, payload):
             own_score=excluded.own_score,opponent_score=excluded.opponent_score,opponent_tag=excluded.opponent_tag,
             opponent_name=excluded.opponent_name,opponent_state=excluded.opponent_state""",
             (session_id, *(details.get(k) for k in FOUNDRY_FIELDS)))
-        db.execute("UPDATE foundry_session_details SET canyon_summary_json=? WHERE session_id=?", (json.dumps(details["canyon_summary"],ensure_ascii=False) if details.get("canyon_summary") else None,session_id))
+        db.execute("UPDATE foundry_session_details SET canyon_summary_json=?,foundry_report_json=? WHERE session_id=?", (json.dumps(details["canyon_summary"],ensure_ascii=False) if details.get("canyon_summary") else None,json.dumps(details["foundry_report"],ensure_ascii=False) if details.get("foundry_report") else None,session_id))
     db.execute("""UPDATE event_sessions SET revision=revision+1,roster_complete=?,registration_complete=?,attendance_complete=?,results_complete=? WHERE id=?""", (payload.roster_complete,payload.registration_complete,payload.attendance_complete,payload.results_complete,session_id))
     _audit(db, event_id, "session_saved")
 

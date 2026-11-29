@@ -2,6 +2,7 @@ import {useEffect,useState} from "react";
 import {api} from "../lib/api";
 import type {ManualEvent} from "../lib/types";
 import {CanyonSummaryView} from "./CanyonSummaryView";
+import {FoundryReportView} from "./FoundryReportView";
 import {ErrorState,LoadingState,EmptyState} from "./Feedback";
 
 const labels:Record<string,string>={personal_points:"Personal points",damage:"Damage",rank:"Rank",points:"Points",missions_completed:"Completed",missions_accepted:"Accepted"};
@@ -24,6 +25,7 @@ export function PublishedEventResults({groupId,eventId}:{groupId:string;eventId:
       const rows=[...s.rows].sort((a,b)=>(a.metrics.rank??Infinity)-(b.metrics.rank??Infinity)||((b.metrics.personal_points??b.metrics.damage??b.metrics.points??-1)-(a.metrics.personal_points??a.metrics.damage??a.metrics.points??-1))||a.nickname.localeCompare(b.nickname));
       return <section className="manual-review" key={s.id}><h3>{name(s.session_key)}</h3>
         {s.foundry_details?.canyon_summary&&<CanyonSummaryView summary={s.foundry_details.canyon_summary}/>}
+        {s.foundry_details?.foundry_report&&<FoundryReportView report={s.foundry_details.foundry_report}/>}
         {event.event_type==="foundry"&&s.foundry_details?.outcome&&<p>{name(s.foundry_details.outcome)} · {s.foundry_details.own_score?.toLocaleString()??"—"} / {s.foundry_details.opponent_score?.toLocaleString()??"—"}</p>}
         <p>{s.rows.length} reviewed rows{battle&&!s.results_complete&&<> · <span className="event-partial">Partial ranking</span></>}</p>
         <div className="table-wrap"><table><thead><tr><th>Player</th>{registration&&<th>Registration</th>}{battle&&<th>Role</th>}{attendance&&<th>Recorded attendance</th>}{metrics.map(k=><th key={k} className="number-cell">{labels[k]??name(k)}</th>)}</tr></thead><tbody>{rows.map(r=><tr key={r.fid}><td>{r.nickname}<small className="table-subline mono">{r.fid}</small></td>{registration&&<td><span className={"event-outcome event-outcome--"+r.registration}>{name(r.registration)}</span></td>}{battle&&<td>{r.role?name(r.role):"—"}</td>}{attendance&&<td><span className={"event-outcome event-outcome--"+(r.attendance||"unknown")}>{r.attendance?name(r.attendance):"—"}</span></td>}{metrics.map(k=><td className="number-cell" key={k}>{r.metrics[k]?.toLocaleString()??"—"}</td>)}</tr>)}</tbody></table></div>

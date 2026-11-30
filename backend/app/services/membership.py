@@ -30,6 +30,11 @@ def _now():
     return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00","Z")
 
 
+def _time(value):
+    parsed=datetime.fromisoformat(value.replace("Z","+00:00"))
+    return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
+
+
 def _one(db,sql,args):
     row=db.execute(sql,args).fetchone()
     return dict(row) if row else None
@@ -51,7 +56,9 @@ def _state(db,group_id,fid,scope):
         WHERE p.group_id=? AND p.player_fid=?""",(group_id,fid))
     if profile is None:
         raise LookupError("Player not found in selected group")
-    history=[dict(r) for r in db.execute("""SELECT h.*,a.name AS alliance_name FROM player_primary_alliance_history h
+    history=[dict(r) for r in db.execute("""SELECT h.*,a.name AS alliance_name,
+        CASE WHEN h.alliance_id IS NULL AND h.source_type='manual' AND h.source_transition_id IS NOT NULL THEN 1 ELSE 0 END AS confirmed_outside
+        FROM player_primary_alliance_history h
         LEFT JOIN alliances a ON a.id=h.alliance_id WHERE h.group_id=? AND h.player_fid=?
         ORDER BY h.effective_observed_at,h.id""",(group_id,fid))]
     transitions=[dict(r) for r in db.execute("""SELECT t.*,a.name AS from_name,b.name AS to_name
@@ -157,15 +164,19 @@ def decide(path,group_id,fid,payload):
                 prior=opens[0] if opens else None
                 if prior and prior["effective_observed_at"][:10]>=payload.effective_on.isoformat():
                     raise ValueError("Effective date must follow the start of the current interval")
-                if any(h["ended_observed_at"] is not None and h["ended_observed_at"][:10]>payload.effective_on.isoformat() for h in history):
+                if any(h["ended_observed_at"] is not None and _time(h["ended_observed_at"])>_time(effective) for h in history):
                     raise ValueError("Effective date overlaps closed history; correct that interval separately")
                 from_home=current
             else:
                 if payload.effective_on is not None or payload.interval_id is None:
                     raise ValueError("Select a closed history interval; its boundaries are preserved")
                 prior=next((h for h in history if h["id"]==payload.interval_id and h["ended_observed_at"] is not None),None)
-                if prior is None or prior["alliance_id"]==target:
+                if prior is None or (prior["alliance_id"]==target and (target is not None or prior["confirmed_outside"])):
                     raise ValueError("Select a closed interval and a different home")
+                start,end=_time(prior["effective_observed_at"]),_time(prior["ended_observed_at"])
+                if any(h["id"]!=prior["id"] and _time(h["effective_observed_at"])<end
+                    and (h["ended_observed_at"] is None or _time(h["ended_observed_at"])>start) for h in history):
+                    raise ValueError("Overlapping historical intervals require separate review")
                 effective=prior["effective_observed_at"]
                 from_home=prior["alliance_id"]
         else:

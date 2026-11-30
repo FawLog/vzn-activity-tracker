@@ -117,3 +117,16 @@ def test_temporary_acknowledgment_and_closed_correction(authenticated_client,set
     with transaction(settings.database_path) as db:
         whiteoutstats._apply_membership(db,fid="leaver",group_id=gid,alliance_id=host,observed_at="2025-01-11T00:00:00Z",state_id="1001")
         assert db.execute("SELECT COUNT(*) FROM player_alliance_transitions WHERE group_id=? AND classification='temporary_pending'",(gid,)).fetchone()[0]==0
+
+
+def test_change_rejects_same_day_overlap_and_unconfirmed_identity(authenticated_client,settings):
+    c=authenticated_client
+    gid,root,primary,host=setup(c,settings)
+    url=root+"/players/leaver/membership"
+    with transaction(settings.database_path) as db:
+        db.execute("""UPDATE player_primary_alliance_history SET ended_observed_at='2025-01-04T12:00:00Z'
+            WHERE group_id=? AND player_fid='leaver'""",(gid,))
+    assert decision(c,url,effective_on="2025-01-04").status_code==409
+    assert decision(c,url,effective_on="2025-01-05").status_code==200
+    assert c.post(root+"/players",json={"fid":"technical","nickname":"Technical"}).status_code==201
+    assert decision(c,root+"/players/technical/membership",alliance_id=primary).status_code==409

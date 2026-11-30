@@ -66,3 +66,61 @@ def test_restore_disables_shared_member_access(tmp_path):
         assert db.execute("SELECT COUNT(*) FROM member_access").fetchone()[0]==0
         assert [row[0] for row in db.execute("SELECT token_hash FROM admin_sessions")]==["admin"]
         assert db.execute("SELECT name FROM alliance_groups WHERE id='g'").fetchone()[0]=="Group"
+
+
+def test_backup_rejects_missing_and_unrelated_database(tmp_path):
+    missing=tmp_path/"missing.sqlite3"
+    output=tmp_path/"backups"
+    with pytest.raises(FileNotFoundError):
+        backup.backup(missing,output)
+    assert not missing.exists()
+    assert not output.exists()
+    unrelated=tmp_path/"unrelated.sqlite3"
+    with sqlite3.connect(unrelated) as db:
+        db.execute("CREATE TABLE unrelated(id INTEGER)")
+    with pytest.raises(RuntimeError,match="Not a migrated"):
+        backup.backup(unrelated,output)
+    with pytest.raises(RuntimeError,match="Not a migrated"):
+        backup.verify(unrelated)
+    assert not output.exists()
+
+
+def test_backup_is_private_atomic_and_does_not_replace_existing_snapshot(tmp_path,monkeypatch):
+    from datetime import UTC,datetime
+    import os
+    class FixedTime:
+        @staticmethod
+        def now(tz):
+            return datetime(2026,1,1,tzinfo=UTC)
+    monkeypatch.setattr(backup,"datetime",FixedTime)
+    source=tmp_path/"live #?.sqlite3"
+    database.migrate(str(source))
+    with database.transaction(str(source)) as db:
+        db.execute("INSERT INTO players(fid,nickname) VALUES ('before','Before')")
+    output=tmp_path/"backups"
+    snapshot=backup.backup(source,output)
+    assert snapshot.name=="vzn-20260101T000000Z.sqlite3"
+    if os.name=="posix":
+        assert snapshot.stat().st_mode & 0o777==0o600
+    first=snapshot.read_bytes()
+    with database.transaction(str(source)) as db:
+        db.execute("INSERT INTO players(fid,nickname) VALUES ('after','After')")
+    with pytest.raises(RuntimeError,match="already exists"):
+        backup.backup(source,output)
+    assert snapshot.read_bytes()==first
+    assert list(output.iterdir())==[snapshot]
+    with pytest.raises(RuntimeError,match="different files"):
+        backup.restore(snapshot,snapshot)
+    assert snapshot.read_bytes()==first
+
+
+def test_failed_verification_never_publishes_partial_backup(tmp_path,monkeypatch):
+    source=tmp_path/"source.sqlite3"
+    database.migrate(str(source))
+    output=tmp_path/"backups"
+    def fail(_path):
+        raise RuntimeError("simulated failed verification")
+    monkeypatch.setattr(backup,"verify",fail)
+    with pytest.raises(RuntimeError,match="simulated"):
+        backup.backup(source,output)
+    assert list(output.iterdir())==[]

@@ -329,7 +329,10 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
                 f"SELECT player_fid FROM player_group_profiles pgp WHERE group_id=? AND (? IS NULL OR player_fid=?) AND {condition}",
                 (group_id, fid, fid, *args),
             )}
-        finalized_ids={r["event_id"] for r in db.execute("SELECT event_id FROM event_completion_reviews")}
+        finalized_ids={r["event_id"] for r in db.execute("""SELECT v.event_id FROM event_completion_reviews v
+            JOIN events e ON e.id=v.event_id JOIN alliances a ON a.id=e.alliance_id
+            WHERE a.group_id=? AND e.status='published' AND e.occurred_on BETWEEN ? AND ?""",
+            (group_id,start.isoformat(),end.isoformat())) if r["event_id"] in managed_event_ids}
         completed=defaultdict(dict)
         for r in db.execute("""SELECT r.* FROM event_completion_roster r JOIN events e ON e.id=r.event_id JOIN alliances a ON a.id=e.alliance_id WHERE a.group_id=? AND e.status='published' AND e.occurred_on BETWEEN ? AND ? AND (? IS NULL OR r.player_fid=?)""",(group_id,start.isoformat(),end.isoformat(),fid,fid)):
             completed[r["event_id"]][r["player_fid"]]=dict(r)
@@ -341,12 +344,18 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
     histories=defaultdict(list)
     overall_coverage={f:new_overall_coverage() for f in tracked} if managed else {}
     event_reports=[]
+    home_day=None
+    home_sets={}
     for event in events:
         kind=event["event_type"]
         ss=sessions[event["id"]]
         finalized=event["id"] in finalized_ids
         # The same date-only interval predicate as the single-event projection.
-        home_sets={f:history_home_set(hs,event["occurred_on"]) for f,hs in home_history.items()}
+        # Events are sorted by day; reuse the exact same historical projection
+        # for multiple events on one date, without caching across requests.
+        if home_day!=event["occurred_on"]:
+            home_day=event["occurred_on"]
+            home_sets={f:history_home_set(hs,home_day) for f,hs in home_history.items()}
         entries,unknown_home=project_event(event,ss,completed[event["id"]],home_sets,tracked,
                                           finalized,alliance_id=alliance_id,managed=managed)
         for entry in entries:
@@ -372,7 +381,10 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
     players=[]
     for f in sorted(included,key=lambda f:((profiles[f]["nickname"] or f).casefold(),f)):
         history=histories[f]
-        players.append({**profiles[f],"metrics":{k:aggregate([e for e in history if e["event_type"]==k],k) for k in TYPES},
+        by_kind=defaultdict(list)
+        for entry in history:
+            by_kind[entry["event_type"]].append(entry)
+        players.append({**profiles[f],"metrics":{k:aggregate(by_kind[k],k) for k in TYPES},
                         **({"overall_coverage":overall_coverage[f]} if f in overall_coverage else {}),
                         **({"history":history} if fid is not None else {})})
     return {"group_id":group_id,"alliance_id":alliance_id,"start":start.isoformat(),"end":end.isoformat(),

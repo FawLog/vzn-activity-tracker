@@ -3,7 +3,7 @@ from collections import defaultdict, Counter
 from datetime import date
 from ..database import connection
 from .whiteoutstats import normalize_avatar_url
-from .alliance_scope import resolve_alliance_scope, managed_roster_condition, managed_event_home, event_home_sets
+from .alliance_scope import resolve_alliance_scope, managed_roster_condition, managed_event_home, event_home_sets, history_home_set, OUTSIDE_HOME
 
 TYPES = ("alliance_championship", "alliance_mobilization", "bear_trap", "foundry", "canyon")
 OUTCOMES = ("positive", "negative", "excused", "unknown")
@@ -75,9 +75,9 @@ def project_event(event, ss, completed, home_sets, tracked, finalized, *, allian
                 any(f in s["rows"] for s in ss))
         else:
             home=next(iter(homes)) if len(homes)==1 else None
-            if final_row and final_row["home_alliance_id"]:
+            if home != OUTSIDE_HOME and final_row and final_row["home_alliance_id"]:
                 home=final_row["home_alliance_id"]
-            eligible=kind!="bear_trap" or alliance_id is None or home==alliance_id
+            eligible=home!=OUTSIDE_HOME and (kind!="bear_trap" or alliance_id is None or home==alliance_id)
         if kind=="bear_trap" and home is None:
             unknown_home+=1
         if not eligible:
@@ -273,7 +273,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
         for r in db.execute("""SELECT r.* FROM event_completion_roster r JOIN events e ON e.id=r.event_id JOIN alliances a ON a.id=e.alliance_id WHERE a.group_id=? AND e.status='published' AND e.occurred_on BETWEEN ? AND ? AND (? IS NULL OR r.player_fid=?)""",(group_id,start.isoformat(),end.isoformat(),fid,fid)):
             completed[r["event_id"]][r["player_fid"]]=dict(r)
         home_history=defaultdict(list)
-        for h in db.execute("SELECT player_fid,alliance_id,effective_observed_at,ended_observed_at FROM player_primary_alliance_history WHERE group_id=? AND (? IS NULL OR player_fid=?)",(group_id,fid,fid)):
+        for h in db.execute("SELECT player_fid,alliance_id,effective_observed_at,ended_observed_at,source_type,source_transition_id FROM player_primary_alliance_history WHERE group_id=? AND (? IS NULL OR player_fid=?)",(group_id,fid,fid)):
             home_history[h["player_fid"]].append(dict(h))
     # Every historical participant is retained, plus current alliance roster for context.
     included={f for f,p in profiles.items() if fid is not None or (p["group_status"]=="active" and (alliance_id is None or p["primary_alliance_id"]==alliance_id))}
@@ -284,10 +284,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
         ss=sessions[event["id"]]
         finalized=event["id"] in finalized_ids
         # The same date-only interval predicate as the single-event projection.
-        home_sets={f:{h["alliance_id"] for h in hs
-            if h["effective_observed_at"][:10] < event["occurred_on"]
-            and (h["ended_observed_at"] is None or h["ended_observed_at"][:10] > event["occurred_on"])}
-            for f,hs in home_history.items()}
+        home_sets={f:history_home_set(hs,event["occurred_on"]) for f,hs in home_history.items()}
         entries,unknown_home=project_event(event,ss,completed[event["id"]],home_sets,tracked,
                                           finalized,alliance_id=alliance_id,managed=managed)
         for entry in entries:

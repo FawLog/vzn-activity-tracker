@@ -7,7 +7,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 from ..database import connection, transaction
-from .alliance_scope import managed_event_fids, managed_roster_condition, resolve_alliance_scope, event_home_sets
+from .alliance_scope import managed_event_fids, managed_roster_condition, resolve_alliance_scope, event_home_sets, OUTSIDE_HOME
 
 SESSION_KEYS = {
     "alliance_mobilization": {"main"},
@@ -525,7 +525,7 @@ def finalize_attendance(db, event, group_id, review, empty_rankings=()):
             home = known or reviewed
             if fid in roster and home != primary:
                 raise ValueError("Confirm primary home alliance for every eligible Bear player")
-            homes[fid] = home
+            homes[fid] = None if home == OUTSIDE_HOME else home
     # One explicit officer attestation; evidence flags and publication commit together.
     if review.confirm_legion_evidence:
         db.execute("""UPDATE event_sessions SET registration_complete=1,results_complete=1,revision=revision+1
@@ -533,8 +533,9 @@ def finalize_attendance(db, event, group_id, review, empty_rankings=()):
     db.execute("DELETE FROM event_completion_roster WHERE event_id=?", (eid,))
     for fid in sorted(roster | present):
         outcome = "positive" if fid in present else "no_duty" if fid in no_duty else "excused" if fid in excused else "negative"
+        home=homes.get(fid) if kind == "bear_trap" else primary if fid in roster else historical.get(fid)
         db.execute("INSERT INTO event_completion_roster(event_id,player_fid,nickname,outcome,home_alliance_id,roster_member) VALUES (?,?,?,?,?,?)",
-                   (eid,fid,profiles[fid]["nickname"] or fid,outcome,homes.get(fid) if kind == "bear_trap" else primary if fid in roster else historical.get(fid),int(fid in roster)))
+                   (eid,fid,profiles[fid]["nickname"] or fid,outcome,None if home==OUTSIDE_HOME else home,int(fid in roster)))
     db.execute("INSERT INTO event_completion_reviews(event_id) VALUES (?) ON CONFLICT(event_id) DO UPDATE SET completed_at=CURRENT_TIMESTAMP", (eid,))
     _audit(db,eid,"attendance_finalized")
 
@@ -772,7 +773,7 @@ def publish_bear(path,group_id,event_id,payload: BearPublication):
             if any(homes[fid]!=event["alliance_id"] for fid in roster):
                 raise ValueError("Confirm primary home for every reviewed roster member")
             review=CompletionReview(revisions=payload.revisions,roster=payload.roster,
-                home_alliances={f:h for f,h in homes.items() if h},excused=payload.excused,
+                home_alliances={f:h for f,h in homes.items() if h in valid_homes},excused=payload.excused,
                 no_duty=payload.no_duty,expected_sessions=len(expected))
             _publish_event(db,group_id,event_id,completion=review)
         else:
@@ -782,7 +783,7 @@ def publish_bear(path,group_id,event_id,payload: BearPublication):
             for fid,nickname in sorted(present.items()):
                 db.execute("""INSERT INTO event_completion_roster
                     (event_id,player_fid,nickname,outcome,home_alliance_id,roster_member)
-                    VALUES (?,?,?,'positive',?,0)""",(event_id,fid,nickname,homes[fid]))
+                    VALUES (?,?,?,'positive',?,0)""",(event_id,fid,nickname,None if homes[fid]==OUTSIDE_HOME else homes[fid]))
             db.execute("INSERT INTO event_completion_reviews(event_id) VALUES (?) ON CONFLICT(event_id) DO UPDATE SET completed_at=CURRENT_TIMESTAMP",(event_id,))
             db.execute("UPDATE events SET status='published',bear_cycle_complete=0,previous_publication_json=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?",(event_id,))
             _audit(db,event_id,"bear_partial_review_published")

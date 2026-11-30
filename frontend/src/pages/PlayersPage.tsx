@@ -3,6 +3,7 @@ import { FurnaceLevel } from "../components/FurnaceLevel";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, UserPlus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../components/Feedback";
+import { MembershipReview } from "../components/MembershipReview";
 import { PlayerAvatar } from "../components/PlayerAvatar";
 import { PageHeader, SectionHeader } from "../components/Page";
 import { api, type PlayerAffiliationFilter } from "../lib/api";
@@ -35,7 +36,8 @@ function toPlayerFilter(selection: AffiliationSelection): PlayerAffiliationFilte
 
 export function PlayersPage() {
   const {canEdit}=useAuth();
-  const { selectedGroup } = useGroupContext();
+  const { selectedGroup, alliances } = useGroupContext();
+  const [membershipRefresh,setMembershipRefresh]=useState(0);
   const initialQuery = new URLSearchParams(window.location.search).get("q") ?? "";
   const [query, setQuery] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
@@ -78,7 +80,7 @@ export function PlayersPage() {
       if (requestVersion.current === version) setRefreshing(false);
     });
     return () => { requestVersion.current++; };
-  }, [selectedGroup, submittedQuery, sort, direction, playerFilter]);
+  }, [selectedGroup, submittedQuery, sort, direction, playerFilter,membershipRefresh]);
 
   if (!selectedGroup) return <div className="page players-page"><EmptyState title="No active group" description="Set up a group before viewing its roster." action={canEdit&&<button className="button button--primary" onClick={() => navigate("/onboarding")}>Start setup</button>} /></div>;
 
@@ -128,6 +130,7 @@ export function PlayersPage() {
   return (
     <div className="page players-page">
       <PageHeader title="Players" description={`Current and former primary alliance members in ${selectedGroup.name}. Temporary Bear visits do not change home membership.`} action={canEdit&&<button className="button button--primary" onClick={() => navigate("/admin?mode=players")}><UserPlus size={17} />Add player</button>} />
+      {canEdit&&<MembershipReview key={selectedGroup.id} groupId={selectedGroup.id} alliances={alliances} onChanged={()=>setMembershipRefresh(n=>n+1)}/>}
       <div className="toolbar roster-toolbar">
         <form className="roster-search-form" onSubmit={submit}><div className="filter-search"><Search size={18} aria-hidden="true"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search ID or nickname" aria-label="Search players" /></div><button type="submit" className="button button--secondary">Search</button></form>
         <label className="select-control"><span>Membership</span><select aria-label="Roster membership" value={effectiveSelection} onChange={(event) => selectAffiliation(event.target.value as AffiliationSelection)}><option value="current">Current</option><option value="former">Former</option><option value="tracked">All tracked</option></select></label>
@@ -137,7 +140,7 @@ export function PlayersPage() {
       ) : (
         <section className="data-panel data-panel--page roster-panel" aria-label="Player roster" aria-busy={refreshing}>
           <SectionHeader title="Player roster" description={`${players.length.toLocaleString()} of ${total.toLocaleString()} matching player profiles`}/>
-          <div className="table-wrap roster-table" role="region" aria-label="Scrollable player roster" tabIndex={0}><table><thead><tr>{sortHeader("nickname", "Nickname")}{sortHeader("fid", "ID")}{sortHeader("power", "Power")}{sortHeader("kills", "Kills")}{sortHeader("furnace_level", "Furnace")}{sortHeader("alliance_rank", "Rank")}<th>Home / observed alliance</th><th aria-label="Open record" /></tr></thead><tbody>{players.map((player) => <tr key={player.fid} className="clickable-row"><td><button className="table-link roster-player" onClick={() => navigate(`/players/${encodeURIComponent(player.fid)}`)}><PlayerAvatar url={player.avatar_url} /><span>{player.nickname ?? "Nickname unconfirmed"}</span></button></td><td className="mono">{player.fid}</td><td className="number-cell">{player.power?.toLocaleString() ?? "—"}</td><td className="number-cell">{player.kills?.toLocaleString() ?? "—"}</td><td className="roster-furnace"><FurnaceLevel level={player.furnace_level}/></td><td><span className={`roster-rank roster-rank--${formatAllianceRank(player.alliance_rank).toLowerCase()}`}>{formatAllianceRank(player.alliance_rank)}</span></td><td>{player.primary_alliance_name ?? "Unknown"}{player.observed_alliance_name&&player.observed_alliance_name!==player.primary_alliance_name&&<small className="table-subline">Observed: {player.observed_alliance_name}</small>}</td><td className="row-arrow" aria-hidden="true">→</td></tr>)}</tbody></table></div>
+          <div className="table-wrap roster-table" role="region" aria-label="Scrollable player roster" tabIndex={0}><table><thead><tr>{sortHeader("nickname", "Nickname")}{sortHeader("fid", "ID")}{sortHeader("power", "Power")}{sortHeader("kills", "Kills")}{sortHeader("furnace_level", "Furnace")}{sortHeader("alliance_rank", "Rank")}<th>Home / observed alliance</th><th aria-label="Open record" /></tr></thead><tbody>{players.map((player) => <tr key={player.fid} className="clickable-row"><td><button className="table-link roster-player" onClick={() => navigate(`/players/${encodeURIComponent(player.fid)}`)}><PlayerAvatar url={player.avatar_url} /><span>{player.nickname ?? "Nickname unconfirmed"}</span></button></td><td className="mono">{player.fid}</td><td className="number-cell">{player.power?.toLocaleString() ?? "—"}</td><td className="number-cell">{player.kills?.toLocaleString() ?? "—"}</td><td className="roster-furnace"><FurnaceLevel level={player.furnace_level}/></td><td><span className={`roster-rank roster-rank--${formatAllianceRank(player.alliance_rank).toLowerCase()}`}>{formatAllianceRank(player.alliance_rank)}</span></td><td>{player.primary_alliance_name ?? (player.group_status==="archived"?"Outside tracked alliances":"Unknown")}{player.observed_alliance_name&&player.observed_alliance_name!==player.primary_alliance_name&&<small className="table-subline">Observed: {player.observed_alliance_name}</small>}</td><td className="row-arrow" aria-hidden="true">→</td></tr>)}</tbody></table></div>
           {players.length < total ? <div className="roster-pagination"><button className="button button--quiet" disabled={loadingMore || refreshing} onClick={() => void loadMore()}>Load more ({players.length} of {total})</button></div> : null}
         </section>
       )}

@@ -324,11 +324,11 @@ def test_published_partial_battle_shares_event_denominator(authenticated_client,
     # the academy-only player is not part of managed analytics.
     save(c,event,l1,[row("present",100),row("unknown",50),row("visitor",75)],
          foundry_details={"main_count":3,"substitute_count":0})
-    editor=save(c,event,l2,[row("present",0)],foundry_details={"main_count":1,"substitute_count":0})
+    editor=save(c,event,l2,[row("absent",0)],foundry_details={"main_count":1,"substitute_count":0})
     assert c.post(event+"/publish-legions",json=payload(editor)).status_code==200
     query={"start":DAY,"end":DAY}
     report=c.get(root+"/analytics",params=query).json()["events"][0]
-    assert report["metrics"]["registration"]["positive"]==2
+    assert report["metrics"]["registration"]["positive"]==3
     assert report["metrics"]["attendance"]["positive"]==2
     assert report["metrics"]["reliability"]["negative"]==1
     assert report["metrics"]["personal_points"]["total"]=="150"
@@ -380,7 +380,7 @@ def test_personal_overall_coverage_uses_event_date_home_and_saved_evidence(authe
     assert single["players"][0]["overall_coverage"]==r
 
 
-def test_overall_coverage_mobilization_and_registered_no_show():
+def test_overall_coverage_excludes_mobilization_and_counts_registered_no_show():
     from app.services.analytics import new_overall_coverage,record_overall_coverage
     c={"p":new_overall_coverage(),"q":new_overall_coverage(),"r":new_overall_coverage()}
     homes={f:{"a"} for f in c}
@@ -389,10 +389,47 @@ def test_overall_coverage_mobilization_and_registered_no_show():
              {"fid":"q","event_type":"alliance_mobilization","sessions":[{"metrics":{"missions_completed":5},"eligibility":"confirmed"}]},
              {"fid":"r","event_type":"alliance_mobilization","sessions":[{"metrics":{},"eligibility":"no_duty"}]}]
     record_overall_coverage(c,event,homes,entries,{},False,{"p":"0"},False)
-    assert (c["p"]["resolved"],c["q"]["unknown"],c["r"]["excused"])==(1,1,1)
+    assert all(v==new_overall_coverage() for v in c.values())
     assert c["p"]["last_activity"] is None
     event={"alliance_id":"a","occurred_on":"2026-01-02","event_type":"canyon"}
     entry={"fid":"p","event_type":"canyon","cycle_attendance":"negative","cycle_registration":"positive","sessions":[{"registration_outcome":"positive","attendance_outcome":"negative"}]}
     record_overall_coverage(c,event,homes,[entry],{},True,{},True)
     assert c["p"]["last_activity"]=="2026-01-02"
-    assert c["p"]["resolved"]==2
+    assert c["p"]["resolved"]==1
+
+
+@pytest.mark.parametrize("kind",["foundry","canyon"])
+def test_alliance_participation_counts_players_not_legion_obligations(kind):
+    event={"alliance_id":"a","event_type":kind}
+    def entry(fid, outcomes,reg="positive",home="a"):
+        return {"fid":fid,"home_alliance_id":home,"cycle_registration":reg,
+                "sessions":[{"registration_outcome":"positive","attendance_outcome":o} for o in outcomes]}
+    entries=[entry("p",["positive","negative"]),entry("q",["positive"]),entry("r",["negative"]),
+             entry("s",["unknown"]),entry("t",[],reg="negative"),entry("e",[],reg="excused"),
+             entry("visitor",["positive"],home="b"),entry("unresolved",["positive"],home=None)]
+    homes={f:{"a"} for f in ("p","q","r","s","t","e","missing")}
+    homes["visitor"]={"b"}
+    summary=analytics.participation_summary(event,entries,homes,{},False,[{},{}])
+    assert summary["eligible"]==7
+    assert summary["registration"]==analytics.counts(["positive"]*4+["negative","excused","unknown"])
+    assert summary["attendance"]==analytics.counts(["positive","positive","negative","unknown"])
+    assert summary["conflicting_legions"]==1
+    assert summary["unresolved_home"]==1
+
+
+def test_bear_legacy_positive_damage_counts_any_host_and_missing_home_not_absence():
+    def session(key,host,rows):
+        return {"id":key,"session_key":key,"started_at":"2026-01-01","host_alliance_id":host,"rows":rows,
+                "roster_complete":False,"registration_complete":False,"attendance_complete":False}
+    def row(fid,damage):
+        return {"nickname":fid,"eligibility":"unknown","registration":"unknown","attendance":"unknown","role":None,
+                "registered_by":None,"metrics":{"damage":damage}}
+    event={"id":"e","event_type":"bear_trap","alliance_id":"a","alliance_name":"VZN","occurred_on":"2026-01-01","bear_cycle_complete":False}
+    ss=[session("trap_1","a",{"p":row("p",5)}),session("trap_2","a",{"p":row("p",10)}),
+        session("trap_3","b",{"q":row("q",15),"visitor":row("visitor",100)})]
+    homes={"p":{"a"},"q":{"a"},"missing":{"a"},"visitor":{"b"}}
+    entries,_=analytics.project_event(event,ss,{},homes,set(homes),False,alliance_id="a",managed=True)
+    summary=analytics.participation_summary(event,entries,homes,{},False,ss)
+    assert summary["attendance"]==analytics.counts(["positive","positive","unknown"])
+    assert summary["session_count"]==3
+    assert analytics.aggregate(entries,"bear_trap")["damage"]["total"]=="30"

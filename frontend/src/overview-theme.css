@@ -198,3 +198,11 @@
   :is(.app-shell,.login-theme,.player-dialog-theme) .topbar__workspace-tools .global-search { width:100%; }
   :is(.app-shell,.login-theme,.player-dialog-theme) .global-search input { font-size:16px; }
 }
+
+/* Combined cycle cards: one full-width battle row with comparable measures. */
+.overview-theme .analytics-panel .participation-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.overview-theme .participation-summary > :is(.participation-bear,.participation-battle) { grid-column:1 / -1; min-width:0; }
+.overview-theme .participation-summary .participation-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.overview-theme .participation-rate { display:flex; flex-direction:column; gap:5px; min-width:0; align-items:flex-start; }
+.overview-theme .participation-rate span,.overview-theme .participation-warning { overflow-wrap:anywhere; }
+.overview-theme .participation-warning { color:var(--amber); font-size:12px; }

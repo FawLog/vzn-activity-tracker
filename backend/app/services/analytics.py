@@ -6,6 +6,7 @@ from .whiteoutstats import normalize_avatar_url
 from .alliance_scope import resolve_alliance_scope, managed_roster_condition, managed_event_home, event_home_sets, history_home_set, OUTSIDE_HOME
 
 TYPES = ("alliance_championship", "alliance_mobilization", "bear_trap", "foundry", "canyon")
+ACTIVITY_TYPES = tuple(kind for kind in TYPES if kind != "alliance_mobilization")
 OUTCOMES = ("positive", "negative", "excused", "unknown")
 METRICS = {"bear_trap": ("damage",), "alliance_mobilization": ("points", "missions_completed"), "foundry": ("personal_points",), "canyon": ("personal_points",)}
 
@@ -91,6 +92,10 @@ def project_event(event, ss, completed, home_sets, tracked, finalized, *, allian
                 "nickname":row["nickname"],"eligibility":row["eligibility"],"registration":row["registration"],
                 "attendance":row["attendance"],"role":row["role"],"registered_by":row["registered_by"],
                 "registration_outcome":registration(row,s),"attendance_outcome":attendance(row,s),"metrics":row["metrics"]})
+        if kind=="bear_trap":
+            for item in evidence:
+                if item["metrics"].get("damage",0)>0 and item["eligibility"]!="no_duty" and item["attendance"] not in ("excused","no_duty","confirmed_absent"):
+                    item["attendance_outcome"]="positive"
         entry={"fid":f,"event_id":event["id"],"event_type":kind,"occurred_on":event["occurred_on"],"alliance_id":event["alliance_id"],"alliance_name":event["alliance_name"],"home_alliance_id":home,"sessions":evidence}
         final=final_row["outcome"] if finalized and final_row and not ordinary_without_home else None
         if kind in ("foundry", "canyon"):
@@ -184,6 +189,57 @@ def published_event_projection(db, group_id, event):
     return sessions, entries, finalized
 
 
+def legion_conflict(entry):
+    return sum(s["registration_outcome"]=="positive" or s["attendance_outcome"]=="positive"
+               for s in entry["sessions"])>1
+
+
+def participation_summary(event, entries, home_sets, completed, finalized, sessions):
+    """Alliance card population: event-date primary home, never trap host.
+
+    Known rates exclude unresolved/excused outcomes. Confirmed primary members
+    without evidence are explicitly unknown, not silently absent or omitted.
+    Saved ordinary-event evidence with unresolved home remains available in
+    individual metrics, but cannot establish the alliance roster.
+    """
+    primary=event["alliance_id"]
+    kind=event["event_type"]
+    by_fid={e["fid"]:e for e in entries}
+    eligible={f for f in home_sets.keys() | completed.keys() | by_fid.keys()
+              if managed_event_home(kind,primary,home_sets.get(f,set()),completed.get(f),
+                                    finalized,False,False)[0]==primary}
+    result={"eligible":len(eligible),"unresolved_home":sum(e["home_alliance_id"] is None for e in entries),
+            "session_count":len(sessions),"conflicting_legions":0}
+    if kind=="bear_trap":
+        result["attendance"]=counts(by_fid[f].get("cycle_attendance","unknown") if f in by_fid else "unknown" for f in eligible)
+        result["complete_cycles"]=int(bool(event["bear_cycle_complete"]))
+    elif kind in ("foundry","canyon"):
+        registration_outcomes=[]
+        attended=[]
+        for f in eligible:
+            e=by_fid.get(f)
+            registration_outcome=e.get("cycle_registration","unknown") if e else "unknown"
+            registration_outcomes.append(registration_outcome)
+            if not e:
+                continue
+            if legion_conflict(e):
+                result["conflicting_legions"]+=1
+            if registration_outcome=="positive":
+                # One registration per event, presence in either legion wins.
+                obligations=[s["attendance_outcome"] for s in e["sessions"] if s["registration_outcome"]=="positive"]
+                if any(s["attendance_outcome"]=="positive" for s in e["sessions"]):
+                    attended.append("positive")
+                elif obligations and all(v=="excused" for v in obligations):
+                    attended.append("excused")
+                elif obligations and all(v in ("negative","excused") for v in obligations):
+                    attended.append("negative")
+                else:
+                    attended.append("unknown")
+        result["registration"]=counts(registration_outcomes)
+        result["attendance"]=counts(attended)
+    return result
+
+
 def new_overall_coverage():
     return dict(expected=0,resolved=0,unknown=0,unobserved=0,outside=0,
                 unresolved_home=0,unverified_evidence=0,excused=0,partial_battles=0,last_activity=None)
@@ -199,7 +255,7 @@ def record_overall_coverage(coverage, event, home_sets, entries, completed, fina
     may contribute to the existing score, but never proves membership.
     """
     kind=event["event_type"]
-    if kind not in TYPES:
+    if kind not in ACTIVITY_TYPES:
         return
     primary=event["alliance_id"]
     day=event["occurred_on"]
@@ -220,27 +276,19 @@ def record_overall_coverage(coverage, event, home_sets, entries, completed, fina
                 c["unobserved"]+=1
             else:
                 cell=activity_cell(entry)
-                if kind=="alliance_mobilization":
-                    no_duty=cell=="excused" or bool(entry["sessions"]) and all(
-                        s["eligibility"]=="no_duty" for s in entry["sessions"])
-                    cell="excused" if no_duty else "recorded" if fid in contribution_points else "unknown"
                 if cell in ("unknown","mixed"):
                     c["unknown"]+=1
                 else:
                     c["resolved"]+=1
                     if cell=="excused":
                         c["excused"]+=1
-        if kind in ("foundry","canyon") and not battle_complete and (home==primary or entry is not None):
+        if kind in ("foundry","canyon") and (not battle_complete or (entry is not None and legion_conflict(entry))) and (home==primary or entry is not None):
             c["partial_battles"]+=1
         if entry is not None:
-            # Registration is activity even when the subsequent commitment
-            # was missed. A recorded zero is evidence but not last activity.
-            if kind=="alliance_mobilization":
-                active=int(contribution_points.get(fid,"0"))>0
-            else:
-                active=(activity_cell(entry) in ("positive","present_no_show") or
-                    any(s["registration_outcome"]=="positive" and s["attendance_outcome"]!="excused"
-                        for s in entry["sessions"]))
+            # Registration is activity even when the subsequent commitment was missed.
+            active=(activity_cell(entry) in ("positive","present_no_show") or
+                any(s["registration_outcome"]=="positive" and s["attendance_outcome"]!="excused"
+                    for s in entry["sessions"]))
             if active and (c["last_activity"] is None or day>c["last_activity"]):
                 c["last_activity"]=day
 
@@ -377,6 +425,8 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
             "contribution_complete":bool(kind == "alliance_mobilization" and ss and all(s["results_complete"] and s["roster_complete"] for s in ss)),
             "session_count":len(ss),"recorded_players":len(entries),"unknown_home_players":unknown_home,
             "evidence":[{k:s[k] for k in ("session_key","host_alliance_id","roster_complete","registration_complete","attendance_complete","results_complete")} for s in ss],
+            **({"participation":participation_summary(event,entries,home_sets,completed[event["id"]],finalized,ss)}
+               if managed and kind in ("bear_trap","foundry","canyon") else {}),
             "metrics":aggregate(entries,kind), "activity_cells": {e["fid"]: activity_cell(e) for e in entries}})
     players=[]
     for f in sorted(included,key=lambda f:((profiles[f]["nickname"] or f).casefold(),f)):

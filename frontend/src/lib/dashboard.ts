@@ -5,7 +5,19 @@ export type DashboardKind=EventKind|"overall";
 export function dimension(kind:EventKind):keyof Metrics{return kind==="alliance_championship"?"registration":kind==="bear_trap"?"attendance":kind==="alliance_mobilization"?"points":"reliability"}
 export function combineCounts(values:(Counts|undefined)[]):Counts{const c={positive:0,negative:0,unknown:0,excused:0,known:0,rate:null as number|null};for(const v of values){if(v)for(const k of ["positive","negative","unknown","excused","known"] as const)c[k]+=v[k]}c.rate=c.known?Math.round(c.positive/c.known*10000)/100:null;return c}
 export function eventCounts(report:AnalyticsReport,kind:EventKind){const key=dimension(kind);if(key==="points")return undefined;return combineCounts(report.events.filter(e=>e.event_type===kind).map(e=>e.metrics[key] as Counts|undefined))}
-export function trend(report:AnalyticsReport,kind:EventKind){return report.events.filter(e=>e.event_type===kind).map(e=>({id:e.id,date:e.occurred_on,value:kind==="alliance_mobilization"?(e.metrics.points?.samples?e.metrics.points.average:null):((e.metrics[dimension(kind)] as Counts|undefined)?.rate??null),known:kind==="alliance_mobilization"?(e.metrics.points?.samples??0):((e.metrics[dimension(kind)] as Counts|undefined)?.known??0)}))}
+export function allianceParticipation(report:AnalyticsReport,kind:"bear_trap"|"foundry"|"canyon"){
+ const events=report.events.filter(e=>e.event_type===kind);
+ const summaries=events.flatMap(e=>e.participation?[e.participation]:[]);
+ return {events:events.length,missing:events.length-summaries.length,
+  eligible:summaries.reduce((n,s)=>n+s.eligible,0),
+  unresolved:summaries.reduce((n,s)=>n+s.unresolved_home,0),
+  sessions:summaries.reduce((n,s)=>n+s.session_count,0),
+  completeCycles:summaries.reduce((n,s)=>n+(s.complete_cycles??0),0),
+  conflicts:summaries.reduce((n,s)=>n+s.conflicting_legions,0),
+  registration:combineCounts(summaries.map(s=>s.registration)),
+  attendance:combineCounts(summaries.map(s=>s.attendance))};
+}
+export function trend(report:AnalyticsReport,kind:EventKind){return report.events.filter(e=>e.event_type===kind).map(e=>({id:e.id,date:e.occurred_on,value:kind==="alliance_mobilization"?(e.metrics.points?.samples?e.metrics.points.average:null):kind==="alliance_championship"?(e.metrics.registration?.rate??null):(e.participation?.attendance?.rate??null),known:kind==="alliance_mobilization"?(e.metrics.points?.samples??0):kind==="alliance_championship"?(e.metrics.registration?.known??0):(e.participation?.attendance?.known??0)}))}
 export const heatLabels:Record<ActivityCell,string>={positive:"Confirmed positive",negative:"Confirmed negative",excused:"Excused / no duty",unknown:"Unknown / no record",mixed:"Mixed outcomes",recorded:"Score recorded",not_registered:"Not registered / missed",no_show:"Registered / no-show",present_no_show:"Present in one legion / missed another commitment"};
 export const heatMarks:Record<ActivityCell,string>={positive:"+",negative:"−",excused:"E",unknown:"·",mixed:"±",recorded:"R",not_registered:"NR",no_show:"NS",present_no_show:"+!"};
 export function heatCell(event:AnalyticsReport["events"][number],fid:string):ActivityCell{return event.activity_cells?.[fid]??"unknown"}

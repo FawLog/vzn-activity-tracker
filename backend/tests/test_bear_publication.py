@@ -174,3 +174,30 @@ def test_bear_conflicting_history_cannot_be_overridden(authenticated_client,sett
     res=c.post(event+"/publish-bear",json=payload(editor))
     assert res.status_code==200,res.text
     assert report(c,root)["activity_cells"]=={"present":"positive"}
+
+
+def test_three_traps_one_primary_cycle_including_academy_only_attendance(authenticated_client,settings):
+    c=authenticated_client
+    root,aid,host=fixture(c,settings)
+    event=create_event(c,root,aid)
+    first=create_trap(c,event,"trap_1",aid)
+    save(c,event,first,[row("present",100)])
+    second=create_trap(c,event,"trap_2",aid)
+    save(c,event,second,[row("present",200)])
+    third=create_trap(c,event,"trap_3",host)
+    editor=save(c,event,third,[row("unknown",300),row("visitor",500)])
+    assert editor["bear_plan"]["expected_keys"]==["trap_1","trap_2","trap_3"]
+    p=payload(editor,mode="complete",expected_keys=["trap_1","trap_2","trap_3"],roster=["present","unknown","absent","excused","no-duty"],
+              home_alliances={"unknown":aid},excused=["excused"],no_duty=["no-duty"])
+    res=c.post(event+"/publish-bear",json=p)
+    assert res.status_code==200,res.text
+    result=report(c,root)
+    assert result["metrics"]["attendance"]["positive"]==2
+    assert result["metrics"]["attendance"]["negative"]==1
+    assert result["metrics"]["damage"]["total"]=="600"
+    summary=result["participation"]
+    assert summary["eligible"]==5
+    assert summary["attendance"]["known"]==3
+    assert summary["attendance"]["excused"]==2
+    assert summary["session_count"]==3
+    assert summary["complete_cycles"]==1

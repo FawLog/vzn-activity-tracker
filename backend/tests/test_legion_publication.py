@@ -31,7 +31,7 @@ def test_legion_complete_one_attestation_and_separate_obligations(authenticated_
     root,event,aid,host,l1,l2=setup_battle(c,settings,kind)
     first=[row("present",100),row("absent",role="substitute")]
     save(c,event,l1,first,foundry_details={"main_count":1,"substitute_count":1})
-    second=[row("present")]
+    second=[row("unknown")]
     editor=save(c,event,l2,second,foundry_details={"main_count":1,"substitute_count":0})
     p=payload(editor,mode="complete",roster=["present","absent","unknown","excused","no-duty"],
               excused=["excused"],no_duty=["no-duty"],empty_rankings=[l2["id"]])
@@ -52,7 +52,10 @@ def test_legion_complete_one_attestation_and_separate_obligations(authenticated_
     assert all(s["registration_complete"] and s["results_complete"] and s["revision"]==2 for s in data["sessions"])
     assert [s["rows"] for s in data["sessions"]]==[s["rows"] for s in editor["sessions"]]
     result=report(c,root)
-    assert result["activity_cells"]=={"present":"present_no_show","absent":"no_show","unknown":"not_registered","excused":"excused","no-duty":"excused"}
+    assert result["activity_cells"]=={"present":"positive","absent":"no_show","unknown":"no_show","excused":"excused","no-duty":"excused"}
+    assert result["participation"]["registration"]["positive"]==3
+    assert result["participation"]["attendance"]["positive"]==1
+    assert result["participation"]["attendance"]["negative"]==2
     assert result["metrics"]["no_shows"]==2
     assert result["metrics"]["personal_points"]["total"]=="100"
     assert c.post(event+"/publish-legions",json=p).status_code==409
@@ -84,14 +87,14 @@ def test_partial_accepts_initialized_empty_legion_but_not_registration_only(auth
 def test_complete_rejects_bad_counts_rank_only_and_conflicting_history(authenticated_client,settings,kind):
     c=authenticated_client
     root,event,aid,host,l1,l2=setup_battle(c,settings,kind)
-    save(c,event,l2,[row("present")],foundry_details={"main_count":1,"substitute_count":0})
+    save(c,event,l2,[row("no-duty")],foundry_details={"main_count":1,"substitute_count":0})
     for rows,counts in (([row("present",100)],{"main_count":2,"substitute_count":0}),
                         ([row("present",100),row("absent",metrics={"rank":2})],{"main_count":2,"substitute_count":0}),
                         ([row("present",100,metrics={"personal_points":100,"rank":41})],{"main_count":1,"substitute_count":0}),
                         ([row("present",100,metrics={"personal_points":100,"rank":1}),row("absent",50,metrics={"personal_points":50,"rank":1})],{"main_count":2,"substitute_count":0}),
                         ([row("present",100),row("absent",attendance="confirmed_present")],{"main_count":2,"substitute_count":0})):
         editor=save(c,event,l1,rows,foundry_details=counts)
-        p=payload(editor,mode="complete",roster=["present","absent"],empty_rankings=[l2["id"]])
+        p=payload(editor,mode="complete",roster=["present","absent","no-duty"],empty_rankings=[l2["id"]])
         res=c.post(event+"/publish-legions",json=p)
         assert res.status_code==409,res.text
         assert c.get(event+"/editor").json()==editor
@@ -101,7 +104,7 @@ def test_complete_rejects_bad_counts_rank_only_and_conflicting_history(authentic
         db.execute("INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,source_type) VALUES ('absent',?,?,'2090-05-02','manual')",(root.rsplit("/",1)[1],host))
     editor=c.get(event+"/editor").json()
     assert editor["historical_conflicts"]==["absent"]
-    p=payload(editor,mode="complete",roster=["present","absent"],empty_rankings=[l2["id"]])
+    p=payload(editor,mode="complete",roster=["present","absent","no-duty"],empty_rankings=[l2["id"]])
     assert c.post(event+"/publish-legions",json=p).status_code==409
     assert c.get(event+"/editor").json()==editor
 
@@ -117,3 +120,17 @@ def test_member_cannot_publish_legions(authenticated_client,settings):
         member.headers["X-CSRF-Token"]=login.json()["csrf_token"]
         assert member.post(event+"/publish-legions",json=payload(editor)).status_code==403
     assert c.get(event+"/editor").json()==editor
+
+
+@pytest.mark.parametrize("kind",["foundry","canyon"])
+def test_duplicate_legion_assignment_requires_reconciliation(authenticated_client,settings,kind):
+    c=authenticated_client
+    root,event,aid,host,l1,l2=setup_battle(c,settings,kind)
+    save(c,event,l1,[row("present",100)],foundry_details={"main_count":1,"substitute_count":0})
+    editor=save(c,event,l2,[row("present")],foundry_details={"main_count":1,"substitute_count":0})
+    for mode in ("partial","complete"):
+        extra={} if mode=="partial" else {"roster":["present"],"empty_rankings":[l2["id"]]}
+        response=c.post(event+"/publish-legions",json=payload(editor,mode=mode,**extra))
+        assert response.status_code==409,response.text
+        assert "both legions" in response.text
+        assert c.get(event+"/editor").json()==editor

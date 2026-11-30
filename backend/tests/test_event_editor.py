@@ -111,7 +111,7 @@ def test_finalize_complete_attendance(authenticated_client, settings, kind):
         result = c.post(root+"/sessions",json=payload)
         assert result.status_code==201, result.text
         s = next(s for s in result.json()["sessions"] if s["session_key"]==key)
-        rows = [{"fid":"visitor","nickname":"visitor","attendance":"confirmed_present"}]
+        rows = [{"fid":"visitor","nickname":"visitor","attendance":"confirmed_present"}] if kind=="bear_trap" or index==0 else []
         if index==len(keys)-1:
             rows.append({"fid":"present","nickname":"present","attendance":"confirmed_present","metrics":{"damage" if kind=="bear_trap" else "personal_points":100}})
         if kind!="bear_trap" and index==0:
@@ -189,7 +189,7 @@ def test_foundry_cycle_registration_and_zero_vs_missing(authenticated_client, se
     c = authenticated_client
     gid = create_onboarded_group(c)["id"]
     aid = c.get(f"/api/v1/groups/{gid}/alliances").json()["items"][0]["id"]
-    roster = ["attended", "no-show", "unselected", "both"]
+    roster = ["attended", "no-show", "unselected", "second-attendee"]
     for fid in roster:
         assert c.post(f"/api/v1/groups/{gid}/players", json={"fid":fid,"nickname":fid}).status_code == 201
     eid = c.post(f"/api/v1/groups/{gid}/alliances/{aid}/events", json={"event_type":"foundry","occurred_on":"2026-11-29"}).json()["id"]
@@ -202,8 +202,8 @@ def test_foundry_cycle_registration_and_zero_vs_missing(authenticated_client, se
         result = c.post(root+"/sessions", json={"session_key":key,"started_at":"2026-11-29T18:00:00Z"})
         assert result.status_code==201
         ids.append(next(s["id"] for s in result.json()["sessions"] if s["session_key"]==key))
-    l1 = [row("no-show",0,"substitute"),row("both",0)]
-    l2 = [row("attended",100),row("both",200)]
+    l1 = [row("no-show",0,"substitute")]
+    l2 = [row("attended",100),row("second-attendee",200)]
     def save(sid, revision, rows, complete=True):
         return c.put(root+"/sessions/"+sid,json={"revision":revision,"rows":rows,"registration_complete":True,"results_complete":complete,
             "foundry_details":{"main_count":sum(r["role"]=="main" for r in rows),"substitute_count":sum(r["role"]=="substitute" for r in rows),
@@ -211,7 +211,7 @@ def test_foundry_cycle_registration_and_zero_vs_missing(authenticated_client, se
     invalid={"revision":0,"rows":l1,"registration_complete":True,"foundry_details":{"main_count":2,"substitute_count":0}}
     assert c.put(root+"/sessions/"+ids[0],json=invalid).status_code==409
     assert save(ids[0],0,l1,False).status_code==200
-    assert save(ids[1],0,[row("attended",None),row("both",200)],False).status_code==200
+    assert save(ids[1],0,[row("attended",None),row("second-attendee",200)],False).status_code==200
     listing = f"/api/v1/groups/{gid}/alliances/{aid}/events"
     draft = next(r for r in c.get(listing).json()["items"] if r["id"] == eid)
     assert (draft["participant_count"], draft["participant_label"], draft["participant_complete"]) == (3, "Registered", True)
@@ -226,7 +226,7 @@ def test_foundry_cycle_registration_and_zero_vs_missing(authenticated_client, se
     assert complete_cycle(c,root,review).status_code==200
     data=report(settings.database_path,gid,aid,date(2026,11,29),date(2026,11,29))
     event=data["events"][0]
-    assert event["activity_cells"]=={"attended":"positive","both":"present_no_show","no-show":"no_show","unselected":"not_registered"}
+    assert event["activity_cells"]=={"attended":"positive","second-attendee":"positive","no-show":"no_show","unselected":"not_registered"}
     published = next(r for r in c.get(listing).json()["items"] if r["id"] == eid)
     assert (published["participant_count"], published["registered_count"], published["participant_label"], published["participant_complete"]) == (2, 3, "Attended", True)
     assert event["metrics"]["registration"]["positive"]==3
@@ -237,7 +237,7 @@ def test_foundry_cycle_registration_and_zero_vs_missing(authenticated_client, se
     assert unselected["metrics"]["foundry"]["attendance"]["negative"]==1
     assert unselected["metrics"]["foundry"]["no_shows"]==0
     assert event["metrics"]["attendance"]["rate"]==50
-    assert event["metrics"]["no_shows"]==2
+    assert event["metrics"]["no_shows"]==1
     assert event["metrics"]["missed_unregistered"]==1
     assert event["metrics"]["missed_registered"]==1
     assert [b["outcome"] for b in event["foundry_battles"]]==["victory","defeat"]
@@ -308,9 +308,9 @@ def test_complete_ranking_missing_and_zero_are_no_show(authenticated_client,sett
         result=c.post(root+"/sessions",json={"session_key":key,"started_at":"2026-11-28T17:00:00Z"})
         sid=next(s["id"] for s in result.json()["sessions"] if s["session_key"]==key)
         ids.append(sid)
-        rows=[{"fid":fid,"nickname":fid,"registration":"registered","role":"main","metrics":metrics} for fid,metrics in (
-            ("present",{"personal_points":100}),("zero",{"personal_points":0}),("missing",{}))]
-        payload={"revision":0,"rows":rows,"registration_complete":True,"results_complete":key=="legion_2","foundry_details":{"main_count":3,"substitute_count":0}}
+        samples=(("present",{"personal_points":100}),("missing",{})) if key=="legion_1" else (("zero",{"personal_points":0}),)
+        rows=[{"fid":fid,"nickname":fid,"registration":"registered","role":"main","metrics":metrics} for fid,metrics in samples]
+        payload={"revision":0,"rows":rows,"registration_complete":True,"results_complete":key=="legion_2","foundry_details":{"main_count":len(rows),"substitute_count":0}}
         assert c.put(root+"/sessions/"+sid,json=payload).status_code==200
         revisions[sid]=1
     review={"roster":roster,"expected_sessions":2,"revisions":revisions}
@@ -330,9 +330,9 @@ def test_complete_ranking_missing_and_zero_are_no_show(authenticated_client,sett
     assert result.status_code==200,result.text
     data=report(settings.database_path,gid,aid,date(2026,11,28),date(2026,11,28))
     assert data["events"][0]["activity_cells"]=={"present":"positive","zero":"no_show","missing":"no_show","not-registered":"not_registered"}
-    assert data["events"][0]["metrics"]["no_shows"]==4
-    for s in result.json()["sessions"]:
-        assert next(r for r in s["rows"] if r["fid"]=="missing")["metrics"]=={}
+    assert data["events"][0]["metrics"]["no_shows"]==2
+    missing_rows=[r for s in result.json()["sessions"] for r in s["rows"] if r["fid"]=="missing"]
+    assert len(missing_rows)==1 and missing_rows[0]["metrics"]=={}
 
 
 def test_canyon_three_team_report_roundtrip_and_scope(authenticated_client,settings):

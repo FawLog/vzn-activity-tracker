@@ -40,12 +40,17 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const exceptions=excused.filter(f=>eligible.has(f)&&!present.has(f));
  const ineligible=noDuty.filter(f=>eligible.has(f)&&!present.has(f));
  const legions=["legion_1","legion_2"].map((key,i)=>{const session=event.sessions.find(s=>s.session_key===key);return {key,label:"Legion "+(i+1),session,...legionReview(session,!!session&&emptyConfirmed(session.id))}});
- const evidenceReady=event.sessions.length===2&&legions.every(l=>l.registrationReady&&l.rankingReady);
+ const assigned=new Map<string,Set<string>>();
+ for(const session of event.sessions)for(const r of session.rows)if(r.registration==="registered"||r.attendance==="confirmed_present"||r.metrics.personal_points>0){
+   const keys=assigned.get(r.fid)??new Set<string>();keys.add(session.id);assigned.set(r.fid,keys);
+ }
+ const duplicateAssignments=[...assigned].filter(([,keys])=>keys.size>1).map(([fid])=>fid);
+ const evidenceReady=event.sessions.length===2&&legions.every(l=>l.registrationReady&&l.rankingReady)&&duplicateAssignments.length===0;
  const missingSelected=[...new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered"&&!eligible.has(r.fid)&&!(r.metrics.personal_points>0)).map(r=>r.fid)))];
  const invalidRoster=roster.filter(f=>!allowed(f));
  const invalidExceptions=[...excused,...noDuty].filter(f=>eligible.has(f)&&present.has(f));
  const fullReady=evidenceReady&&roster.length>0&&!missingSelected.length&&!invalidRoster.length&&!invalidExceptions.length;
- const partialReady=event.sessions.some(s=>event.event_type==="foundry"?(!!s.foundry_details?.outcome||s.rows.some(r=>r.metrics.personal_points!==undefined)):(s.attendance_complete||s.rows.some(r=>r.metrics.personal_points>0||r.attendance==="confirmed_present")));
+ const partialReady=duplicateAssignments.length===0&&event.sessions.some(s=>event.event_type==="foundry"?(!!s.foundry_details?.outcome||s.rows.some(r=>r.metrics.personal_points!==undefined)):(s.attendance_complete||s.rows.some(r=>r.metrics.personal_points>0||r.attendance==="confirmed_present")));
  const summary=legionCyclePreview(event.sessions,roster,exceptions,ineligible,allianceId,historical,mode==="complete"&&fullReady,[...conflicts]);
  const previewReady=mode==="complete"&&fullReady;
  const publish=()=>{if(disabled||(mode==="complete"?!fullReady:!partialReady))return;onPublish({mode,...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyConfirmed(l.session.id)).map(l=>l.session!.id)}:{})})};
@@ -54,6 +59,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
    <ReviewRecoveryNotice pending={!!checkpoint.pending} stale={checkpoint.stale} warning={checkpoint.warning} disabled={parentDisabled} dirty={dirty} onRestore={()=>{const v=checkpoint.restore();if(v)applyChoices({...v,emptyRankings:checkpoint.stale?{}:v.emptyRankings})}} onDiscard={()=>{checkpoint.discard()}} onReset={resetChoices}/>
    <h3>Review &amp; publish</h3>
    <p>Check both legions and the event-date roster ({occurredOn}). A proposed current roster is not historical proof.</p>
+   {duplicateAssignments.length>0&&<p role="alert">Players recorded in both legions: {duplicateAssignments.map(name).join(", ")}. Correct registration and results before publishing.</p>}
    <div className="legion-evidence-list" role="group" aria-label="Legion evidence">{legions.map(l=><div className="legion-evidence-row" key={l.key}>
      <div className="legion-evidence-title"><strong>{l.label}</strong><small>{l.present} positive scores</small></div>
      <div><small>Registration</small><span className={l.registrationReady?"legion-ready":"legion-pending"}>{l.registration}{l.session&&!l.registrationReady?" · Check counts / roles":""}</span>{l.session&&<button type="button" className="button button--quiet" aria-label={l.label+" edit registration"} disabled={disabled} onClick={()=>onEditLegion(l.session!.id,"registration")}>Edit registration</button>}</div>
@@ -68,7 +74,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
    </fieldset>
    {mode==="complete"&&legions.filter(l=>l.session&&l.canAttestEmpty&&!l.session.results_complete).map(l=><label key={l.key}><input type="checkbox" checked={emptyConfirmed(l.session!.id)} disabled={disabled} onChange={e=>setEmptyRankings(old=>{const next={...old};if(e.target.checked)next[l.session!.id]=l.session!.revision;else delete next[l.session!.id];return next})}/>{l.label}: I verified the complete game ranking contains no personal scores.</label>)}
    <div className="bear-cycle-summary" role="status">{[[summary.registered.length,"Recorded unique registered"],[summary.present.length,"Recorded unique attendees"],[previewReady?summary.noShows.length:"—","Legion no-shows"],[previewReady?summary.notRegistered.length:"—","Not registered"],[previewReady?exceptions.length:"—","Excused"],[previewReady?ineligible.length:"—","No duty"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>
-   {previewReady?<><p>Attendance is unique per cycle. A player attending one legion may still have a no-show obligation in another.</p><details><summary>Legion no-shows ({summary.noShows.length})</summary><p>{summary.noShows.map(r=>name(r.fid)+" · "+r.session_key.replace("_"," ")).join(", ")||"None"}</p></details><details><summary>Not registered ({summary.notRegistered.length})</summary><p>{summary.notRegistered.map(name).join(", ")||"None"}</p></details></>:<p>Missing registrations and attendance are not classified as new absences until the full evidence and roster are confirmed.</p>}
+   {previewReady?<><p>Registration and attendance are unique per event across both legions. Each player can be assigned to only one legion.</p><details><summary>Legion no-shows ({summary.noShows.length})</summary><p>{summary.noShows.map(r=>name(r.fid)+" · "+r.session_key.replace("_"," ")).join(", ")||"None"}</p></details><details><summary>Not registered ({summary.notRegistered.length})</summary><p>{summary.notRegistered.map(name).join(", ")||"None"}</p></details></>:<p>Missing registrations and attendance are not classified as new absences until the full evidence and roster are confirmed.</p>}
    {mode==="complete"&&<>
     <details><summary>Roster &amp; exceptions ({roster.length})</summary>
      <p>Review the actual event-date primary roster. Known non-primary and conflicting historical membership cannot be included.</p>

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Dialog } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { basename, resolve, dirname } from "node:path";
 import { existsSync,readFileSync } from "node:fs";
@@ -1369,6 +1369,17 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByRole("button",{name:"Event history",exact:true}).last().click();
   await expect(page).toHaveURL(guardedUrl);
   await expect(page.getByLabel("Roster Scout Personal points")).toHaveValue("4500000000");
+  // A refresh while paste prevents autosave must recover both local values
+  // and unfinished text. No request is sent until the user restores/saves.
+  const acceptReload=(dialog:Dialog)=>{void (dialog.type()==="beforeunload"?dialog.accept():dialog.dismiss())};
+  page.on("dialog",acceptReload);
+  try{await page.reload()}finally{page.off("dialog",acceptReload)}
+  const localRecovery=page.getByRole("region",{name:"Local draft recovery"});
+  await expect(localRecovery).toBeVisible();
+  await expect(localRecovery.getByRole("button",{name:"Restore local draft",exact:true})).toBeEnabled();
+  await localRecovery.getByRole("button",{name:"Restore local draft",exact:true}).click();
+  await expect(page.getByLabel("Roster Scout Personal points")).toHaveValue("4500000000");
+  await expect(page.getByLabel("Paste player list")).toHaveValue("unknown-fid\t1");
   const [saveResponse] = await Promise.all([
     page.waitForResponse(response => response.request().method() === "PUT" && /\/events\/[^/]+\/sessions\/[^/]+$/.test(response.url())),
     page.getByRole("button",{name:"Save draft"}).click(),
@@ -1401,6 +1412,13 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(publishRecorded).toBeEnabled();
   await page.unroute("**/api/v1/ocr/status");
   await battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true}).check();
+  // Review choices survive a reload, but require an explicit recovery action.
+  page.on("dialog",acceptReload);
+  try{await page.reload()}finally{page.off("dialog",acceptReload)}
+  await expect(battlePublication.getByText("Local publication review found",{exact:true})).toBeVisible();
+  await expect(battlePublication.getByRole("button",{name:"Publish recorded results",exact:true})).toBeDisabled();
+  await battlePublication.getByRole("button",{name:"Restore local review",exact:true}).click();
+  await expect(battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true})).toBeChecked();
   await expect(battlePublication.getByRole("button",{name:"Confirm & publish",exact:true})).toBeDisabled();
   await expect(page.getByRole("button",{name:"Review completeness",exact:true})).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Save & verify registration",exact:true})).toHaveCount(0);
@@ -1409,12 +1427,19 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.screenshot({path:testInfo.outputPath("event-detail-redesign-viewport.png")});
   // Repair Legion 1 through its dedicated block, then record an explicitly
   // empty ranking for Legion 2. Neither block needs a separate verify action.
+  await battlePublication.getByText(/Roster & exceptions \(/).click();
+  await battlePublication.getByLabel("Find roster player",{exact:true}).fill("e2e-roster-fid");
+  const reviewedPlayer=battlePublication.getByLabel("e2e-roster-fid in event roster",{exact:true});
+  await reviewedPlayer.uncheck();
   await battlePublication.getByRole("button",{name:"Legion 1 edit registration",exact:true}).click();
   await page.getByLabel("Roster Scout Role",{exact:true}).selectOption("main");
   await page.getByLabel("Combatants in mail",{exact:true}).fill("1");
   await page.getByLabel("Substitutes in mail",{exact:true}).fill("0");
   await page.getByRole("button",{name:"Save draft",exact:true}).click();
   await expect(page.getByText("Draft saved.",{exact:true})).toBeVisible();
+  await expect(battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true})).toBeChecked();
+  await expect(reviewedPlayer).not.toBeChecked();
+  await reviewedPlayer.check();
   await page.getByRole("button",{name:"Add legion",exact:true}).click();
   await page.getByRole("button",{name:"Add Legion 2",exact:true}).click();
   await page.getByRole("button",{name:"Legion 2 · Registration",exact:true}).click();
@@ -1427,10 +1452,18 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByRole("button",{name:"Legion 2 · Registration",exact:true}).click();
   await expect(page.getByLabel("Combatants in mail",{exact:true})).toHaveValue("1");
   await expect(page.getByLabel("Substitutes in mail",{exact:true})).toHaveValue("0");
-  await battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true}).check();
+  await expect(battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true})).toBeChecked();
   const confirmBattle=battlePublication.getByRole("button",{name:"Confirm & publish",exact:true});
   await expect(confirmBattle).toBeDisabled();
-  await battlePublication.getByLabel("Legion 2: I verified the complete game ranking contains no personal scores.",{exact:true}).check();
+  const emptyAttestation=battlePublication.getByLabel("Legion 2: I verified the complete game ranking contains no personal scores.",{exact:true});
+  await emptyAttestation.check();
+  await expect(confirmBattle).toBeEnabled();
+  // Even an explicit Save creates a new revision. Do not reuse the earlier attestation.
+  await page.getByRole("button",{name:"Save draft",exact:true}).click();
+  await expect(page.getByText("Draft saved.",{exact:true})).toBeVisible();
+  await expect(emptyAttestation).not.toBeChecked();
+  await expect(confirmBattle).toBeDisabled();
+  await emptyAttestation.check();
   await expect(confirmBattle).toBeEnabled();
   await expect(battlePublication.getByText("Legion no-shows (1)",{exact:true})).toBeVisible();
   await page.screenshot({path:testInfo.outputPath("legion-complete-publication.png")});

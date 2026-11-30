@@ -113,10 +113,10 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     }).catch(e=>{if(active)setRefreshError(e instanceof Error?e.message:"Unable to refresh the editor")});
     return ()=>{active=false};
   },[requestKey]);
-  const singleReviewChanged=single&&!!editor&&(publicationMode!==(editor.previous_publication?.mode??"partial")||expectedRegistered!==(editor.previous_publication?.expected_registered?.toString()??"")||Object.keys(rosterOverrides).length>0);
+  const singleReviewChanged=single&&editor?.status==="draft"&&(publicationMode!==(editor.previous_publication?.mode??"partial")||expectedRegistered!==(editor.previous_publication?.expected_registered?.toString()??"")||Object.keys(rosterOverrides).length>0);
   const checkpointScope=reviewStorageScope(reviewScope,record.alliance_id,record.occurred_on);
   const singleCheckpoint=useReviewCheckpoint(checkpointScope,"single",editor,{mode:publicationMode,expectedRegistered,rosterOverrides},singleReviewChanged,single);
-  const singleReviewPending=!!singleCheckpoint.pending;
+  const singleReviewPending=editor?.status==="draft"&&!!singleCheckpoint.pending;
   const singleReviewDirty=singleReviewChanged||singleReviewPending;
   const applySingleReview=(v:SingleReviewDraft)=>{setPublicationMode(v.mode);setExpectedRegistered(v.expectedRegistered);setRosterOverrides(v.rosterOverrides)};
   const resetSingleReview=()=>{singleCheckpoint.discard();applySingleReview({mode:editor?.previous_publication?.mode??"partial",expectedRegistered:editor?.previous_publication?.expected_registered?.toString()??"",rosterOverrides:{}})};
@@ -136,11 +136,11 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const editable=editor?.status==="draft";
   // Synchronous tab-local checkpoint after each committed input change; no network write.
   useLayoutEffect(()=>{
-    if(!editable||!draft||recovery)return;
+    if(!editable||!draft||recovery||editor?.event_id!==record.id||appliedRequest!==requestKey)return;
     if(dirty||paste.trim()){
       setRecoveryWarning(!writeRecovery({version:1,scope,savedAt:Date.now(),session:draft,dirty,explicit:[...explicitRows.current],paste,pasteKind,stage:foundryStage}));
     }else{removeRecovery(scope);setRecoveryWarning(false)}
-  },[groupId,record.id,record.event_type,record.alliance_id,record.occurred_on,editable,draft,dirty,paste,pasteKind,foundryStage,recovery]);
+  },[groupId,record.id,record.event_type,record.alliance_id,record.occurred_on,editable,draft,dirty,paste,pasteKind,foundryStage,recovery,appliedRequest,requestKey]);
   const restoreLocal=()=>{
     if(!recovery||!editor||operationBusy||!recoveryMatches(recovery,scope,editor))return;
     explicitRows.current=new Set(recovery.explicit);setSelected(recovery.session.id);setDraft(recovery.session);setDirty(recovery.dirty);setPaste(recovery.paste);setPasteKind(recovery.pasteKind);setFoundryStage(recovery.stage);setSaveState(recovery.dirty?"pending":"idle");setSaveError("");setRecovery(null);setMessage("Local draft restored. Review the values before publishing.");
@@ -156,7 +156,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
         registration:r.registration==="not_registered"&&(!next.registration_complete||!next.roster_complete)?"unknown":r.registration,
         attendance:r.attendance==="confirmed_absent"&&(!next.attendance_complete||!next.roster_complete)?"unknown":r.attendance}))};
     }
-    if(operation.current)return;
+    if(operation.current||busy)return;
     setDraft(championship?invalidateChampionship(next):single?{...next,roster_complete:false,results_complete:false}:next);setDirty(true);
     if(saveState!=="conflict"){setSaveState("pending");setSaveError("")}
   };
@@ -262,7 +262,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const savePayload=draft?draftSavePayload(draft,editor?.sessions.find(s=>s.id===draft.id),explicitRows.current,record.event_type):null;
   const validation=savePayload?draftValidation(savePayload,record.event_type):"";
   const persist=async(manual=false)=>{
-    if(!draft||!savePayload||!editable)return null;
+    if(!draft||!savePayload||!editable||recovery||externalBusy||appliedRequest!==requestKey)return null;
     if(saveState==="conflict")throw new Error("Reload the server draft before saving again.");
     // Explicit Save draft may include proposed roster rows for an officer
     // recording an empty ranking. Automatic saves never create those rows.

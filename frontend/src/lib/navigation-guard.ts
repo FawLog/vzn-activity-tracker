@@ -8,7 +8,7 @@ export function allowNavigation(except?:object,preservedScope?:string): boolean 
     window.alert("An event operation is in progress. Wait for it to finish.");
     return false;
   }
-  return !values.some(v => v.dirty) || window.confirm("Discard unsaved event changes and leave?");
+  return !values.some(v => v.dirty) || window.confirm("Leave this editor? Local draft and review recovery may be available; unimported screenshots are not saved.");
 }
 function beforeUnload(event: BeforeUnloadEvent) {
   if ([...guards.values()].some(v => v.dirty || v.busy)) {

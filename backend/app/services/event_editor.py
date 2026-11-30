@@ -7,7 +7,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 from ..database import connection, transaction
-from .alliance_scope import managed_bear_fids, managed_roster_condition, resolve_alliance_scope
+from .alliance_scope import managed_event_fids, managed_roster_condition, resolve_alliance_scope, event_home_sets
 
 SESSION_KEYS = {
     "alliance_mobilization": {"main"},
@@ -206,13 +206,7 @@ def _audit(db, event_id, action):
 
 
 def historical_home_sets(db, group_id, occurred_on):
-    homes = {}
-    for row in db.execute("""SELECT player_fid, alliance_id FROM player_primary_alliance_history
-        WHERE group_id=? AND substr(effective_observed_at,1,10)<?
-        AND (ended_observed_at IS NULL OR substr(ended_observed_at,1,10)>?)""",
-        (group_id, occurred_on, occurred_on)):
-        homes.setdefault(row["player_fid"], set()).add(row["alliance_id"])
-    return homes
+    return event_home_sets(db, group_id, occurred_on)
 
 
 def historical_homes(db, group_id, occurred_on):
@@ -248,7 +242,7 @@ def read(path, group_id, event_id, *, published_only=False):
         if published_only and (event["status"] != "published" or not db.execute(
                 "SELECT 1 FROM alliances WHERE id=? AND alliance_type='primary'",(event["alliance_id"],)).fetchone()):
             raise LookupError("Event not found in selected group")
-        eligible = managed_bear_fids(db,group_id,event) if published_only and event["event_type"] == "bear_trap" else None
+        eligible = managed_event_fids(db,group_id,event) if published_only else None
         sessions = []
         for session in db.execute("SELECT * FROM event_sessions WHERE event_id=? ORDER BY session_key", (event_id,)):
             item = {key: session[key] for key in ('id', 'session_key', 'started_at', 'revision', 'host_alliance_id')}

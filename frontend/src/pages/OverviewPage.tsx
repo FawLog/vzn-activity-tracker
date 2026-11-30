@@ -89,10 +89,10 @@ export function OverviewPage() {
             ) : (
               <div className="table-wrap">
                 <table>
-                  <thead><tr><th>Event</th><th>Date</th><th>Status</th><th className="number-cell" title="Recorded player rows, not necessarily confirmed attendance">Recorded</th></tr></thead>
+                  <thead><tr><th>Event</th><th>Date</th><th>Status</th><th className="number-cell">Participants</th></tr></thead>
                   <tbody>{data.recent_events.map((event) => (
                     <tr key={event.id} className="clickable-row">
-                      <td><button className="table-link event-name" onClick={() => navigate(`/events/${event.id}`)}><EventIcon eventType={event.event_type}/><span>{eventLabel(event.event_type)}</span></button></td><td>{formatDate(event.occurred_on)}</td><td><span className={`status status--${event.status}`}>{event.status==="published"?<CheckCircle2 size={13} aria-hidden="true"/>:<CircleAlert size={13} aria-hidden="true"/>}{event.status}</span></td><td className="number-cell">{event.participant_count ?? "—"}</td>
+                      <td><button className="table-link event-name" onClick={() => navigate(`/events/${event.id}`)}><EventIcon eventType={event.event_type}/><span>{eventLabel(event.event_type)}</span></button></td><td>{formatDate(event.occurred_on)}</td><td><span className={`status status--${event.status}`}>{event.status==="published"?<CheckCircle2 size={13} aria-hidden="true"/>:<CircleAlert size={13} aria-hidden="true"/>}{event.status}</span></td><td className="number-cell">{event.participant_count ?? "—"}{event.registered_count!=null&&event.participant_count!=null?` / ${event.registered_count}`:""}<small className="table-subline">{event.registered_count!=null?"Attended / Registered":event.participant_label??""}{event.participant_complete===false&&event.participant_count!=null&&<> · <span className="event-partial">Partial</span></>}</small></td>
                     </tr>
                   ))}</tbody>
                 </table>

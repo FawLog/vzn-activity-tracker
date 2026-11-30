@@ -3,7 +3,7 @@ from collections import defaultdict, Counter
 from datetime import date
 from ..database import connection
 from .whiteoutstats import normalize_avatar_url
-from .alliance_scope import resolve_alliance_scope, managed_roster_condition
+from .alliance_scope import resolve_alliance_scope, managed_roster_condition, managed_event_home, event_home_sets
 
 TYPES = ("alliance_championship", "alliance_mobilization", "bear_trap", "foundry", "canyon")
 OUTCOMES = ("positive", "negative", "excused", "unknown")
@@ -56,6 +56,132 @@ def metric_summary(values):
     return {"samples": len(values), "total": str(sum(values)) if values else None,
             "average": round(sum(values) / len(values), 2) if values else None,
             "maximum": max(values) if values else None}
+
+
+def project_event(event, ss, completed, home_sets, tracked, finalized, *, alliance_id, managed):
+    """One event's read-only evidence projection shared by all published summaries."""
+    kind=event["event_type"]
+    session_by_id={s["id"]:s for s in ss}
+    fids={f for s in ss for f in s["rows"]} | set(completed)
+    entries=[]
+    unknown_home=0
+    for f in sorted(fids):
+        homes=home_sets.get(f, set())
+        final_row=completed.get(f)
+        ordinary_without_home = False
+        if managed:
+            home, eligible, ordinary_without_home = managed_event_home(
+                kind, alliance_id, homes, final_row, finalized, f in tracked,
+                any(f in s["rows"] for s in ss))
+        else:
+            home=next(iter(homes)) if len(homes)==1 else None
+            if final_row and final_row["home_alliance_id"]:
+                home=final_row["home_alliance_id"]
+            eligible=kind!="bear_trap" or alliance_id is None or home==alliance_id
+        if kind=="bear_trap" and home is None:
+            unknown_home+=1
+        if not eligible:
+            continue
+        evidence=[]
+        for s in ss:
+            row=s["rows"].get(f)
+            if row is None:
+                continue
+            evidence.append({"session_id":s["id"],"session_key":s["session_key"],"started_at":s["started_at"],"host_alliance_id":s["host_alliance_id"],
+                "nickname":row["nickname"],"eligibility":row["eligibility"],"registration":row["registration"],
+                "attendance":row["attendance"],"role":row["role"],"registered_by":row["registered_by"],
+                "registration_outcome":registration(row,s),"attendance_outcome":attendance(row,s),"metrics":row["metrics"]})
+        entry={"fid":f,"event_id":event["id"],"event_type":kind,"occurred_on":event["occurred_on"],"alliance_id":event["alliance_id"],"alliance_name":event["alliance_name"],"home_alliance_id":home,"sessions":evidence}
+        final=final_row["outcome"] if finalized and final_row and not ordinary_without_home else None
+        if kind in ("foundry", "canyon"):
+            # Missing scores are negative only in a verified complete ranking; no fabricated zero metric.
+            for item in evidence:
+                score = item["metrics"].get("personal_points")
+                if final in ("excused", "no_duty") or item["eligibility"] == "no_duty" or item["attendance"] in ("excused", "no_duty"):
+                    item["attendance_outcome"] = "excused"
+                elif score is not None:
+                    item["attendance_outcome"] = "positive" if score > 0 else "negative" if item["registration_outcome"] == "positive" else "unknown"
+                elif item["registration_outcome"] == "positive" and session_by_id[item["session_id"]]["registration_complete"] and session_by_id[item["session_id"]]["results_complete"]:
+                    item["attendance_outcome"] = "negative"
+                elif item["attendance_outcome"] != "negative":
+                    item["attendance_outcome"] = "unknown"
+            if ordinary_without_home:
+                # An unverified home must not turn a partial ranking into
+                # a penalty. A negative requires explicit eligibility and
+                # a reviewed roster plus complete attendance or ranking.
+                for item in evidence:
+                    if item["attendance_outcome"] != "negative":
+                        continue
+                    session = session_by_id[item["session_id"]]
+                    verified_negative = (
+                        item["eligibility"] == "confirmed"
+                        and session["roster_complete"]
+                        and ((item["attendance"] == "confirmed_absent" and session["attendance_complete"])
+                             or (session["registration_complete"] and session["results_complete"]))
+                    )
+                    if not verified_negative:
+                        item["attendance_outcome"] = "unknown"
+            registered = any(s["registration_outcome"] == "positive" for s in evidence)
+            full_registration = {s["session_key"] for s in ss} == {"legion_1", "legion_2"} and all(s["registration_complete"] for s in ss)
+            if final in ("excused", "no_duty"):
+                entry["cycle_registration"] = "excused"
+            elif registered:
+                entry["cycle_registration"] = "positive"
+            elif final is not None and final_row["roster_member"] and full_registration:
+                entry["cycle_registration"] = "negative"
+            else:
+                entry["cycle_registration"] = "unknown"
+            if any(s["attendance_outcome"] == "positive" for s in evidence):
+                entry["cycle_attendance"] = "positive"
+            elif final in ("excused", "no_duty"):
+                entry["cycle_attendance"] = "excused"
+            elif final == "negative" and full_registration and all(s["results_complete"] for s in ss) and all(s["registration_outcome"] != "positive" or s["attendance_outcome"] != "unknown" for s in evidence):
+                entry["cycle_attendance"] = "negative"
+            else:
+                entry["cycle_attendance"] = "unknown"
+            entry["attendance_finalized"] = final is not None
+        elif final is not None:
+            entry["attendance_finalized"]=kind!="bear_trap" or bool(event["bear_cycle_complete"])
+            entry["cycle_attendance"]="excused" if final=="no_duty" else final
+        elif finalized and not ordinary_without_home:
+            entry["cycle_attendance"]="unknown"
+        elif kind=="bear_trap":
+            entry["cycle_attendance"]=bear_cycle(evidence, [s["session_key"] for s in ss], bool(event["bear_cycle_complete"]))
+        entries.append(entry)
+    return entries, unknown_home
+
+
+def published_event_projection(db, group_id, event):
+    """Load one published event in the caller's read transaction."""
+    event=dict(event)
+    event.setdefault("alliance_name", "")
+    eid=event["id"]
+    sessions=[]
+    for s in db.execute("SELECT * FROM event_sessions WHERE event_id=? ORDER BY session_key", (eid,)):
+        session=dict(s)
+        session["rows"]={}
+        sessions.append(session)
+    by_id={s["id"]:s for s in sessions}
+    for r in db.execute("""SELECT r.* FROM event_session_roster r
+        JOIN event_sessions s ON s.id=r.session_id
+        JOIN player_group_profiles p ON p.player_fid=r.player_fid AND p.group_id=?
+        WHERE s.event_id=?""", (group_id,eid)):
+        row=dict(r);row["metrics"]={}
+        by_id[r["session_id"]]["rows"][r["player_fid"]]=row
+    for m in db.execute("""SELECT m.* FROM event_session_metrics m
+        JOIN event_sessions s ON s.id=m.session_id WHERE s.event_id=?""", (eid,)):
+        row=by_id[m["session_id"]]["rows"].get(m["player_fid"])
+        if row is not None:
+            row["metrics"][m["metric_key"]]=m["raw_value"]
+    finalized=bool(db.execute("SELECT 1 FROM event_completion_reviews WHERE event_id=?", (eid,)).fetchone())
+    completed={r["player_fid"]:dict(r) for r in db.execute(
+        "SELECT * FROM event_completion_roster WHERE event_id=?", (eid,))}
+    condition,args=managed_roster_condition("tracked",event["alliance_id"])
+    tracked={r["player_fid"] for r in db.execute(
+        f"SELECT player_fid FROM player_group_profiles pgp WHERE group_id=? AND {condition}", (group_id,*args))}
+    entries,_=project_event(event,sessions,completed,event_home_sets(db,group_id,event["occurred_on"]),
+                            tracked,finalized,alliance_id=event["alliance_id"],managed=True)
+    return sessions, entries, finalized
 
 
 def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, managed=False):
@@ -150,120 +276,23 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
         for h in db.execute("SELECT player_fid,alliance_id,effective_observed_at,ended_observed_at FROM player_primary_alliance_history WHERE group_id=? AND (? IS NULL OR player_fid=?)",(group_id,fid,fid)):
             home_history[h["player_fid"]].append(dict(h))
     # Every historical participant is retained, plus current alliance roster for context.
-    observed=set()
     included={f for f,p in profiles.items() if fid is not None or (p["group_status"]=="active" and (alliance_id is None or p["primary_alliance_id"]==alliance_id))}
     histories=defaultdict(list)
     event_reports=[]
     for event in events:
         kind=event["event_type"]
         ss=sessions[event["id"]]
-        fids={f for s in ss for f in s["rows"]} | set(completed[event["id"]])
-        entries=[]
         finalized=event["id"] in finalized_ids
-        unknown_home=0
-        for f in sorted(fids):
-            homes={h["alliance_id"] for h in home_history[f] if h["effective_observed_at"][:10] < event["occurred_on"] and (h["ended_observed_at"] is None or h["ended_observed_at"][:10] > event["occurred_on"])}
-            home=next(iter(homes)) if len(homes)==1 else None
-            final_row=completed[event["id"]].get(f)
-            if managed:
-                # A legacy final roster can attest an otherwise unknown home,
-                # but cannot override contradictory historical intervals.
-                if (not homes or homes == {None}) and finalized and final_row:
-                    home = final_row["home_alliance_id"]
-            elif final_row and final_row["home_alliance_id"]:
-                home=final_row["home_alliance_id"]
-            if kind=="bear_trap":
-                if home is None: unknown_home+=1
-                if alliance_id is not None and home!=alliance_id: continue
-            ordinary_without_home = False
-            if managed and home != alliance_id:
-                # Ordinary events belong to the primary, so their saved rows
-                # are direct evidence of registration/results even when sync
-                # started after the event. Never infer a historical home,
-                # bypass a conflicting interval or admit technical-only IDs.
-                ordinary_without_home = (
-                    kind != "bear_trap"
-                    and f in tracked
-                    and home is None
-                    and (not homes or homes == {None})
-                    and any(f in s["rows"] for s in ss)
-                )
-                if not ordinary_without_home:
-                    continue
-            included.add(f)
-            evidence=[]
-            for s in ss:
-                row=s["rows"].get(f)
-                if row is None:
-                    continue
-                evidence.append({"session_id":s["id"],"session_key":s["session_key"],"started_at":s["started_at"],"host_alliance_id":s["host_alliance_id"],
-                    "nickname":row["nickname"],"eligibility":row["eligibility"],"registration":row["registration"],
-                    "attendance":row["attendance"],"role":row["role"],"registered_by":row["registered_by"],
-                    "registration_outcome":registration(row,s),"attendance_outcome":attendance(row,s),"metrics":row["metrics"]})
-            entry={"fid":f,"event_id":event["id"],"event_type":kind,"occurred_on":event["occurred_on"],"alliance_id":event["alliance_id"],"alliance_name":event["alliance_name"],"home_alliance_id":home,"sessions":evidence}
-            final=final_row["outcome"] if final_row and not ordinary_without_home else None
-            if kind == "foundry" or kind == "canyon" and (all(s["results_complete"] for s in ss) or not finalized and any(s["results_complete"] or any("personal_points" in r["metrics"] for r in s["rows"].values()) for s in ss)):
-                # Missing scores are negative only in a verified complete ranking; no fabricated zero metric.
-                for item in evidence:
-                    score = item["metrics"].get("personal_points")
-                    if final in ("excused", "no_duty") or item["eligibility"] == "no_duty" or item["attendance"] in ("excused", "no_duty"):
-                        item["attendance_outcome"] = "excused"
-                    elif score is not None:
-                        item["attendance_outcome"] = "positive" if score > 0 else "negative" if item["registration_outcome"] == "positive" else "unknown"
-                    elif item["registration_outcome"] == "positive" and session_by_id[item["session_id"]]["registration_complete"] and session_by_id[item["session_id"]]["results_complete"]:
-                        item["attendance_outcome"] = "negative"
-                    elif item["attendance_outcome"] != "negative":
-                        item["attendance_outcome"] = "unknown"
-                if ordinary_without_home:
-                    # An unverified home must not turn a partial ranking into
-                    # a penalty. A negative requires explicit eligibility and
-                    # a reviewed roster plus complete attendance or ranking.
-                    for item in evidence:
-                        if item["attendance_outcome"] != "negative":
-                            continue
-                        session = session_by_id[item["session_id"]]
-                        verified_negative = (
-                            item["eligibility"] == "confirmed"
-                            and session["roster_complete"]
-                            and ((item["attendance"] == "confirmed_absent" and session["attendance_complete"])
-                                 or (session["registration_complete"] and session["results_complete"]))
-                        )
-                        if not verified_negative:
-                            item["attendance_outcome"] = "unknown"
-                registered = any(s["registration_outcome"] == "positive" for s in evidence)
-                full_registration = len(ss) == 2 and all(s["registration_complete"] for s in ss)
-                if final in ("excused", "no_duty"):
-                    entry["cycle_registration"] = "excused"
-                elif registered:
-                    entry["cycle_registration"] = "positive"
-                elif final_row and not ordinary_without_home and final_row["roster_member"] and full_registration:
-                    entry["cycle_registration"] = "negative"
-                else:
-                    entry["cycle_registration"] = "unknown"
-                if any(s["attendance_outcome"] == "positive" for s in evidence):
-                    entry["cycle_attendance"] = "positive"
-                elif final in ("excused", "no_duty"):
-                    entry["cycle_attendance"] = "excused"
-                elif final == "negative" and full_registration and all(s["results_complete"] for s in ss) and all(s["registration_outcome"] != "positive" or s["attendance_outcome"] != "unknown" for s in evidence):
-                    entry["cycle_attendance"] = "negative"
-                else:
-                    entry["cycle_attendance"] = "unknown"
-                entry["attendance_finalized"] = final is not None
-            elif final is not None:
-                entry["attendance_finalized"]=kind!="bear_trap" or bool(event["bear_cycle_complete"])
-                entry["cycle_attendance"]="excused" if final=="no_duty" else final
-                if kind in ("foundry","canyon"):
-                    for item in evidence:
-                        if item["metrics"].get("personal_points",0)>0 or item["attendance"]=="confirmed_present":
-                            item["attendance_outcome"]="positive"
-                        elif item["registration_outcome"]=="positive" and item["attendance_outcome"]!="positive":
-                            item["attendance_outcome"]="excused" if final in ("excused","no_duty") or item["attendance_outcome"]=="excused" else "negative"
-            elif finalized and not ordinary_without_home:
-                entry["cycle_attendance"]="unknown"
-            elif kind=="bear_trap":
-                entry["cycle_attendance"]=bear_cycle(evidence, [s["session_key"] for s in ss], bool(event["bear_cycle_complete"]))
-            entries.append(entry)
-            histories[f].append(entry)
+        # The same date-only interval predicate as the single-event projection.
+        home_sets={f:{h["alliance_id"] for h in hs
+            if h["effective_observed_at"][:10] < event["occurred_on"]
+            and (h["ended_observed_at"] is None or h["ended_observed_at"][:10] > event["occurred_on"])}
+            for f,hs in home_history.items()}
+        entries,unknown_home=project_event(event,ss,completed[event["id"]],home_sets,tracked,
+                                          finalized,alliance_id=alliance_id,managed=managed)
+        for entry in entries:
+            included.add(entry["fid"])
+            histories[entry["fid"]].append(entry)
         # Compare contribution within each actual event, not across unlike point units.
         contribution_points = {}
         if kind == "alliance_mobilization":
@@ -289,7 +318,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
 
 def activity_cell(entry, kind=None):
     kind = entry["event_type"] if kind is None else kind
-    if kind == "foundry" or kind == "canyon" and "cycle_registration" in entry:
+    if kind in ("foundry", "canyon") and "cycle_registration" in entry:
         outcome = entry.get("cycle_attendance", "unknown")
         if outcome == "positive" and any(s["registration_outcome"] == "positive" and s["attendance_outcome"] == "negative" for s in entry["sessions"]):
             return "present_no_show"
@@ -319,11 +348,11 @@ def activity_cell(entry, kind=None):
 def aggregate(entries, kind):
     evidence=[s for e in entries for s in e["sessions"]]
     out={"observed_events":len(entries),"observed_sessions":len(evidence)}
-    if kind == "foundry" or kind == "canyon" and all("cycle_registration" in e for e in entries):
+    if kind in ("foundry", "canyon"):
         out["registration"]=counts(e.get("cycle_registration", "positive" if any(s["registration_outcome"] == "positive" for s in e["sessions"]) else "unknown") for e in entries)
         out["missed_unregistered"]=sum(activity_cell(e, kind) == "not_registered" for e in entries)
         out["missed_registered"]=sum(activity_cell(e, kind) == "no_show" for e in entries)
-    elif kind in ("alliance_championship","canyon"):
+    elif kind == "alliance_championship":
         out["registration"]=counts(s["registration_outcome"] for s in evidence)
     if kind=="bear_trap":
         out["attendance"]=counts(e["cycle_attendance"] for e in entries)

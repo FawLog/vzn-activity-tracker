@@ -74,8 +74,13 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByRole("heading", { name: "Operational overview" })).toBeVisible();
   await expect(page.getByText("System operational",{exact:true})).toHaveCount(0);
   await expect(page.locator(".statusbar")).toContainText("Alliance workspace");
+  // The initial overview can briefly render the empty group state while the
+  // group provider loads. Branch on authenticated server state, not a transient button.
+  const initialGroupsResponse = await page.request.get("/api/v1/groups");
+  expect(initialGroupsResponse.status()).toBe(200);
+  const initialGroups = (await initialGroupsResponse.json()).items;
   const setupButton = page.getByRole("button", { name: "Start setup" });
-  if (await setupButton.isVisible()) {
+  if (initialGroups.length === 0) {
     await setupButton.click();
     await expect(page.getByRole("heading", { name: "Set up the first alliance group" })).toBeVisible();
     await expect(page.locator(".app-shell.groups-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
@@ -93,6 +98,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Operational overview" })).toBeVisible();
   }
+  await expect(page.getByRole("region",{name:"Primary alliance record summary"}).or(page.locator(".overview-kpis"))).toBeVisible();
   // Upcoming events use the same group-scoped calendar endpoint as Calendar.
   await page.route("**/api/v1/groups/*/calendar?*",async route=>{
     const response=await route.fetch();
@@ -1037,9 +1043,19 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect.poll(()=>quickView.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await expect(quickView.getByRole("heading",{name:"Review Low"})).toBeVisible();
   const breakdown=quickView.getByLabel("Score evidence breakdown");
-  await expect(breakdown.locator(":scope > div").filter({has:quickView.getByText("Attendance / registration · 1 known",{exact:true})}).locator("span")).toHaveText("Effective weight 100.0%");
-  await expect(breakdown.locator(":scope > div").filter({has:quickView.getByText("Contribution · 0 comparable events",{exact:true})}).locator("span")).toHaveText("Effective weight 0.0%");
-  await expect(breakdown.locator(":scope > div").filter({has:quickView.getByText("Reliability · 0/0 registered legions known",{exact:true})}).locator("span")).toHaveText("Effective weight 0.0%");
+  // Assert the exact rendered label/value pairs in DOM order without a nested
+  // locator rooted at the enclosing dialog (filter.has is relative to each row).
+  const evidenceRows=breakdown.locator(":scope > div");
+  await expect(evidenceRows).toHaveCount(5);
+  await expect(evidenceRows.locator("strong")).toHaveText([
+    "Attendance / registration · 1 known","Contribution · 0 comparable events",
+    "Reliability · 0/0 registered legions known","Personal eligibility","Historical home",
+  ]);
+  await expect(evidenceRows.locator("span")).toHaveText([
+    "Effective weight 100.0%","Effective weight 0.0%","Effective weight 0.0%",
+    "1 confirmed eligible · 0 excused / no duty · 0 unknown results · 0 unobserved",
+    "1 outside · 0 unresolved (0 with saved evidence)",
+  ]);
   await expect(quickView.getByText("Missing score dimensions",{exact:true})).toBeVisible();
   await expect(quickView.getByRole("heading",{name:"Game profile"})).toBeVisible();
   await expect(quickView.getByRole("heading",{name:"Event activity"})).toBeVisible();

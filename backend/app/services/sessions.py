@@ -192,6 +192,9 @@ def destroy_session(settings: Settings, response: Response, session: Session) ->
             "DELETE FROM admin_sessions WHERE token_hash = ?",
             (token_hash(session.raw_token),),
         )
+        if session.account_id and connection.execute("SELECT changes()").fetchone()[0]:
+            connection.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('account_signed_out','officer_account',?,?)",
+                (session.account_id,session.actor))
     response.delete_cookie(COOKIE_NAME, path="/")
 
 

@@ -109,9 +109,12 @@ def test_named_login_cannot_fall_back_to_owner_or_shared_password(authenticated_
     create(owner,gid,"named")
     shared="test-only shared member secret"
     assert owner.put("/api/v1/admin/member-access",json={"group_id":gid,"password":shared}).status_code==200
+    assert owner.post(ACCOUNTS,json={"username":"shared-reuse","group_id":gid,"role":"officer","password":shared}).status_code==409
     c=TestClient(owner.app)
     assert login(c,"named","a sufficiently long test password").status_code==401
     assert login(c,"unknown","a sufficiently long test password").status_code==401
     assert login(c,"named",shared).status_code==401
     assert login(c,"named").status_code==200
     assert c.get("/api/v1/auth/session").json()["role"]=="officer"
+    assert c.post("/api/v1/auth/logout").status_code==204
+    assert any(r["action"]=="account_signed_out" and r["actor"]=="officer:named" for r in owner.get("/api/v1/admin/audit").json()["items"])

@@ -1167,7 +1167,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.goto("/admin?mode=events");
   await expect(page.locator(".app-shell.admin-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
   const adminTabs=page.getByRole("tablist",{name:"Administration sections",exact:true});
-  await expect(adminTabs.getByRole("tab")).toHaveCount(3);
+  await expect(adminTabs.getByRole("tab")).toHaveText(["Players","Historical imports","Member access","Officer accounts"]);
   await expect(adminTabs.getByRole("tab",{name:"Historical imports",exact:true})).toHaveAttribute("aria-selected","true");
   await expect(adminTabs.getByRole("tab",{name:"Historical imports",exact:true})).toHaveCSS("background-color","rgb(36, 95, 168)");
   await expect(adminTabs.getByRole("tab",{name:"Historical imports",exact:true})).toHaveCSS("border-radius","12px");
@@ -1875,6 +1875,8 @@ test("named officer and analyst sign in with scoped permissions",async({page,bro
   const username="officer-"+testInfo.project.name;
   await page.goto("/admin?mode=accounts");
   await expect(page.getByRole("heading",{name:"Officer accounts",exact:true})).toBeVisible();
+  await expect(page.getByLabel("Personal username")).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.getByLabel("Personal username").fill(username);
   await page.getByLabel("Account group").selectOption(group.id);
   await page.getByLabel("Temporary password").fill(accountPassword);
@@ -1893,12 +1895,16 @@ test("named officer and analyst sign in with scoped permissions",async({page,bro
     await expect(officer.getByRole("heading",{name:"Operational overview"})).toBeVisible();
     await officer.goto("/admin");
     await expect(officer.getByRole("heading",{name:"Administration",exact:true})).toBeVisible();
+    await expect(officer.getByRole("heading",{name:"Create player",exact:true})).toBeVisible();
+    await expect(officer.getByRole("tablist",{name:"Administration sections"}).getByRole("tab")).toHaveText(["Players","Historical imports"]);
     await expect(officer.getByRole("tab",{name:"Officer accounts"})).toHaveCount(0);
     await expect(officer.getByRole("tab",{name:"Member access"})).toHaveCount(0);
     await expect(officer.getByLabel("Audit history")).toHaveCount(0);
     expect((await officer.request.get("/api/v1/admin/accounts")).status()).toBe(403);
     await officer.goto("/account");
     await expect(officer.getByRole("heading",{name:"My account"})).toBeVisible();
+    await expect(officer.getByLabel("Current password",{exact:true})).toBeVisible();
+    await expect.poll(()=>officer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     const csrf=(await (await page.request.get("/api/v1/auth/csrf")).json()).csrf_token;
     expect((await page.request.post("/api/v1/admin/accounts/"+account.id+"/disable",{headers:{"X-CSRF-Token":csrf}})).status()).toBe(200);
     expect((await officer.request.get("/api/v1/groups")).status()).toBe(401);

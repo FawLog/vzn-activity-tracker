@@ -1,6 +1,8 @@
 import {useActionDialog} from "../lib/action-dialog";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {readRecovery,writeRecovery,removeRecovery,recoveryMatches,downloadRecovery,type DraftRecovery,type RecoveryScope} from "../lib/draftRecovery";
+import {useReviewCheckpoint,reviewStorageScope,clearReviewCheckpoint,type SingleReviewDraft} from "../lib/reviewCheckpoint";
+import {ReviewRecoveryNotice} from "./ReviewRecoveryNotice";
 import { allowNavigation, useNavigationGuard } from "../lib/navigation-guard";
 import { Plus, Trash2, X } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
@@ -111,7 +113,14 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     }).catch(e=>{if(active)setRefreshError(e instanceof Error?e.message:"Unable to refresh the editor")});
     return ()=>{active=false};
   },[requestKey]);
-  const singleReviewDirty=single&&!!editor&&(publicationMode!==(editor.previous_publication?.mode??"partial")||expectedRegistered!==(editor.previous_publication?.expected_registered?.toString()??"")||Object.keys(rosterOverrides).length>0);
+  const singleReviewChanged=single&&!!editor&&(publicationMode!==(editor.previous_publication?.mode??"partial")||expectedRegistered!==(editor.previous_publication?.expected_registered?.toString()??"")||Object.keys(rosterOverrides).length>0);
+  const checkpointScope=reviewStorageScope(reviewScope,record.alliance_id,record.occurred_on);
+  const singleCheckpoint=useReviewCheckpoint(checkpointScope,"single",editor,{mode:publicationMode,expectedRegistered,rosterOverrides},singleReviewChanged,single);
+  const singleReviewPending=!!singleCheckpoint.pending;
+  const singleReviewDirty=singleReviewChanged||singleReviewPending;
+  const applySingleReview=(v:SingleReviewDraft)=>{setPublicationMode(v.mode);setExpectedRegistered(v.expectedRegistered);setRosterOverrides(v.rosterOverrides)};
+  const resetSingleReview=()=>{singleCheckpoint.discard();applySingleReview({mode:editor?.previous_publication?.mode??"partial",expectedRegistered:editor?.previous_publication?.expected_registered?.toString()??"",rosterOverrides:{}})};
+  const clearPublishedReview=()=>{clearReviewCheckpoint(checkpointScope,single?"single":bear?"bear":"legions");removeRecovery(scope)};
   const checkOtherGuards=useNavigationGuard(dirty||!!paste.trim()||!!recovery,operationBusy);
   useNavigationGuard(singleReviewDirty,false,reviewScope);
   useEffect(()=>{onEditingChange?.(dirty||busy||pendingOcr||(!calendarMode&&(reviewDirty||singleReviewDirty))||!!paste.trim()||saveState==="conflict");return ()=>onEditingChange?.(false);},[dirty,busy,pendingOcr,reviewDirty,singleReviewDirty,paste,saveState,onEditingChange,calendarMode]);
@@ -191,7 +200,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const proposedIds=new Set(currentRoster.map(p=>p.fid));
   const allowedRoster=(fid:string)=>trackedIds.has(fid)&&(!historical[fid]||historical[fid]===record.alliance_id);
   const reviewedRoster=visibleRows.filter(r=>rosterOverrides[r.fid]??(previousComplete?priorRoster.has(r.fid):allowedRoster(r.fid)&&(proposedIds.has(r.fid)||r.eligibility==="confirmed"||r.eligibility==="no_duty"))).map(r=>r.fid);
-  const invalidRoster=reviewedRoster.filter(fid=>!allowedRoster(fid));
+  const invalidRoster=[...new Set([...reviewedRoster.filter(fid=>!allowedRoster(fid)),...Object.keys(rosterOverrides).filter(fid=>rosterOverrides[fid]&&!visibleRows.some(r=>r.fid===fid))])];
   const reviewedIds=new Set(reviewedRoster);
   const fullChampSummary=championshipSummary(visibleRows.filter(r=>reviewedIds.has(r.fid)),true);
   const scoredRows=visibleRows.filter(r=>r.metrics.points!==undefined);
@@ -282,7 +291,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   },[draft,dirty,busy,loaded,editable,paste,validation,saveState]);
   const reloadDraft=async()=>{
     if(!await confirmAction({title:"Reload server draft?",message:"Discard local unsaved edits and load the latest stored event? Any screenshots are still only a local preview; check their results against the new draft before importing.",confirmLabel:"Reload draft",danger:true}))return;
-    void run(async()=>{const value=await api.eventEditor(groupId,record.id);removeRecovery(scope);apply(value,selected);setRecovery(null);setMessage("Server draft reloaded.")});
+    void run(async()=>{const value=await api.eventEditor(groupId,record.id);removeRecovery(scope);apply(value,selected,value.status!=="draft");setRecovery(null);setMessage("Server draft reloaded. Review retained choices against the current evidence.")});
   };
   const switchSession=(id:string,stage?:"registration"|"results")=>{
     if(busy||operation.current||!editor||paste.trim()||saveState==="conflict")return;
@@ -371,12 +380,12 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   }}>{choices[field].map(v=><option key={v} value={v} disabled={editable&&field==="attendance"&&v==="confirmed_absent"}>{v?title(v):"—"}</option>)}</select>;
   const publishSingle=async()=>{
     if(!draft||!single)return;
-    if(pendingOcr||paste.trim())throw new Error("Import or clear pending evidence before publishing.");
+    if(pendingOcr||paste.trim()||singleReviewPending)throw new Error("Resolve pending evidence and local review before publishing.");
     const complete=publicationMode==="complete";
     if(complete?!fullPublicationReady:!partialPublicationReady)throw new Error("Resolve the publication review issues first.");
     const rows=previousComplete?draftSavePayload({...draft,rows:visibleRows},editor?.sessions.find(s=>s.id===draft.id),new Set([...explicitRows.current,...reviewedRoster]),record.event_type).rows:visibleRows;
     const result=await api.publishSingleEvent(groupId,record.id,{session_id:draft.id,revision:draft.revision,mode:publicationMode,rows,...(!complete&&previousComplete?{allow_downgrade:true}:{}),...(complete?{roster:reviewedRoster,...(championship?{expected_registered:Number(expectedRegistered)}:{})}:{})});
-    removeRecovery(scope);apply(result,draft.id);onPublished();setMessage("Event published.");
+    clearPublishedReview();apply(result,draft.id);onPublished();setMessage("Event published.");
   };
   const openLegionBlock=(id:string,stage:"registration"|"results")=>switchSession(id,stage);
   const jumpToLegion=(id:string,stage:"registration"|"results")=>{
@@ -424,23 +433,24 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     {draft&&<>{championship&&<div className="manual-review"><h3>Registration summary</h3><p role="status">{champSummary.registered} registered · {champSummary.notRegistered} not registered · {champSummary.unknown} unknown · {champSummary.excused} excused / no duty</p><p>{draft.roster_complete&&draft.registration_complete?"Complete registration list and event roster confirmed.":"Partial registration list — unlisted players remain unknown."}</p></div>}
     {single&&editable&&<div className="manual-review" aria-label="Publication">
       <h3>Review &amp; publish</h3>
+      <ReviewRecoveryNotice pending={singleReviewPending} stale={singleCheckpoint.stale} warning={singleCheckpoint.warning} disabled={busy||!loaded} dirty={singleReviewChanged} onRestore={()=>{const v=singleCheckpoint.restore();if(v)applySingleReview(v)}} onDiscard={()=>{singleCheckpoint.discard()}} onReset={resetSingleReview}/>
       {!championship&&<p role="status">{scoredRows.length} recorded scores · {visibleRows.length-scoredRows.length} without scores</p>}
-      <fieldset disabled={busy||!loaded}><legend>Publication</legend>
+      <fieldset disabled={busy||!loaded||singleReviewPending}><legend>Publication</legend>
         <label><input type="radio" name="single-publication" checked={publicationMode==="partial"} onChange={()=>setPublicationMode("partial")}/> Publish recorded results</label>
         <p className="manual-help">{previousComplete&&publicationMode==="partial"?"This replaces the previous complete publication with partial evidence. ":""}Missing {championship?"registrations":"scores"} remain unknown.</p>
         <label><input type="radio" name="single-publication" checked={publicationMode==="complete"} onChange={()=>setPublicationMode("complete")}/> Publish complete {championship?"registration":"results"}</label>
       </fieldset>
       {publicationMode==="complete"&&<>
-        {championship&&<label>Registered in game<input type="number" min={0} max={500} step={1} value={expectedRegistered} disabled={busy} onChange={e=>setExpectedRegistered(e.target.value)}/></label>}
+        {championship&&<label>Registered in game<input type="number" min={0} max={500} step={1} value={expectedRegistered} disabled={busy||singleReviewPending} onChange={e=>setExpectedRegistered(e.target.value)}/></label>}
         <p>Review the event-date roster using the table below. The proposed roster is not historical proof. Only tracked primary players without a known conflicting home can be included.</p>
         <p role="status">{reviewedRoster.length} reviewed players{championship?" · "+fullChampSummary.registered+" registered · "+fullChampSummary.notRegistered+" would be not registered · "+fullChampSummary.excused+" excused / no duty":" · "+missingScores.length+" missing eligible scores"}</p>
-        {invalidRoster.length>0&&<p role="alert">Previous roster membership now conflicts for {invalidRoster.join(", ")}. Review these players before complete publication.</p>}
+        {invalidRoster.length>0&&<div role="alert"><p>Previous roster membership now conflicts for {invalidRoster.join(", ")}. Review these players before complete publication.</p><button type="button" className="button button--quiet" disabled={busy||singleReviewPending} onClick={()=>setRosterOverrides(old=>({...old,...Object.fromEntries(invalidRoster.map(fid=>[fid,false]))}))}>Remove conflicting roster entries</button></div>}
         {outsideEvidence.length>0&&<p role="alert">{outsideEvidence.length} players with recorded evidence are outside the reviewed roster. Resolve the roster or publish partial results: {outsideEvidence.map(r=>r.nickname).join(", ")}.</p>}
         {championship&&expectedRegistered!==""&&Number(expectedRegistered)!==fullChampSummary.registered&&<p role="alert">Game registration count does not match the reviewed registered players.</p>}
         {!championship&&missingScores.length>0&&<p className="manual-help">Enter actual points for every eligible player or publish recorded results. Missing scores never become zero.</p>}
         <p className="manual-help">By publishing complete results, you confirm the event-date roster and the complete {championship?"registration list":"results list"}.</p>
       </>}
-      <div className="manual-controls"><button className="button button--secondary" disabled={busy||!loaded||saveState==="conflict"||!!validation||!visibleRows.length} onClick={()=>void run(save)}>Save draft</button><button className="button button--primary" disabled={busy||!loaded||saveState==="conflict"||!!validation||!!paste.trim()||pendingOcr||(publicationMode==="complete"?!fullPublicationReady:!partialPublicationReady)} onClick={()=>void run(publishSingle)}>{publicationMode==="complete"?"Confirm & publish":"Publish event"}</button>{dirty&&<span>Unsaved changes</span>}</div>
+      <div className="manual-controls"><button className="button button--secondary" disabled={busy||!loaded||saveState==="conflict"||!!validation||!visibleRows.length} onClick={()=>void run(save)}>Save draft</button><button className="button button--primary" disabled={busy||!loaded||saveState==="conflict"||!!validation||!!paste.trim()||pendingOcr||singleReviewPending||(publicationMode==="complete"?!fullPublicationReady:!partialPublicationReady)} onClick={()=>void run(publishSingle)}>{publicationMode==="complete"?"Confirm & publish":"Publish event"}</button>{dirty&&<span>Unsaved changes</span>}</div>
     </div>}
     {editable&&<><div className="manual-player-tools">
       <h3>Player tools</h3><div className="manual-session-fields"><label>Find player<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name or ID"/></label>
@@ -477,15 +487,15 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     {definition.attendance&&(bear||definition.battle||!editable)&&<td>{bear&&editable?<select aria-label={row.nickname+" Attendance"} value={row.attendance} disabled={busy} onChange={e=>patchVisible(row.fid,{attendance:e.target.value as ManualRow["attendance"],...(e.target.value==="confirmed_present"&&row.eligibility==="no_duty"?{eligibility:"unknown" as const}:{})})}><option value="unknown">Unknown</option><option value="confirmed_present">Present</option>{!["unknown","confirmed_present"].includes(row.attendance)&&<option value={row.attendance} disabled>{title(row.attendance)} (legacy)</option>}</select>:selectField(row,"attendance")}</td>}
     {definition.metrics.map(([key,label])=><td key={key}><input type="number" min={0} max={Number.MAX_SAFE_INTEGER} step={1} aria-label={row.nickname+" "+label} disabled={!editable||busy} value={row.metrics[key]??""} onChange={e=>{const next=metricPatch(row,key,e.target.value);if(definition.attendance&&Number(e.target.value)>0)next.attendance="confirmed_present";patchVisible(row.fid,next)}}/></td>)}
     {legionBattle&&(!editable||foundryStage==="results")&&<td><input type="number" min={1} max={40} step={1} aria-label={row.nickname+" Rank"} value={row.metrics.rank??""} disabled={!editable||busy} onChange={e=>patchVisible(row.fid,metricPatch(row,"rank",e.target.value))}/></td>}
-    {editable&&single&&showRosterReview&&<td><input type="checkbox" aria-label={row.nickname+" in event roster"} checked={reviewedIds.has(row.fid)} disabled={busy||!reviewedIds.has(row.fid)&&!allowedRoster(row.fid)} onChange={e=>setRosterOverrides(old=>({...old,[row.fid]:e.target.checked}))}/></td>}
-    {editable&&showRosterReview&&<td><label><input type="checkbox" checked={row.eligibility==="no_duty"} disabled={busy||single&&!reviewedIds.has(row.fid)} onChange={e=>patchVisible(row.fid,{eligibility:e.target.checked?"no_duty":draft.roster_complete?"confirmed":"unknown",registration:championship&&row.eligibility==="no_duty"&&!e.target.checked&&row.registration==="excused"?"unknown":championship&&e.target.checked&&row.registration==="registered"?"excused":row.registration==="not_registered"?"unknown":row.registration,registered_by:championship&&e.target.checked?null:row.registered_by,attendance:row.attendance==="confirmed_absent"?"unknown":row.attendance})}/>Not eligible</label></td>}
+    {editable&&single&&showRosterReview&&<td><input type="checkbox" aria-label={row.nickname+" in event roster"} checked={reviewedIds.has(row.fid)} disabled={busy||singleReviewPending||!reviewedIds.has(row.fid)&&!allowedRoster(row.fid)} onChange={e=>setRosterOverrides(old=>({...old,[row.fid]:e.target.checked}))}/></td>}
+    {editable&&showRosterReview&&<td><label><input type="checkbox" checked={row.eligibility==="no_duty"} disabled={busy||singleReviewPending||single&&!reviewedIds.has(row.fid)} onChange={e=>patchVisible(row.fid,{eligibility:e.target.checked?"no_duty":draft.roster_complete?"confirmed":"unknown",registration:championship&&row.eligibility==="no_duty"&&!e.target.checked&&row.registration==="excused"?"unknown":championship&&e.target.checked&&row.registration==="registered"?"excused":row.registration==="not_registered"?"unknown":row.registration,registered_by:championship&&e.target.checked?null:row.registered_by,attendance:row.attendance==="confirmed_absent"?"unknown":row.attendance})}/>Not eligible</label></td>}
     </tr>)}
     </tbody></table></div>
     {editable&&!single&&<><div className="manual-controls"><button className="button button--primary" disabled={busy||!loaded||saveState==="conflict"||!!validation||(!dirty&&draft.rows.length===0&&visibleRows.length===0)} onClick={()=>void run(save)}>Save draft</button>{dirty&&<span>Unsaved changes</span>}</div>
     </>}
     </>}
-    {editable&&loaded&&legionBattle&&editor.sessions.length>0&&<AttendanceFinalReview key={reviewScope+":"+reviewEpoch} reviewScope={reviewScope} onReviewDirty={setReviewDirty} event={editor} candidates={candidates} allianceId={record.alliance_id} occurredOn={record.occurred_on} disabled={busy||dirty||pendingOcr||saveState==="conflict"||!loaded||!!paste.trim()} hasUnsavedChanges={dirty||!!paste.trim()} publicationError={finalError} onEditLegion={jumpToLegion} onPublish={payload=>void run(async()=>{if(pendingOcr)throw new Error("Import or clear pending screenshots before publishing.");setFinalError("");try{apply(await api.publishLegionsEvent(groupId,record.id,payload),selected);removeRecovery(scope);onPublished();setMessage(payload.mode==="complete"?"Event published with automatic attendance.":"Recorded battle results published.")}catch(e){setFinalError(e instanceof Error?e.message:"Publication failed");throw e}})}/>}
-    {editable&&bear&&loaded&&hosts.length>0&&editor.bear_plan&&<BearCycleReview key={reviewScope+":"+reviewEpoch} reviewScope={reviewScope} onReviewDirty={setReviewDirty} event={editor} candidates={candidates} alliances={hosts} allianceId={record.alliance_id} occurredOn={record.occurred_on} disabled={busy||dirty||pendingOcr||saveState==="conflict"||!loaded||!!paste.trim()} hasUnsavedChanges={dirty||!!paste.trim()} onPublish={payload=>void run(async()=>{if(pendingOcr)throw new Error("Import or clear pending screenshots before publishing.");apply(await api.publishBearEvent(groupId,record.id,payload),selected);removeRecovery(scope);onPublished();setMessage(payload.mode==="complete"?"Bear cycle finalized and published.":"Recorded attendance published. Missing attendance remains unknown.")})}/>}
+    {editable&&loaded&&legionBattle&&editor.sessions.length>0&&<AttendanceFinalReview key={reviewScope+":"+reviewEpoch} reviewScope={reviewScope} onReviewDirty={setReviewDirty} event={editor} candidates={candidates} allianceId={record.alliance_id} occurredOn={record.occurred_on} disabled={busy||dirty||pendingOcr||saveState==="conflict"||!loaded||!!paste.trim()} hasUnsavedChanges={dirty||!!paste.trim()} publicationError={finalError} onEditLegion={jumpToLegion} onPublish={payload=>void run(async()=>{if(pendingOcr)throw new Error("Import or clear pending screenshots before publishing.");setFinalError("");try{apply(await api.publishLegionsEvent(groupId,record.id,payload),selected);clearPublishedReview();onPublished();setMessage(payload.mode==="complete"?"Event published with automatic attendance.":"Recorded battle results published.")}catch(e){setFinalError(e instanceof Error?e.message:"Publication failed");throw e}})}/>}
+    {editable&&bear&&loaded&&hosts.length>0&&editor.bear_plan&&<BearCycleReview key={reviewScope+":"+reviewEpoch} reviewScope={reviewScope} onReviewDirty={setReviewDirty} event={editor} candidates={candidates} alliances={hosts} allianceId={record.alliance_id} occurredOn={record.occurred_on} disabled={busy||dirty||pendingOcr||saveState==="conflict"||!loaded||!!paste.trim()} hasUnsavedChanges={dirty||!!paste.trim()} onPublish={payload=>void run(async()=>{if(pendingOcr)throw new Error("Import or clear pending screenshots before publishing.");apply(await api.publishBearEvent(groupId,record.id,payload),selected);clearPublishedReview();onPublished();setMessage(payload.mode==="complete"?"Bear cycle finalized and published.":"Recorded attendance published. Missing attendance remains unknown.")})}/>}
 
     </>}
   </section>;

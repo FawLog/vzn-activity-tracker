@@ -25,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((session) => {
         if (!active) return;
         setCsrfToken(session.csrf_token);
+        if(session.authenticated&&session.role==="member")clearEditorRecovery();
         setRole(session.authenticated&&(session.role==="admin"||session.role==="member")?session.role:null);
       })
       .catch(() => {

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, setCsrfToken, type AccessRole } from "./api";
+import {clearEditorRecovery} from "./draftRecovery";
 
 interface AuthContextValue {
   authenticated: boolean;
@@ -24,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((session) => {
         if (!active) return;
         setCsrfToken(session.csrf_token);
+        if(session.authenticated&&session.role==="member")clearEditorRecovery();
         setRole(session.authenticated&&(session.role==="admin"||session.role==="member")?session.role:null);
       })
       .catch(() => {
@@ -60,10 +62,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const result = await api.login(password);
         setCsrfToken(result.csrf_token);
         if(result.role!=="admin"&&result.role!=="member")throw new Error("Unrecognized access role");
+        if(result.role==="member")clearEditorRecovery();
         setRole(result.role);
       },
       logout: async () => {
         await api.logout();
+        clearEditorRecovery();
         setCsrfToken(null);
         setRole(null);
         const session = await api.csrf();

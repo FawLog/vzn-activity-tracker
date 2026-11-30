@@ -5,15 +5,19 @@ from __future__ import annotations
 import hashlib
 import sqlite3
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Iterator
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
+# Request-local actor for existing transactional audit writes; system writes remain explicit.
+audit_actor: ContextVar[str] = ContextVar("vzn_audit_actor",default="admin")
 
 
 def connect(database_path: str) -> sqlite3.Connection:
     connection = sqlite3.connect(database_path, timeout=15)
     connection.row_factory = sqlite3.Row
+    connection.create_function("vzn_actor",0,audit_actor.get)
     connection.execute("PRAGMA foreign_keys = ON")
     connection.execute("PRAGMA busy_timeout = 15000")
     return connection

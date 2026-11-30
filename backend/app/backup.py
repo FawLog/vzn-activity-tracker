@@ -89,6 +89,10 @@ def restore(source: Path, destination: Path) -> None:
         if destination_database.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='member_access'").fetchone():
             destination_database.execute("DELETE FROM admin_sessions WHERE member_group_id IS NOT NULL")
             destination_database.execute("DELETE FROM member_access")
+        # A historical snapshot must not reactivate revoked named access.
+        if destination_database.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='officer_accounts'").fetchone():
+            destination_database.execute("DELETE FROM admin_sessions WHERE account_id IS NOT NULL")
+            destination_database.execute("UPDATE officer_accounts SET enabled=0")
 
 
 def main() -> None:

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from fastapi import HTTPException, Request, Response, status
 
 from ..config import Settings
-from ..database import connection, transaction
+from ..database import connection, transaction, audit_actor
 from ..security import hash_password, keyed_identifier, token_hash, verify_password
 
 COOKIE_NAME = "vzn_session"
@@ -24,10 +24,27 @@ class Session:
     is_authenticated: bool
     expires_at: int
     member_group_id: str | None = None
+    account_id: str | None = None
+    account_role: str | None = None
+    account_group_id: str | None = None
+    username: str | None = None
+    account_generation: str | None = None
 
     @property
     def role(self) -> str | None:
-        return "member" if self.member_group_id else "admin" if self.is_authenticated else None
+        return self.account_role if self.account_id else "member" if self.member_group_id else "admin" if self.is_authenticated else None
+
+    @property
+    def group_id(self) -> str | None:
+        return self.account_group_id if self.account_id else self.member_group_id
+
+    @property
+    def read_only(self) -> bool:
+        return self.role in ("member","analyst")
+
+    @property
+    def actor(self) -> str:
+        return f"{self.account_role}:{self.username}" if self.account_id else "admin"
 
 
 def _set_cookie(response: Response, settings: Settings, raw_token: str) -> None:
@@ -42,28 +59,37 @@ def _set_cookie(response: Response, settings: Settings, raw_token: str) -> None:
     )
 
 
-def create_session(settings: Settings, response: Response, *, authenticated: bool = False, member_group_id: str | None = None, member_generation: str | None = None) -> Session:
+def create_session(settings: Settings, response: Response, *, authenticated: bool = False, member_group_id: str | None = None, member_generation: str | None = None, account_id: str | None = None, account_generation: str | None = None) -> Session:
     now = int(time.time())
     raw_token = secrets.token_urlsafe(48)
     csrf = secrets.token_urlsafe(32)
     expires_at = now + settings.session_ttl_seconds
     with transaction(settings.database_path) as connection:
+        account=None
+        if account_id is not None:
+            account=connection.execute("""SELECT a.* FROM officer_accounts a JOIN alliance_groups g ON g.id=a.group_id
+                WHERE a.id=? AND a.generation=? AND a.enabled=1 AND g.status='active'""",(account_id,account_generation)).fetchone()
+            if account is None or authenticated or member_group_id is not None:
+                raise HTTPException(status_code=401,detail="Invalid credentials")
         connection.execute("DELETE FROM admin_sessions WHERE expires_at <= ?", (now,))
         connection.execute(
             """
-            INSERT INTO admin_sessions(token_hash, csrf_token, is_authenticated, created_at, updated_at, expires_at, member_group_id, member_generation)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO admin_sessions(token_hash, csrf_token, is_authenticated, created_at, updated_at, expires_at, member_group_id, member_generation, account_id, account_generation)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (token_hash(raw_token), csrf, int(authenticated), now, now, expires_at, member_group_id, member_generation),
+            (token_hash(raw_token), csrf, int(authenticated), now, now, expires_at, member_group_id, member_generation, account_id, account_generation),
         )
-        if not authenticated and member_group_id is None:
+        if account is not None:
+            connection.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('account_signed_in','officer_account',?,?)",
+                (account_id,f"{account['role']}:{account['username']}"))
+        if not authenticated and member_group_id is None and account_id is None:
             connection.execute(
                 """
                 DELETE FROM admin_sessions
                 WHERE token_hash IN (
                   SELECT token_hash
                   FROM admin_sessions
-                  WHERE is_authenticated = 0 AND member_group_id IS NULL
+                  WHERE is_authenticated = 0 AND member_group_id IS NULL AND account_id IS NULL
                   ORDER BY created_at DESC, rowid DESC
                   LIMIT -1 OFFSET ?
                 )
@@ -71,7 +97,9 @@ def create_session(settings: Settings, response: Response, *, authenticated: boo
                 (MAX_ANONYMOUS_SESSIONS,),
             )
     _set_cookie(response, settings, raw_token)
-    return Session(raw_token, csrf, authenticated or member_group_id is not None, expires_at, member_group_id)
+    return Session(raw_token, csrf, authenticated or member_group_id is not None or account is not None, expires_at, member_group_id,
+                   account_id,account["role"] if account else None,account["group_id"] if account else None,
+                   account["username"] if account else None,account_generation)
 
 
 def load_session(request: Request, settings: Settings) -> Session | None:
@@ -83,16 +111,21 @@ def load_session(request: Request, settings: Settings) -> Session | None:
         row = database.execute(
             """
             SELECT s.csrf_token, s.is_authenticated, s.expires_at, s.member_group_id,
+                   s.account_id,s.account_generation,a.role AS account_role,a.group_id AS account_group_id,a.username,
+                   (a.id IS NOT NULL AND a.enabled=1 AND a.generation=s.account_generation AND g2.status='active') AS account_valid,
                    EXISTS(SELECT 1 FROM member_access m JOIN alliance_groups g ON g.id=m.group_id
                           WHERE m.group_id=s.member_group_id AND m.generation=s.member_generation AND g.status='active') AS member_valid
             FROM admin_sessions s
+            LEFT JOIN officer_accounts a ON a.id=s.account_id
+            LEFT JOIN alliance_groups g2 ON g2.id=a.group_id
             WHERE s.token_hash = ? AND s.expires_at > ?
             """,
             (token_hash(raw_token), now),
         ).fetchone()
-    if row is None or (row["member_group_id"] is not None and not row["member_valid"]):
+    if row is None or (row["member_group_id"] is not None and not row["member_valid"]) or (row["account_id"] is not None and not row["account_valid"]):
         return None
-    return Session(raw_token, row["csrf_token"], bool(row["is_authenticated"] or row["member_valid"]), row["expires_at"], row["member_group_id"])
+    return Session(raw_token, row["csrf_token"], bool(row["is_authenticated"] or row["member_valid"] or row["account_valid"]), row["expires_at"], row["member_group_id"],
+                   row["account_id"],row["account_role"],row["account_group_id"],row["username"],row["account_generation"])
 
 
 def require_session(request: Request, settings: Settings) -> Session:
@@ -113,12 +146,21 @@ def require_admin(request: Request, settings: Settings) -> Session:
     session = require_authenticated(request, settings)
     if session.role != "admin":
         raise HTTPException(status_code=403, detail="Administrator access required")
+    audit_actor.set(session.actor)
     return session
+
+
+def require_operator(request: Request, settings: Settings, group_id: str | None = None) -> Session:
+    session=require_authenticated(request,settings)
+    if session.role=="admin" or (session.role=="officer" and (group_id is None or session.group_id==group_id)):
+        audit_actor.set(session.actor)
+        return session
+    raise HTTPException(status_code=403,detail="Officer access required for this group")
 
 
 def require_group_reader(request: Request, settings: Settings, group_id: str) -> Session:
     session = require_authenticated(request, settings)
-    if session.role == "member" and (request.method != "GET" or session.member_group_id != group_id):
+    if session.role != "admin" and (request.method != "GET" or session.group_id != group_id):
         raise HTTPException(status_code=403, detail="Access denied for this group or operation")
     return session
 
@@ -134,13 +176,14 @@ def rotate_authenticated_session(
     response: Response,
     previous_session: Session,
     *, member_group_id: str | None = None, member_generation: str | None = None,
+    account_id: str | None = None, account_generation: str | None = None,
 ) -> Session:
     with transaction(settings.database_path) as connection:
         connection.execute(
             "DELETE FROM admin_sessions WHERE token_hash = ?",
             (token_hash(previous_session.raw_token),),
         )
-    return create_session(settings, response, authenticated=member_group_id is None, member_group_id=member_group_id, member_generation=member_generation)
+    return create_session(settings, response, authenticated=member_group_id is None and account_id is None, member_group_id=member_group_id, member_generation=member_generation,account_id=account_id,account_generation=account_generation)
 
 
 def destroy_session(settings: Settings, response: Response, session: Session) -> None:

@@ -47,7 +47,7 @@ def create_template(path,group_id,payload):
         schedule["confidence"]="estimated"
         db.execute("INSERT INTO calendar_templates(id,group_id,alliance_id,name,schedule_json) VALUES (?,?,?,?,?)",
                    (oid,group_id,payload.schedule.alliance_id,payload.name,json.dumps(schedule)))
-        db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('created','calendar_template',?,'admin')",(oid,))
+        db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('created','calendar_template',?,vzn_actor())",(oid,))
         return serialize(db.execute("SELECT * FROM calendar_templates WHERE id=?",(oid,)).fetchone())
 
 
@@ -57,5 +57,5 @@ def delete_template(path,group_id,template_id):
         result=db.execute("DELETE FROM calendar_templates WHERE group_id=? AND id=?",(group_id,template_id))
         if not result.rowcount:
             raise LookupError("Schedule template not found")
-        db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('deleted','calendar_template',?,'admin')",(template_id,))
+        db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('deleted','calendar_template',?,vzn_actor())",(template_id,))
         return {"deleted":True}

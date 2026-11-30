@@ -168,7 +168,7 @@ def validate_scope(db, group_id, payload):
 
 
 def audit(db, action, occurrence_id):
-    db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES (?,?,?,'admin')", (action,"calendar_occurrence",occurrence_id))
+    db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES (?,?,?,vzn_actor())", (action,"calendar_occurrence",occurrence_id))
 
 
 # These two source relationships have an unambiguous date offset and duration.
@@ -696,7 +696,7 @@ def scoped_single(db,group_id,row,schedule):
                 raise ValueError("Another actual session already uses this time")
             db.execute("UPDATE event_sessions SET started_at=?,revision=revision+1 WHERE id=?",(parse(schedule.starts_at).isoformat(),session["id"]))
             db.execute("UPDATE events SET updated_at=CURRENT_TIMESTAMP WHERE id=?",(link["event_id"],))
-            db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('session_time_corrected','event',?,'admin')",(link["event_id"],))
+            db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('session_time_corrected','event',?,vzn_actor())",(link["event_id"],))
         elif not link and past_bear and db.execute("""SELECT 1 FROM event_sessions s JOIN events e ON e.id=s.event_id
                 WHERE e.event_type='bear_trap' AND s.host_alliance_id=? AND
                 (substr(s.started_at,1,16)=? OR (e.occurred_on=? AND s.session_key=?) OR substr(s.started_at,1,16)=?)""",
@@ -1695,7 +1695,7 @@ def create_linked_draft(path,group_id,occurrence_id,payload):
                 raise ValueError("An event already exists on this date; select or link it instead")
             eid=uuid.uuid4().hex
             db.execute("INSERT INTO events(id,alliance_id,event_type,occurred_on,status) VALUES (?,?,?,?,'draft')",(eid,owner,kind,cycle))
-            db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('created','event',?,'admin')",(eid,))
+            db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('created','event',?,vzn_actor())",(eid,))
         sid=None
         if is_session:
             if db.execute("SELECT 1 FROM event_sessions WHERE event_id=? AND session_key=?",(eid,payload.session_key)).fetchone():
@@ -1709,7 +1709,7 @@ def create_linked_draft(path,group_id,occurrence_id,payload):
                 (sid,eid,payload.session_key,parse(row["starts_at"]).isoformat(),row["alliance_id"]))
             if kind=="bear_trap":
                 db.execute("UPDATE events SET bear_cycle_complete=0 WHERE id=?",(eid,))
-            db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('session_created','event',?,'admin')",(eid,))
+            db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('session_created','event',?,vzn_actor())",(eid,))
         else:
             # Existing event editor convention for non-battle main sections:
             # the date anchor is not a claimed game start time.
@@ -1876,7 +1876,7 @@ def start_entry_locked(db,group_id,occurrence_id,payload):
         if not eid:
             eid=uuid.uuid4().hex
             db.execute("INSERT INTO events(id,alliance_id,event_type,occurred_on,status) VALUES (?,?,?,?,'draft')",(eid,event_owner,kind,day))
-            db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('created','event',?,'admin')",(eid,))
+            db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('created','event',?,vzn_actor())",(eid,))
             if not session_kind:
                 db.execute("INSERT INTO event_sessions(id,event_id,session_key,started_at,host_alliance_id) VALUES (?,?,?,?,?)",
                     (uuid.uuid4().hex,eid,"main",day+"T00:00:00+00:00",owner))
@@ -1886,7 +1886,7 @@ def start_entry_locked(db,group_id,occurrence_id,payload):
                 (sid,eid,key,parse(row["starts_at"]).isoformat(),owner))
             if kind=="bear_trap":
                 db.execute("UPDATE events SET bear_cycle_complete=0 WHERE id=?",(eid,))
-            db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('session_created','event',?,'admin')",(eid,))
+            db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('session_created','event',?,vzn_actor())",(eid,))
         db.execute("""INSERT INTO calendar_event_links(occurrence_id,event_id,session_id) VALUES (?,?,?)
             ON CONFLICT(occurrence_id) DO UPDATE SET session_id=excluded.session_id""",(occurrence_id,eid,sid))
         db.execute("UPDATE calendar_occurrences SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=?",(occurrence_id,))
@@ -1977,7 +1977,7 @@ def start_occurrence_workspace(path,group_id,occurrence_id,payload):
             if event["status"]=="draft" and not db.execute("SELECT 1 FROM event_sessions WHERE event_id=?",(event["id"],)).fetchone():
                 db.execute("INSERT INTO event_sessions(id,event_id,session_key,started_at,host_alliance_id) VALUES (?,?,?,?,?)",
                     (uuid.uuid4().hex,event["id"],"main",state["cycle_date"]+"T00:00:00+00:00",row["alliance_id"]))
-                db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('session_created','event',?,'admin')",(event["id"],))
+                db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('session_created','event',?,vzn_actor())",(event["id"],))
         return occurrence_workspace_state(db,group_id,occurrence_id)
 
 

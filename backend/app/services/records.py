@@ -319,7 +319,7 @@ def create_player(database_path: str, group_id: str, payload: PlayerCreate) -> d
             database.execute(
                 """
                 INSERT INTO audit_log(action, entity_type, entity_id, actor)
-                VALUES ('created', 'player_group_profile', ?, 'admin')
+                VALUES ('created', 'player_group_profile', ?,vzn_actor())
                 """,
                 (f"{group_id}:{payload.fid}",),
             )
@@ -507,7 +507,7 @@ def create_event(database_path: str, group_id: str, alliance_id: str, payload: E
         database.execute(
             """
             INSERT INTO audit_log(action, entity_type, entity_id, actor)
-            VALUES ('created', 'event', ?, 'admin')
+            VALUES ('created', 'event', ?,vzn_actor())
             """,
             (event_id,),
         )

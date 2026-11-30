@@ -74,15 +74,15 @@ def test_foundry_observed_ranking_size_blocks_full_publication_until_zero_is_rec
     d=details()
     first=[row("present",metrics={"personal_points":3082530,"rank":1}),row("absent",role="substitute")]
     save(c,event,l1,first,foundry_details=d)
-    editor=save(c,event,l2,[row("present")],foundry_details={"main_count":1,"substitute_count":0})
-    p=payload(editor,mode="complete",roster=["present","absent"],empty_rankings=[l2["id"]])
+    editor=save(c,event,l2,[row("unknown")],foundry_details={"main_count":1,"substitute_count":0})
+    p=payload(editor,mode="complete",roster=["present","absent","unknown"],empty_rankings=[l2["id"]])
     r=c.post(event+"/publish-legions",json=p)
     assert r.status_code==409,r.text
     assert "missing or duplicate positions" in r.text
     assert c.get(event+"/editor").json()==editor
     l1=next(s for s in editor["sessions"] if s["id"]==l1["id"])
     editor=save(c,event,l1,[first[0],row("absent",role="substitute",metrics={"personal_points":0,"rank":2})],foundry_details=d)
-    r=c.post(event+"/publish-legions",json=payload(editor,mode="complete",roster=["present","absent"],empty_rankings=[l2["id"]]))
+    r=c.post(event+"/publish-legions",json=payload(editor,mode="complete",roster=["present","absent","unknown"],empty_rankings=[l2["id"]]))
     assert r.status_code==200,r.text
     assert r.json()["sessions"][0]["foundry_details"]["foundry_report"]["ranking_size"]==2
     assert report(c,root)["metrics"]["personal_points"]["total"]=="3082530"

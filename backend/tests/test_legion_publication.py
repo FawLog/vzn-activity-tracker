@@ -87,14 +87,14 @@ def test_partial_accepts_initialized_empty_legion_but_not_registration_only(auth
 def test_complete_rejects_bad_counts_rank_only_and_conflicting_history(authenticated_client,settings,kind):
     c=authenticated_client
     root,event,aid,host,l1,l2=setup_battle(c,settings,kind)
-    save(c,event,l2,[row("present")],foundry_details={"main_count":1,"substitute_count":0})
+    save(c,event,l2,[row("no-duty")],foundry_details={"main_count":1,"substitute_count":0})
     for rows,counts in (([row("present",100)],{"main_count":2,"substitute_count":0}),
                         ([row("present",100),row("absent",metrics={"rank":2})],{"main_count":2,"substitute_count":0}),
                         ([row("present",100,metrics={"personal_points":100,"rank":41})],{"main_count":1,"substitute_count":0}),
                         ([row("present",100,metrics={"personal_points":100,"rank":1}),row("absent",50,metrics={"personal_points":50,"rank":1})],{"main_count":2,"substitute_count":0}),
                         ([row("present",100),row("absent",attendance="confirmed_present")],{"main_count":2,"substitute_count":0})):
         editor=save(c,event,l1,rows,foundry_details=counts)
-        p=payload(editor,mode="complete",roster=["present","absent"],empty_rankings=[l2["id"]])
+        p=payload(editor,mode="complete",roster=["present","absent","no-duty"],empty_rankings=[l2["id"]])
         res=c.post(event+"/publish-legions",json=p)
         assert res.status_code==409,res.text
         assert c.get(event+"/editor").json()==editor
@@ -104,7 +104,7 @@ def test_complete_rejects_bad_counts_rank_only_and_conflicting_history(authentic
         db.execute("INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,source_type) VALUES ('absent',?,?,'2090-05-02','manual')",(root.rsplit("/",1)[1],host))
     editor=c.get(event+"/editor").json()
     assert editor["historical_conflicts"]==["absent"]
-    p=payload(editor,mode="complete",roster=["present","absent"],empty_rankings=[l2["id"]])
+    p=payload(editor,mode="complete",roster=["present","absent","no-duty"],empty_rankings=[l2["id"]])
     assert c.post(event+"/publish-legions",json=p).status_code==409
     assert c.get(event+"/editor").json()==editor
 

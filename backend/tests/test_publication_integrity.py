@@ -34,7 +34,7 @@ def test_republish_corrected_legion_preserves_roster_and_unrelated_outcomes(auth
     c=authenticated_client
     root,event,aid,host,l1,l2=setup_battle(c,settings,kind)
     save(c,event,l1,[row("present",100),row("absent",role="substitute")],foundry_details={"main_count":1,"substitute_count":1})
-    draft=save(c,event,l2,[row("present")],foundry_details={"main_count":1,"substitute_count":0})
+    draft=save(c,event,l2,[row("unknown")],foundry_details={"main_count":1,"substitute_count":0})
     roster=["present","absent","unknown","excused","no-duty"]
     reviewed=payload(draft,mode="complete",roster=roster,excused=["excused"],no_duty=["no-duty"],empty_rankings=[l2["id"]])
     res=c.post(event+"/publish-legions",json=reviewed)

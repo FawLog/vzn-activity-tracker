@@ -1231,6 +1231,17 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page).toHaveURL(/\/events$/);
   const foundryEvent = page.getByRole("button", {name:"Foundry Battle",exact:true}).first();
   await expect.poll(() => foundryEvent.locator(".event-icon img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  // Use two distinct players: a real player cannot be assigned to both legions.
+  const legionGroup=(await (await page.request.get("/api/v1/groups")).json()).items.find((g:{name:string})=>g.name==="WZN");
+  expect(legionGroup).toBeTruthy();
+  const reserveRoot="/api/v1/groups/"+legionGroup.id+"/players";
+  const reserveFid="e2e-legion-reserve";
+  if((await page.request.get(reserveRoot+"/"+reserveFid)).status()===404){
+    const reserveHeaders={"X-CSRF-Token":(await (await page.request.get("/api/v1/auth/csrf")).json()).csrf_token};
+    const created=await page.request.post(reserveRoot,{headers:reserveHeaders,data:{fid:reserveFid,nickname:"Legion Reserve"}});
+    expect(created.status(),await created.text()).toBe(201);
+    confirmLocalFixture(reserveFid);
+  }
   await foundryEvent.click();
   await expect.poll(() => page.locator(".event-header__type .event-icon img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(page.getByRole("heading",{name:"Manual results"})).toBeVisible();
@@ -1538,7 +1549,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByRole("button",{name:"Add legion",exact:true}).click();
   await page.getByRole("button",{name:"Add Legion 2",exact:true}).click();
   await page.getByRole("button",{name:"Legion 2 · Registration",exact:true}).click();
-  await page.getByLabel("Roster Scout Role",{exact:true}).selectOption("main");
+  await page.getByLabel("Legion Reserve Role",{exact:true}).selectOption("main");
   await page.getByLabel("Combatants in mail",{exact:true}).fill("1");
   await page.getByLabel("Substitutes in mail",{exact:true}).fill("0");
   // Switching to another legion flushes pending valid changes; no separate Save.
@@ -1547,6 +1558,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByRole("button",{name:"Legion 2 · Registration",exact:true}).click();
   await expect(page.getByLabel("Combatants in mail",{exact:true})).toHaveValue("1");
   await expect(page.getByLabel("Substitutes in mail",{exact:true})).toHaveValue("0");
+  await battlePublication.getByLabel("Find roster player",{exact:true}).fill(reserveFid);
+  await battlePublication.getByLabel(reserveFid+" in event roster",{exact:true}).check();
   await expect(battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true})).toBeChecked();
   const confirmBattle=battlePublication.getByRole("button",{name:"Confirm & publish",exact:true});
   await expect(confirmBattle).toBeDisabled();

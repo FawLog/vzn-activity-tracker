@@ -1,15 +1,16 @@
-import {useRef,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {useNavigationGuard} from "../lib/navigation-guard";
 import type {Alliance,BearPublication,ManualEvent,Player} from "../lib/types";
 import {bearCycleSummary,bearPlanIssues,bearPresent,parseExpectedTraps,trapLabel} from "../lib/bearCycle";
 
-export function BearCycleReview({event,candidates,alliances,allianceId,occurredOn,disabled,hasUnsavedChanges,onPublish}:{event:ManualEvent;candidates:Player[];alliances:Alliance[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges:boolean;onPublish:(payload:BearPublication)=>void}){
+export function BearCycleReview({event,candidates,alliances,allianceId,occurredOn,disabled,hasUnsavedChanges,onPublish,reviewScope,onReviewDirty}:{event:ManualEvent;candidates:Player[];alliances:Alliance[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges:boolean;onPublish:(payload:BearPublication)=>void;reviewScope:string;onReviewDirty:(dirty:boolean)=>void}){
  const plan=event.bear_plan!;
  const known=Object.fromEntries(Object.entries(event.historical_homes??{}).filter(([,h])=>!!h));
  const conflicts=new Set(event.historical_conflicts??[]);
  const prior=event.completion??[];
  const [reviewed,setReviewed]=useState<Record<string,string>>(()=>Object.fromEntries(prior.filter(r=>r.home_alliance_id&&!known[r.fid]&&!conflicts.has(r.fid)).map(r=>[r.fid,r.home_alliance_id!])));
- const homes={...reviewed,...known};
+ const validHomeIds=new Set(alliances.map(a=>a.id));
+ const homes={...Object.fromEntries(Object.entries(reviewed).filter(([fid,home])=>!conflicts.has(fid)&&validHomeIds.has(home))),...known};
  const present=new Set(event.sessions.flatMap(s=>s.rows.filter(bearPresent).map(r=>r.fid)));
  const previouslyComplete=event.previous_publication?.mode==="complete";
  const priorRoster=event.previous_publication?.roster??prior.filter(r=>r.roster_member).map(r=>r.fid);
@@ -31,9 +32,11 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  const needsReview=ordered([...relevant].filter(f=>!known[f]));
  const assignable=needsReview.filter(f=>!conflicts.has(f));
  const selectedValid=selected.filter(f=>assignable.includes(f));
- const fingerprint=JSON.stringify({reviewed,roster,excused,noDuty,adjustExpected,expectedInput});
+ const fingerprint=JSON.stringify({reviewed,roster,excused,noDuty,adjustExpected,expectedInput,mode});
  const initial=useRef(fingerprint);
- useNavigationGuard(initial.current!==fingerprint,false);
+ const reviewDirty=initial.current!==fingerprint;
+ useNavigationGuard(reviewDirty,false,reviewScope);
+ useEffect(()=>{onReviewDirty(reviewDirty);return ()=>onReviewDirty(false)},[reviewDirty,onReviewDirty]);
  const setHome=(ids:string[],home:string)=>{
   const valid=ids.filter(f=>assignable.includes(f));
   setReviewed(old=>{const next={...old};for(const f of valid){if(home)next[f]=home;else delete next[f]}return next});
@@ -54,7 +57,9 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  if([...excused,...noDuty].some(f=>roster.includes(f)&&present.has(f)))issues.push("Recorded attendance conflicts with a prior exception. Review the exceptions.");
  if(summary.unresolved.length)issues.push("Resolve historical home for every recorded participant.");
  const rawIssues=summary.conflicts.length?"Positive evidence conflicts with a recorded exception: "+summary.conflicts.map(name).join(", ")+". Correct the session first.":"";
- const ready=!!summary.present.size&&!rawIssues&&(mode==="partial"||!issues.length);
+ const changedHomes=[...relevant].filter(f=>reviewed[f]&&(conflicts.has(f)||!validHomeIds.has(reviewed[f])||!!known[f]&&known[f]!==reviewed[f]));
+ if(changedHomes.length)issues.push("Historical home changed for "+changedHomes.map(name).join(", ")+". Reconcile the previous review.");
+ const ready=!!summary.present.size&&!rawIssues&&!changedHomes.length&&(mode==="partial"||!issues.length);
  const publishedHomes=Object.fromEntries([...relevant].filter(f=>homes[f]&&!conflicts.has(f)).map(f=>[f,homes[f]]));
  const publish=()=>{
   if(disabled||!ready)return;
@@ -108,6 +113,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
   </details>}
   {summary.excluded.length>0&&<details><summary>Non-primary recorded participants ({summary.excluded.length})</summary><p>{ordered(summary.excluded).map(f=>name(f)+" · "+homeName(homes[f])).join(", ")}</p></details>}
   {rawIssues&&<p role="alert">{rawIssues}</p>}
+  {!!changedHomes.length&&<div role="alert"><p>Historical home evidence changed for {changedHomes.map(name).join(", ")}.</p><button type="button" className="button button--secondary" disabled={disabled} onClick={()=>setReviewed(old=>Object.fromEntries(Object.entries(old).filter(([fid])=>!changedHomes.includes(fid))))}>Clear conflicting home overrides</button></div>}
   {mode==="complete"&&issues.length>0&&<div className="notice notice--error" role="alert">{issues.map(issue=><p key={issue}>{issue}</p>)}</div>}
   {!summary.present.size&&<p>Record actual participants before publication.</p>}
   {hasUnsavedChanges&&<p role="status">Save the selected trap draft before publishing the cycle.</p>}

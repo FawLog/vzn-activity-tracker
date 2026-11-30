@@ -1,9 +1,9 @@
-import {useRef,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {useNavigationGuard} from "../lib/navigation-guard";
 import type {LegionPublication,ManualEvent,Player} from "../lib/types";
 import {legionCyclePreview,legionReview} from "../lib/foundryRegistration";
 
-export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,disabled,hasUnsavedChanges,publicationError,onEditLegion,onPublish}:{event:ManualEvent;candidates:Player[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges?:boolean;publicationError?:string;onEditLegion:(id:string,stage:"registration"|"results")=>void;onPublish:(payload:LegionPublication)=>void}){
+export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,disabled,hasUnsavedChanges,publicationError,onEditLegion,onPublish,reviewScope,onReviewDirty}:{event:ManualEvent;candidates:Player[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges?:boolean;publicationError?:string;onEditLegion:(id:string,stage:"registration"|"results")=>void;onPublish:(payload:LegionPublication)=>void;reviewScope:string;onReviewDirty:(dirty:boolean)=>void}){
  const historical=event.historical_homes??{};
  const conflicts=new Set(event.historical_conflicts??[]);
  const allowed=(fid:string)=>!conflicts.has(fid)&&(!historical[fid]||historical[fid]===allianceId);
@@ -17,16 +17,20 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const [excused,setExcused]=useState(prior.filter(r=>r.outcome==="excused").map(r=>r.fid));
  const [noDuty,setNoDuty]=useState(prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid));
  const [mode,setMode]=useState<"partial"|"complete">(previouslyComplete?"complete":"partial");
- const [emptyRankings,setEmptyRankings]=useState<string[]>([]);
+ const [emptyRankings,setEmptyRankings]=useState<Record<string,number>>({});
+ const emptyConfirmed=(id:string)=>event.sessions.some(s=>s.id===id&&s.revision===emptyRankings[id]);
+ const obsolete=Object.keys(emptyRankings).some(id=>!emptyConfirmed(id));
  const [query,setQuery]=useState("");
- const fingerprint=JSON.stringify({roster,excused,noDuty,emptyRankings});
+ const fingerprint=JSON.stringify({roster,excused,noDuty,emptyRankings,mode});
  const initial=useRef(fingerprint);
- useNavigationGuard(initial.current!==fingerprint,false);
+ const reviewDirty=initial.current!==fingerprint;
+ useNavigationGuard(reviewDirty,false,reviewScope);
+ useEffect(()=>{onReviewDirty(reviewDirty);return ()=>onReviewDirty(false)},[reviewDirty,onReviewDirty]);
  const name=(fid:string)=>candidates.find(p=>p.fid===fid)?.nickname??fid;
  const eligible=new Set(roster);
  const exceptions=excused.filter(f=>eligible.has(f)&&!present.has(f));
  const ineligible=noDuty.filter(f=>eligible.has(f)&&!present.has(f));
- const legions=["legion_1","legion_2"].map((key,i)=>{const session=event.sessions.find(s=>s.session_key===key);return {key,label:"Legion "+(i+1),session,...legionReview(session,!!session&&emptyRankings.includes(session.id))}});
+ const legions=["legion_1","legion_2"].map((key,i)=>{const session=event.sessions.find(s=>s.session_key===key);return {key,label:"Legion "+(i+1),session,...legionReview(session,!!session&&emptyConfirmed(session.id))}});
  const evidenceReady=event.sessions.length===2&&legions.every(l=>l.registrationReady&&l.rankingReady);
  const missingSelected=[...new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered"&&!eligible.has(r.fid)&&!(r.metrics.personal_points>0)).map(r=>r.fid)))];
  const invalidRoster=roster.filter(f=>!allowed(f));
@@ -35,7 +39,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const partialReady=event.sessions.some(s=>event.event_type==="foundry"?(!!s.foundry_details?.outcome||s.rows.some(r=>r.metrics.personal_points!==undefined)):(s.attendance_complete||s.rows.some(r=>r.metrics.personal_points>0||r.attendance==="confirmed_present")));
  const summary=legionCyclePreview(event.sessions,roster,exceptions,ineligible,allianceId,historical,mode==="complete"&&fullReady,[...conflicts]);
  const previewReady=mode==="complete"&&fullReady;
- const publish=()=>onPublish({mode,...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyRankings.includes(l.session.id)).map(l=>l.session!.id)}:{})});
+ const publish=()=>onPublish({mode,...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyConfirmed(l.session.id)).map(l=>l.session!.id)}:{})});
  const rosterRows=candidates.filter(p=>(allowed(p.fid)||eligible.has(p.fid))&&(query.trim()?((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase()):eligible.has(p.fid))).sort((a,b)=>(a.nickname??a.fid).localeCompare(b.nickname??b.fid));
  return <section className="manual-review legion-publication" aria-label="Battle publication">
    <h3>Review &amp; publish</h3>
@@ -52,7 +56,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
      <label><input type="radio" name="legion-publication" checked={mode==="complete"} onChange={()=>setMode("complete")}/> Publish complete battle</label>
      <p>Confirm both registration lists, complete rankings and the historical roster.</p>
    </fieldset>
-   {mode==="complete"&&legions.filter(l=>l.session&&l.canAttestEmpty&&!l.session.results_complete).map(l=><label key={l.key}><input type="checkbox" checked={emptyRankings.includes(l.session!.id)} disabled={disabled} onChange={e=>setEmptyRankings(old=>e.target.checked?[...new Set([...old,l.session!.id])]:old.filter(id=>id!==l.session!.id))}/>{l.label}: I verified the complete game ranking contains no personal scores.</label>)}
+   {mode==="complete"&&legions.filter(l=>l.session&&l.canAttestEmpty&&!l.session.results_complete).map(l=><label key={l.key}><input type="checkbox" checked={emptyConfirmed(l.session!.id)} disabled={disabled} onChange={e=>setEmptyRankings(old=>{const next={...old};if(e.target.checked)next[l.session!.id]=l.session!.revision;else delete next[l.session!.id];return next})}/>{l.label}: I verified the complete game ranking contains no personal scores.</label>)}
    <div className="bear-cycle-summary" role="status">{[[summary.registered.length,"Recorded unique registered"],[summary.present.length,"Recorded unique attendees"],[previewReady?summary.noShows.length:"—","Legion no-shows"],[previewReady?summary.notRegistered.length:"—","Not registered"],[previewReady?exceptions.length:"—","Excused"],[previewReady?ineligible.length:"—","No duty"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{label}</small></div>)}</div>
    {previewReady?<><p>Attendance is unique per cycle. A player attending one legion may still have a no-show obligation in another.</p><details><summary>Legion no-shows ({summary.noShows.length})</summary><p>{summary.noShows.map(r=>name(r.fid)+" · "+r.session_key.replace("_"," ")).join(", ")||"None"}</p></details><details><summary>Not registered ({summary.notRegistered.length})</summary><p>{summary.notRegistered.map(name).join(", ")||"None"}</p></details></>:<p>Missing registrations and attendance are not classified as new absences until the full evidence and roster are confirmed.</p>}
    {mode==="complete"&&<>
@@ -70,6 +74,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
     {!!missingSelected.length&&<p role="alert">Review selected non-attending players outside the roster: {missingSelected.map(name).join(", ")}.</p>}
     {!roster.length&&<p role="alert">Review a nonempty event roster.</p>}
    </>}
+   {obsolete&&<p role="status">A previously confirmed empty ranking changed. Recheck the affected ranking before complete publication.</p>}
    {hasUnsavedChanges&&<p role="status">Save the current draft before publishing.</p>}
    {publicationError&&<div className="notice notice--error" role="alert">{publicationError}</div>}
    <p>{mode==="complete"?"Confirming publishes both full lists and rankings and attests the reviewed event-date roster. Missing or zero points for selected players establish no-shows; no zero score is fabricated.":"Publish only the recorded evidence. Use complete publication when both legions and the historical roster are ready."}</p>

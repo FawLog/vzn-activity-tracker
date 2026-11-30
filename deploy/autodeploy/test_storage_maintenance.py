@@ -92,6 +92,10 @@ class StorageMaintenanceTests(unittest.TestCase):
         revision = "f" * 40  # archived SHA differs from incoming SHA in directory name
         for child in ("source", "frontend", "backend", "deployment"):
             (staging / child).mkdir(mode=0o750)
+        for child in ("backend", "scripts", "deploy"):
+            (staging / "source" / child).mkdir()
+        for child in ("compose.yaml", "DEPLOYMENT.md"):
+            (staging / "source" / child).touch()
         (staging / "source" / "REVISION").write_text(revision + "\n")
         for kind in ("frontend", "backend", "deployment"):
             name = f"vzn-{kind}-{revision}.tar.gz"
@@ -115,6 +119,54 @@ class StorageMaintenanceTests(unittest.TestCase):
         self.assertTrue(any(item.path == str(staging) and item.kind == "staging" for item in planned))
         self.assertFalse(any(item.path == str(newest) for item in planned))
         self.assertTrue(staging.exists())
+
+    def test_real_worker_context_survives_archive_rename(self):
+        import worker
+        path = self.staging(context=False)
+        live = self.backups.parent / "vzn-update-staging"
+        path.rename(live)
+        target = live / "deployment-context.json"
+        original_lstat = Path.lstat
+        def simulated_root(p):
+            result = original_lstat(p)
+            if p == live:
+                values = list(result)
+                values[4] = values[5] = 0  # uid and gid on this isolated fixture
+                return os.stat_result(values)
+            return result
+        with patch.object(worker, "Path", return_value=target), patch.object(Path, "lstat", simulated_root):
+            worker.write_deployment_context("f"*40, 46515080616)
+        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        # Match the stager's mv -T: old staging gets the incoming commit suffix.
+        live.rename(path)
+        os.utime(path, (time.time() - maintenance.STALE_SECONDS - 1,) * 2)
+        newest = self.staging("20261126T000000Z", "b")
+        registry = self.registry_with_current()
+        self.save_registry(registry)
+        with self.cleanup_environment() as docker:
+            self.assertTrue(maintenance.staging_build_only(path))
+            maintenance.run_cleanup(True, staging_only=True)
+        docker.assert_not_called()
+        self.assertFalse(path.exists())
+        self.assertTrue(newest.exists())
+
+    def test_staging_grace_and_invalid_source_are_retained(self):
+        from datetime import datetime, timezone
+        registry = self.registry_with_current()
+        self.save_registry(registry)
+        old = self.staging()
+        recent = self.staging("20261126T000000Z", "b")
+        newest = self.staging("20261126T010000Z", "c")
+        invalid = self.staging("20261124T000000Z", "d")
+        (invalid / "source" / ".env").touch()
+        now = datetime(2026, 11, 26, 12, tzinfo=timezone.utc).timestamp()
+        for path in (old, recent, newest, invalid):
+            os.utime(path, (now-maintenance.STALE_SECONDS-1,)*2)
+        with self.cleanup_environment(), patch.object(maintenance.time, "time", return_value=now):
+            self.assertEqual([item.path for item in maintenance.staging_candidates()], [str(old)])
+            maintenance.run_cleanup(True, staging_only=True)
+        self.assertFalse(old.exists())
+        self.assertTrue(recent.exists() and newest.exists() and invalid.exists())
 
     def test_staging_only_preserves_registry_and_other_resources(self):
         registry = self.registry_with_current(5)
@@ -217,6 +269,25 @@ class StorageMaintenanceTests(unittest.TestCase):
             self.assertEqual(maintenance.intent_path().read_bytes(), intent)
             maintenance.run_cleanup(True, staging_only=True)
         self.assertFalse(old.exists())
+        self.assertTrue(newest.exists())
+        self.assertEqual(self.registry.read_bytes(), before)
+        self.assertFalse(maintenance.intent_path().exists())
+
+    def test_staging_interruption_after_removal_does_not_touch_registry(self):
+        registry = self.registry_with_current()
+        self.save_registry(registry)
+        old = self.staging()
+        newest = self.staging("20261126T000000Z", "b")
+        before = self.registry.read_bytes()
+        with self.cleanup_environment(), patch.object(maintenance, "clear_intent", side_effect=OSError("interrupted")):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                maintenance.run_cleanup(True, staging_only=True)
+        self.assertFalse(old.exists())
+        intent = maintenance.intent_path().read_bytes()
+        with self.cleanup_environment():
+            maintenance.run_cleanup(False, staging_only=True)
+            self.assertEqual(maintenance.intent_path().read_bytes(), intent)
+            maintenance.run_cleanup(True, staging_only=True)
         self.assertTrue(newest.exists())
         self.assertEqual(self.registry.read_bytes(), before)
         self.assertFalse(maintenance.intent_path().exists())

@@ -345,7 +345,16 @@ def validate_staging(path: Path) -> str:
             "unexpected top-level staged archive entries")
     for name in STAGING_DIRS:
         root_directory(path / name)
-    revision = small_text(path / "source" / "REVISION", 100).strip()
+    source = path / "source"
+    source_dirs = {"backend", "scripts", "deploy"}
+    source_files = {"REVISION", "compose.yaml", "DEPLOYMENT.md"}
+    require({entry.name for entry in source.iterdir()} == source_dirs | source_files,
+            "unexpected staged deployment source entries")
+    for name in source_dirs:
+        root_directory(source / name)
+    for name in source_files:
+        root_regular(source / name)
+    revision = small_text(source / "REVISION", 100).strip()
     require(SHA.fullmatch(revision) is not None, "invalid staged source revision")
     # The archive suffix identifies the incoming deployment, NOT this bundle.
     for kind in ("frontend", "backend", "deployment"):
@@ -621,7 +630,7 @@ def resume_staging_cleanup(registry: dict[str, object], apply: bool) -> int:
         # Only the durable pre-delete identity permits this narrower check.
         require({entry.name for entry in path.iterdir()} <= STAGING_DIRS | {STAGING_CONTEXT},
                 "unexpected entries in interrupted staging cleanup")
-        require(any(staging_timestamp(other) >= staging_timestamp(path)
+        require(any((staging_timestamp(other), other.name) > (staging_timestamp(path), path.name)
                     for other in sorted(BACKUPS.glob("staged-update-*"), reverse=True)
                     if other != path and staging_build_only(other)),
                 "no newer validated staging archive remains")

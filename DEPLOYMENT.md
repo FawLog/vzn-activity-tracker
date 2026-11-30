@@ -106,7 +106,8 @@ than 24 hours except the newest validated archive, and root worker `download-*` 
 Staging archives may contain the four stager directories plus the worker's optional
 root-owned mode-0600 `deployment-context.json`. The context must match the archived
 `source/REVISION`, not the incoming commit suffix in the archive name. Invalid
-names, unexpected entries, mismatched artifact names/manifests, links, mounts,
+names, unexpected entries (including unexpected extracted source root entries),
+mismatched artifact names/manifests, links, mounts,
 non-root or writable entries and malformed contexts are retained with diagnostics.
 The 24-hour grace period may retain more than one archive during frequent updates.
  It

@@ -6,8 +6,8 @@ const counts=(positive:number,negative:number,unknown=0,excused=0):Counts=>({pos
 function player(fid:string,m:Partial<ActivityPlayer["metrics"]>):ActivityPlayer{return {fid,nickname:fid,group_status:"active",primary_alliance_id:"a",metrics:{bear_trap:blank,alliance_championship:blank,alliance_mobilization:blank,foundry:blank,canyon:blank,...m}}}
 function report(players:ActivityPlayer[],kind:string,n:number):AnalyticsReport{return {group_id:"g",alliance_id:"a",start:"2026-01-01",end:"2026-01-30",published_events:n,players,events:Array.from({length:n},(_,i)=>({id:String(i),event_type:kind,occurred_on:"2026-01-01",recorded_players:players.length,unknown_home_players:0,metrics:blank,session_count:1,activity_cells:{}})),coverage:{events_with_sessions:n,events_without_sessions:0}}}
 it("ranks exact decimal totals and ties while preserving missing versus zero",()=>{
- const p=(fid:string,total:string|null)=>player(fid,{alliance_mobilization:{...blank,points:{samples:total===null?0:1,total,average:null,maximum:null}}});
- const rows=rankingRows(report([p("a","9007199254740993"),p("b","9007199254740992"),p("c","0"),p("d",null),p("e","9007199254740993")],"alliance_mobilization",1),options.contribution[0],"total");
+ const p=(fid:string,total:string|null)=>player(fid,{bear_trap:{...blank,damage:{samples:total===null?0:1,total,average:null,maximum:null}}});
+ const rows=rankingRows(report([p("a","9007199254740993"),p("b","9007199254740992"),p("c","0"),p("d",null),p("e","9007199254740993")],"bear_trap",1),options.contribution[0],"total");
  expect(sortRows(rows,"rank",false).map(r=>[r.player.fid,r.rank])).toEqual([["a",1],["e",1],["b",3],["c",4],["d",null]]);
  expect(sortRows(rows,"value",false).map(r=>r.player.fid)).toEqual(["c","b","a","e","d"]);
 });

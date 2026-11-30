@@ -23,3 +23,16 @@ it("counts known legion outcomes, not events, and excludes unknown from win rate
  const s=foundryPerformance({events:[event,{...event,id:"e2",foundry_battles:[{session_key:"legion_1",started_at:"2026-11-30",alliance_id:"a"}]}]} as AnalyticsReport);
  expect([s.wins,s.losses,s.unknown,s.rate]).toEqual([1,1,1,50]);expect(s.byLegion.legion_1.rate).toBe(100);
 });
+
+it("combines event player counts rather than legion counts and preserves unknown coverage",async()=>{
+ const {allianceParticipation}=await import("./dashboard");
+ const {participationReport}=await import("./analytics");
+ const count=(positive:number,negative:number,unknown=0)=>({positive,negative,unknown,excused:0,known:positive+negative,rate:positive+negative?100*positive/(positive+negative):null});
+ const base={id:"f",event_type:"foundry",occurred_on:"2026-01-01",recorded_players:101,unknown_home_players:0,metrics:{observed_events:101,observed_sessions:59,reliability:count(48,11)},session_count:2,activity_cells:{},participation:{eligible:101,unresolved_home:0,session_count:2,conflicting_legions:1,registration:count(59,42),attendance:count(50,9)}};
+ const data={events:[base,{...base,id:"f2",participation:{...base.participation,eligible:10,registration:count(3,5,2),attendance:count(2,0,1)}},{...base,id:"m",event_type:"alliance_mobilization"}]} as AnalyticsReport;
+ const s=allianceParticipation(data,"foundry");
+ expect([s.registration.positive,s.registration.known,s.registration.unknown,s.attendance.positive,s.attendance.known,s.attendance.unknown,s.conflicts]).toEqual([62,109,2,52,61,1,2]);
+ expect(s.registration.rate).toBe(56.88);expect(s.attendance.rate).toBe(85.25);
+ expect(participationReport(data).published_events).toBe(2);
+ expect(participationReport(data).events.map(e=>e.id)).toEqual(["f","f2"]);
+});

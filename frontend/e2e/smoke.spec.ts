@@ -180,10 +180,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const blank={observed_events:0,observed_sessions:0};
     const counts={positive:1,negative:0,known:1,unknown:0,excused:0,rate:100};
     const m={observed_events:1,observed_sessions:1,attendance:counts};
-    body.published_events=2;
-    body.coverage={events_with_sessions:2,events_without_sessions:0};
+    body.published_events=5;
+    body.coverage={events_with_sessions:5,events_without_sessions:0};
     body.players=[{fid:"overview-review",nickname:"Overview Scout",group_status:"active",primary_alliance_id:body.alliance_id,avatar_url:"https://gof-formal-avatar.akamaized.net/overview-review.png",metrics:{bear_trap:m,alliance_championship:blank,alliance_mobilization:blank,foundry:blank,canyon:blank}}];
-    body.events=[{id:"overview-bear",event_type:"bear_trap",occurred_on:"2026-11-24",recorded_players:1,unknown_home_players:0,metrics:m,session_count:1,activity_cells:{"overview-review":"positive"}},{id:"overview-champ",event_type:"alliance_championship",occurred_on:"2026-11-25",recorded_players:0,unknown_home_players:0,metrics:blank,session_count:1,activity_cells:{}}];
+    const rate=(positive:number,negative:number)=>({positive,negative,known:positive+negative,unknown:0,excused:0,rate:Math.round(positive/(positive+negative)*10000)/100});
+    const battle={eligible:101,unresolved_home:0,session_count:2,conflicting_legions:0,registration:rate(59,42),attendance:rate(50,9)};
+    body.events=[{id:"overview-bear",event_type:"bear_trap",occurred_on:"2026-11-24",recorded_players:1,unknown_home_players:0,metrics:m,session_count:3,participation:{eligible:101,unresolved_home:0,session_count:3,conflicting_legions:0,complete_cycles:1,attendance:rate(85,16)},activity_cells:{"overview-review":"positive"}},{id:"overview-champ",event_type:"alliance_championship",occurred_on:"2026-11-25",recorded_players:0,unknown_home_players:0,metrics:blank,session_count:1,activity_cells:{}},...["foundry","canyon","alliance_mobilization"].map(kind=>({id:"overview-"+kind,event_type:kind,occurred_on:"2026-11-26",recorded_players:0,unknown_home_players:0,metrics:blank,session_count:2,participation:battle,activity_cells:{}}))];
     await route.fulfill({response,json:body});
   });
   await page.route("https://gof-formal-avatar.akamaized.net/overview-review.png",route=>route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1sAAAAASUVORK5CYII=","base64")}));
@@ -195,9 +197,22 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(eventType).toHaveValue("overall");
   await expect(page.getByRole("heading",{name:"Overall activity",exact:true})).toBeVisible();
   const heatmap=page.locator(".analytics-heatmap");
-  await expect(heatmap.getByRole("columnheader")).toHaveCount(4);
+  await expect(heatmap.getByRole("columnheader")).toHaveCount(6);
   await expect(heatmap.getByRole("columnheader",{name:/Bear Hunt/})).toBeVisible();
   await expect(heatmap.getByRole("columnheader",{name:/Championship/})).toBeVisible();
+  const bearCard=page.getByLabel("Bear Hunt participation");
+  await expect(bearCard).toContainText("84.16%");
+  await expect(bearCard).toContainText("85/101 attended");
+  await expect(bearCard).toContainText("3 traps");
+  for(const name of ["Foundry participation","Canyon participation"]){
+    const card=page.getByLabel(name,{exact:true});
+    await expect(card).toContainText("58.42%");
+    await expect(card).toContainText("59/101 registered");
+    await expect(card).toContainText("84.75%");
+    await expect(card).toContainText("50/59 attended");
+  }
+  await expect(eventType.locator('option[value="alliance_mobilization"]')).toHaveCount(0);
+  await expect(heatmap.getByRole("columnheader",{name:/Mobilization/})).toHaveCount(0);
   const overviewScout=heatmap.getByRole("button",{name:"Overview Scout",exact:true});
   await overviewScout.scrollIntoViewIfNeeded();
   await expect.poll(()=>overviewScout.locator("img").evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
@@ -216,7 +231,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByRole("heading",{name:"Bear Hunt trend"})).toBeVisible();
   await expect(heatmap.getByRole("columnheader")).toHaveCount(2);
   await eventType.selectOption("overall");
-  await expect(heatmap.getByRole("columnheader")).toHaveCount(4);
+  await expect(heatmap.getByRole("columnheader")).toHaveCount(6);
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("overview-overall.png"),fullPage:true});
   await page.unroute("**/api/v1/groups/*/analytics?*");
@@ -1064,13 +1079,13 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   // Assert the exact rendered label/value pairs in DOM order without a nested
   // locator rooted at the enclosing dialog (filter.has is relative to each row).
   const evidenceRows=breakdown.locator(":scope > div");
-  await expect(evidenceRows).toHaveCount(5);
+  await expect(evidenceRows).toHaveCount(4);
   await expect(evidenceRows.locator("strong")).toHaveText([
-    "Attendance / registration · 1 known","Contribution · 0 comparable events",
+    "Attendance / registration · 1 known",
     "Reliability · 0/0 registered legions known","Personal eligibility","Historical home",
   ]);
   await expect(evidenceRows.locator("span")).toHaveText([
-    "Effective weight 100.0%","Effective weight 0.0%","Effective weight 0.0%",
+    "Effective weight 100.0%","Effective weight 0.0%",
     "1 confirmed eligible · 0 excused / no duty · 0 unknown results · 0 unobserved",
     "1 outside · 0 unresolved (0 with saved evidence)",
   ]);

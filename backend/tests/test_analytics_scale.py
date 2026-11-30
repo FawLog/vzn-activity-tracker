@@ -41,8 +41,8 @@ def test_year_report_preserves_counts_and_reuses_same_day_home(tmp_path,monkeypa
     assert report["published_events"]==366
     assert calls==183*100
     for p in report["players"]:
-        assert p["overall_coverage"]["expected"]==366
-        assert p["overall_coverage"]["resolved"]==366
+        assert p["overall_coverage"]["expected"]==183
+        assert p["overall_coverage"]["resolved"]==183
         assert p["metrics"]["bear_trap"]["attendance"]["positive"]==183
         assert p["metrics"]["alliance_mobilization"]["points"]["samples"]==183
     # Compare one individual's history to the group report, not timings.

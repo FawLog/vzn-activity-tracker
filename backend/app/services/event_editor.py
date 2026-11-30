@@ -592,6 +592,14 @@ def publish_legions(path,group_id,event_id,payload: LegionPublication):
         sessions = list(db.execute("SELECT * FROM event_sessions WHERE event_id=?",(event_id,)))
         if not sessions or payload.revisions!={s["id"]:s["revision"] for s in sessions}:
             raise ValueError("Sessions changed; reload battle review")
+        # A player can be selected for only one legion. Retain historical
+        # records unchanged but require reconciliation before a new publication.
+        if db.execute("""SELECT r.player_fid FROM event_session_roster r
+            JOIN event_sessions s ON s.id=r.session_id
+            LEFT JOIN event_session_metrics m ON m.session_id=s.id AND m.player_fid=r.player_fid AND m.metric_key='personal_points'
+            WHERE s.event_id=? AND (r.registration='registered' OR r.attendance='confirmed_present' OR m.raw_value>0)
+            GROUP BY r.player_fid HAVING COUNT(DISTINCT r.session_id)>1 LIMIT 1""",(event_id,)).fetchone():
+            raise ValueError("A player is assigned to or recorded in both legions; reconcile the conflicting records before publishing")
         if payload.mode=="partial":
             if payload.roster or payload.excused or payload.no_duty or payload.empty_rankings:
                 raise ValueError("Partial publication cannot attest a full roster or empty ranking")

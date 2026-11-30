@@ -74,8 +74,13 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByRole("heading", { name: "Operational overview" })).toBeVisible();
   await expect(page.getByText("System operational",{exact:true})).toHaveCount(0);
   await expect(page.locator(".statusbar")).toContainText("Alliance workspace");
+  // The initial overview can briefly render the empty group state while the
+  // group provider loads. Branch on authenticated server state, not a transient button.
+  const initialGroupsResponse = await page.request.get("/api/v1/groups");
+  expect(initialGroupsResponse.status()).toBe(200);
+  const initialGroups = (await initialGroupsResponse.json()).items;
   const setupButton = page.getByRole("button", { name: "Start setup" });
-  if (await setupButton.isVisible()) {
+  if (initialGroups.length === 0) {
     await setupButton.click();
     await expect(page.getByRole("heading", { name: "Set up the first alliance group" })).toBeVisible();
     await expect(page.locator(".app-shell.groups-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
@@ -93,6 +98,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Operational overview" })).toBeVisible();
   }
+  await expect(page.getByRole("region",{name:"Primary alliance record summary"}).or(page.locator(".overview-kpis"))).toBeVisible();
   // Upcoming events use the same group-scoped calendar endpoint as Calendar.
   await page.route("**/api/v1/groups/*/calendar?*",async route=>{
     const response=await route.fetch();
@@ -719,7 +725,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const batchSaved=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/calendar/bear-schedule"));
     await scheduleEditor.getByRole("button",{name:"Save schedule",exact:true}).click();
     const batchResult=await batchSaved;
-    expect(batchResult.status()).toBe(201);
+    expect(batchResult.status(),await batchResult.text()).toBe(201);
     const batchRows=(await batchResult.json()).items;
     expect(batchRows).toHaveLength(62);
     expect(batchRows.filter((r:{entry_cycle_date:string})=>r.entry_cycle_date==="2091-03-01")).toHaveLength(2);
@@ -906,7 +912,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const savedCycle=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/calendar/cycles"));
     await cycleEditor.getByRole("button",{name:"Save cycle",exact:true}).click();
     const result=await savedCycle;
-    expect(result.status()).toBe(201);
+    expect(result.status(),await result.text()).toBe(201);
     expect((await result.json()).items).toHaveLength(15);
     await expect(cycleEditor).toHaveCount(0);
     await calendar.getByRole("region",{name:"Jul 02, 2091",exact:true}).getByRole("button",{name:/Canyon Clash.*Voting.*Estimated/}).click();
@@ -968,7 +974,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const body=await response.json();
     const blank={observed_events:0,observed_sessions:0};
     const counts=(positive:number,negative:number)=>({positive,negative,unknown:0,excused:0,known:positive+negative,rate:positive+negative?100*positive/(positive+negative):null});
-    body.players=["Review Low","Review High","Review Unknown"].map((nickname,i)=>({fid:"screen-"+i,nickname,avatar_url:i===0?"https://gof-formal-avatar.akamaized.net/quick-view-test.png":null,group_status:"active",primary_alliance_id:body.alliance_id,metrics:{bear_trap:i===2?blank:{observed_events:1,observed_sessions:1,attendance:counts(i,1-i)},alliance_championship:blank,alliance_mobilization:blank,foundry:blank,canyon:blank}}));
+    body.players=["Review Low","Review High","Review Unknown"].map((nickname,i)=>({fid:"screen-"+i,nickname,overall_coverage:{expected:i===2?0:1,resolved:i===2?0:1,unknown:0,unobserved:0,outside:i===2?0:1,unresolved_home:i===2?2:0,unverified_evidence:0,excused:0,partial_battles:0,last_activity:i===1?"2026-11-24":null},avatar_url:i===0?"https://gof-formal-avatar.akamaized.net/quick-view-test.png":null,group_status:"active",primary_alliance_id:body.alliance_id,metrics:{bear_trap:i===2?blank:{observed_events:1,observed_sessions:1,attendance:counts(i,1-i)},alliance_championship:blank,alliance_mobilization:blank,foundry:blank,canyon:blank}}));
     body.published_events=1;body.coverage={events_with_sessions:1,events_without_sessions:0};
     body.events=[{id:"screen-event",event_type:"bear_trap",occurred_on:"2026-11-24",recorded_players:2,unknown_home_players:0,session_count:1,metrics:blank,activity_cells:{"screen-0":"negative","screen-1":"positive"}}];
     await route.fulfill({response,json:body});
@@ -1014,6 +1020,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(overallTable.locator("tr").first()).toContainText("Review Low");
   await expect(overallTable.locator("tr").last()).toContainText("Review Unknown");
   await expect(overallTable.locator("tr").last()).toContainText("No evidence");
+  await expect(overallTable.locator("tr").first()).toContainText("1/1");
+  await expect(overallTable.locator("tr").first()).toContainText("1 outside · 0 home unresolved");
+  await expect(overallTable.locator("tr").last()).toContainText("0 outside · 2 home unresolved");
   await expect(overallTable.locator("tr").last().locator(".ranking-evidence-unknown")).toHaveCSS("color","rgb(166, 166, 173)");
   await expect(overallTable.locator("tr").first().locator(".ranking-evidence-provisional")).toHaveCSS("color","rgb(242, 189, 102)");
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
@@ -1033,6 +1042,21 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(quickView.locator(".quick-view-identity")).toHaveCSS("border-radius","16px");
   await expect.poll(()=>quickView.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await expect(quickView.getByRole("heading",{name:"Review Low"})).toBeVisible();
+  const breakdown=quickView.getByLabel("Score evidence breakdown");
+  // Assert the exact rendered label/value pairs in DOM order without a nested
+  // locator rooted at the enclosing dialog (filter.has is relative to each row).
+  const evidenceRows=breakdown.locator(":scope > div");
+  await expect(evidenceRows).toHaveCount(5);
+  await expect(evidenceRows.locator("strong")).toHaveText([
+    "Attendance / registration · 1 known","Contribution · 0 comparable events",
+    "Reliability · 0/0 registered legions known","Personal eligibility","Historical home",
+  ]);
+  await expect(evidenceRows.locator("span")).toHaveText([
+    "Effective weight 100.0%","Effective weight 0.0%","Effective weight 0.0%",
+    "1 confirmed eligible · 0 excused / no duty · 0 unknown results · 0 unobserved",
+    "1 outside · 0 unresolved (0 with saved evidence)",
+  ]);
+  await expect(quickView.getByText("Missing score dimensions",{exact:true})).toBeVisible();
   await expect(quickView.getByRole("heading",{name:"Game profile"})).toBeVisible();
   await expect(quickView.getByRole("heading",{name:"Event activity"})).toBeVisible();
   await expect(page).toHaveURL(/\/rankings$/);

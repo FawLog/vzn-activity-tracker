@@ -29,3 +29,25 @@ it("labels partial contribution and sorts confirmed low activity before high",()
  expect(r[0].score).toBe(0);expect(r[0].partialContribution).toBe(true);expect(r[1].score).toBe(100);expect(r[2].score).toBeNull();
  expect(sortOverall(r,"score",false).map(x=>x.player.fid)).toEqual(["low","high","missing"]);
 });
+
+
+it("uses individual confirmed eligibility, not the group calendar; exposes effective weights and unresolved home",()=>{
+ const p={...player("p",{bear_trap:{...blank,attendance:counts(2,1)}}),overall_coverage:{expected:3,resolved:3,unknown:0,unobserved:0,outside:4,unresolved_home:1,unverified_evidence:0,excused:0,partial_battles:0,last_activity:"2026-01-21"}};
+ const events=Array.from({length:8},(_,i)=>({...event("bear_trap",{}),id:String(i)}));
+ const r=overallRows(report([p],events))[0];
+ expect([r.observed,r.expected,r.outside,r.unresolvedHome,r.unobserved]).toEqual([3,3,4,1,0]);
+ expect(r.score).toBeCloseTo(200/3);
+ expect(r.effectiveWeights).toEqual({attendance:100,contribution:0,reliability:0});
+ expect(r.lastActivity).toBe("2026-01-21");
+ expect(r.reasons).toContain("Unresolved historical membership");
+ expect(r.provisional).toBe(true);
+});
+it("confirmed outside events do not by themselves make fully covered scores provisional",()=>{
+ const p={...player("p",{bear_trap:{...blank,attendance:counts(3,0)},foundry:{...blank,reliability:counts(1,0)}}),overall_coverage:{expected:4,resolved:4,unknown:0,unobserved:0,outside:5,unresolved_home:0,unverified_evidence:0,excused:0,partial_battles:0,last_activity:"2026-01-20"}};
+ const r=overallRows(report([p],[event("alliance_mobilization",{p:"recorded"},{p:"5",q:"0"},true)]))[0];
+ expect(r.score).toBe(100);expect(r.weight).toBe(100);expect(r.provisional).toBe(false);expect(r.effectiveWeights).toEqual({attendance:50,contribution:30,reliability:20});
+});
+it("legacy payload never invents historical eligibility and singleton points are not a score",()=>{
+ const r=overallRows(report([player("p")],[event("alliance_mobilization",{p:"recorded"},{p:"0"},true)]))[0];
+ expect(r.score).toBeNull();expect(r.expected).toBe(0);expect(r.unresolvedHome).toBe(1);expect(r.reasons).toContain("Mobilization result has no comparable peers");
+});

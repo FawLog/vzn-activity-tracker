@@ -337,3 +337,62 @@ def test_published_partial_battle_shares_event_denominator(authenticated_client,
     assert listed["participant_count"]==recent["participant_count"]==2
     assert listed["participant_complete"] is False
     assert len(c.get(event+"/editor").json()["sessions"][0]["rows"])==3
+
+
+def test_personal_overall_coverage_uses_event_date_home_and_saved_evidence(authenticated_client,settings):
+    from app.database import transaction
+    from app.services import analytics
+    c=authenticated_client
+    gid=create_onboarded_group(c)["id"]
+    root=f"/api/v1/groups/{gid}"
+    primary=c.get(root+"/alliances").json()["items"][0]["id"]
+    host=c.post(root+"/alliances",json={"name":"Academy","tag":"ACA","state_id":"1001"}).json()["id"]
+    for fid in ("returner","late","missing","visitor"):
+        assert c.post(root+"/players",json={"fid":fid,"nickname":fid}).status_code==201
+    with transaction(settings.database_path) as db:
+        for fid,home in (("returner",primary),("late",primary),("missing",primary),("visitor",host)):
+            db.execute("UPDATE player_group_profiles SET primary_alliance_id=?,status='active',source_type='whiteoutstats' WHERE player_fid=? AND group_id=?",(home,fid,gid))
+        for fid,home,start,end in (("returner",primary,"2026-01-01","2026-01-10"),("returner",host,"2026-01-10","2026-01-20"),("returner",primary,"2026-01-20",None),("late",primary,"2026-01-20",None),("missing",primary,"2026-01-01",None),("visitor",host,"2026-01-01",None)):
+            db.execute("""INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,ended_observed_at,source_type)
+                VALUES (?,?,?,?,?,'transition_rule')""",(fid,gid,home,start,end))
+    for day,rows in (("2026-01-05",[{"fid":"returner","nickname":"returner","registration":"registered"},{"fid":"late","nickname":"late","registration":"registered"}]),
+                     ("2026-01-15",[{"fid":"returner","nickname":"returner","registration":"registered"},{"fid":"visitor","nickname":"visitor","registration":"registered"}]),
+                     ("2026-01-20",[{"fid":"returner","nickname":"returner","registration":"registered"}]),
+                     ("2026-01-25",[{"fid":"returner","nickname":"returner","registration":"registered"},{"fid":"late","nickname":"late","registration":"registered"},{"fid":"missing","nickname":"missing"}])):
+        eid=c.post(root+f"/alliances/{primary}/events",json={"event_type":"alliance_championship","occurred_on":day}).json()["id"]
+        e=event_editor.read(settings.database_path,gid,eid)
+        s=e["sessions"][0]
+        event_editor.save(settings.database_path,gid,eid,s["id"],SessionSave(revision=s["revision"],rows=rows))
+        assert publish_saved(c,root+"/events/"+eid).status_code==200
+    report=c.get(root+"/analytics?start=2026-01-01&end=2026-01-31").json()
+    players={p["fid"]:p for p in report["players"]}
+    assert "visitor" not in players
+    r=players["returner"]["overall_coverage"]
+    assert (r["expected"],r["resolved"],r["outside"],r["unresolved_home"],r["unverified_evidence"])==(2,2,1,1,1)
+    assert r["last_activity"]=="2026-01-25"
+    l=players["late"]["overall_coverage"]
+    assert (l["expected"],l["resolved"],l["unresolved_home"],l["unverified_evidence"],l["unobserved"])==(1,1,3,1,0)
+    assert players["late"]["metrics"]["alliance_championship"]["registration"]["positive"]==2
+    m=players["missing"]["overall_coverage"]
+    assert (m["expected"],m["resolved"],m["unknown"],m["unobserved"])==(4,0,1,3)
+    assert m["last_activity"] is None
+    single=c.get(root+"/players/returner/activity?start=2026-01-01&end=2026-01-31").json()
+    assert single["players"][0]["overall_coverage"]==r
+
+
+def test_overall_coverage_mobilization_and_registered_no_show():
+    from app.services.analytics import new_overall_coverage,record_overall_coverage
+    c={"p":new_overall_coverage(),"q":new_overall_coverage(),"r":new_overall_coverage()}
+    homes={f:{"a"} for f in c}
+    event={"alliance_id":"a","occurred_on":"2026-01-01","event_type":"alliance_mobilization"}
+    entries=[{"fid":"p","event_type":"alliance_mobilization","sessions":[{"metrics":{"points":0},"eligibility":"confirmed"}]},
+             {"fid":"q","event_type":"alliance_mobilization","sessions":[{"metrics":{"missions_completed":5},"eligibility":"confirmed"}]},
+             {"fid":"r","event_type":"alliance_mobilization","sessions":[{"metrics":{},"eligibility":"no_duty"}]}]
+    record_overall_coverage(c,event,homes,entries,{},False,{"p":"0"},False)
+    assert (c["p"]["resolved"],c["q"]["unknown"],c["r"]["excused"])==(1,1,1)
+    assert c["p"]["last_activity"] is None
+    event={"alliance_id":"a","occurred_on":"2026-01-02","event_type":"canyon"}
+    entry={"fid":"p","event_type":"canyon","cycle_attendance":"negative","cycle_registration":"positive","sessions":[{"registration_outcome":"positive","attendance_outcome":"negative"}]}
+    record_overall_coverage(c,event,homes,[entry],{},True,{},True)
+    assert c["p"]["last_activity"]=="2026-01-02"
+    assert c["p"]["resolved"]==2

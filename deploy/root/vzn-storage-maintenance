@@ -32,6 +32,9 @@ RELEASES = APP / "releases"
 DATA_BACKUPS = APP / "data" / "backups"
 RETAIN_PREVIOUS = 3
 STALE_SECONDS = 24 * 60 * 60
+STAGING_NAME = re.compile(r"staged-update-([0-9]{8}T[0-9]{6}Z)-[0-9a-f]{12}")
+STAGING_DIRS = {"source", "frontend", "backend", "deployment"}
+STAGING_CONTEXT = "deployment-context.json"
 SHA = re.compile(r"[0-9a-f]{40}")
 RELEASE_ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}")
 IMAGE = re.compile(r"vzn-activity-tracker-backend:ci-([0-9a-f]{40})")
@@ -272,22 +275,131 @@ def old_enough(path: Path) -> bool:
     return time.time() - path.lstat().st_mtime >= STALE_SECONDS
 
 
+def staging_timestamp(path: Path) -> datetime:
+    match = STAGING_NAME.fullmatch(path.name)
+    require(match is not None, "invalid staged archive name")
+    try:
+        return datetime.strptime(match.group(1), "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    except ValueError as error:
+        raise SafetyError("invalid staged archive timestamp") from error
+
+
+def mountpoints() -> set[Path]:
+    # st_dev alone misses bind mounts, including mounts of the same filesystem.
+    # Linux mountinfo encodes whitespace and backslashes as octal escapes.
+    result = set()
+    for line in Path("/proc/self/mountinfo").read_text(encoding="utf-8").splitlines():
+        fields = line.split()
+        require(len(fields) >= 10 and "-" in fields, "invalid mount inventory")
+        name = re.sub(r"\\([0-7]{3})", lambda match: chr(int(match.group(1), 8)), fields[4])
+        require(name.startswith("/"), "invalid mount path")
+        result.add(Path(name))
+    require(bool(result), "empty mount inventory")
+    return result
+
+
+def staging_tree(path: Path) -> None:
+    root_directory(path, 0o750)
+    require(path.lstat().st_dev == BACKUPS.lstat().st_dev, "staged archive crosses filesystem")
+    resolved = path.resolve(strict=True)
+    require(not any(m == resolved or resolved in m.parents for m in mountpoints()),
+            "mount inside staged archive")
+    device = path.lstat().st_dev
+    pending = [path]
+    while pending:
+        directory = pending.pop()
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                metadata = entry.stat(follow_symlinks=False)
+                require(metadata.st_dev == device, "nested filesystem in staged archive")
+                child = Path(entry.path)
+                if stat.S_ISDIR(metadata.st_mode):
+                    root_directory(child)
+                    pending.append(child)
+                else:
+                    require(stat.S_ISREG(metadata.st_mode), "non-regular file in staged archive")
+                    root_regular(child)
+                    require(metadata.st_nlink == 1, "hard-linked file in staged archive")
+
+
+def small_text(path: Path, limit: int, mode: int | None = None) -> str:
+    root_regular(path, mode)
+    require(path.stat().st_size <= limit, "oversized staged metadata")
+    return path.read_text(encoding="utf-8")
+
+
+def unique_json_pairs(pairs):
+    value = {}
+    for key, item in pairs:
+        require(key not in value, "duplicate deployment context key")
+        value[key] = item
+    return value
+
+
+def validate_staging(path: Path) -> str:
+    require(direct_child(path, BACKUPS), "not a direct archive child")
+    staging_timestamp(path)
+    staging_tree(path)
+    names = {entry.name for entry in path.iterdir()}
+    require(names in (STAGING_DIRS, STAGING_DIRS | {STAGING_CONTEXT}),
+            "unexpected top-level staged archive entries")
+    for name in STAGING_DIRS:
+        root_directory(path / name)
+    revision = small_text(path / "source" / "REVISION", 100).strip()
+    require(SHA.fullmatch(revision) is not None, "invalid staged source revision")
+    # The archive suffix identifies the incoming deployment, NOT this bundle.
+    for kind in ("frontend", "backend", "deployment"):
+        archive = f"vzn-{kind}-{revision}.tar.gz"
+        names = {archive, archive + ".sha256"}
+        if kind == "backend":
+            names.add(f"vzn-backend-{revision}.manifest")
+        require({entry.name for entry in (path / kind).iterdir()} == names,
+                "unexpected staged artifact names")
+        for name in names:
+            root_regular(path / kind / name)
+    manifest = small_text(path / "backend" / f"vzn-backend-{revision}.manifest", 4096)
+    require(manifest.splitlines() == [f"VZN_IMAGE_TAG=ci-{revision}", f"GIT_COMMIT={revision}"],
+            "staged manifest revision mismatch")
+    if path_present(path / STAGING_CONTEXT):
+        context = json.loads(small_text(path / STAGING_CONTEXT, 4096, 0o600),
+                             object_pairs_hook=unique_json_pairs)
+        require(isinstance(context, dict) and set(context) == {"commit", "ci_run_id"}
+                and context["commit"] == revision and type(context["ci_run_id"]) is int
+                and context["ci_run_id"] > 0, "invalid staged deployment context")
+    return revision
+
+
 def staging_build_only(path: Path) -> bool:
-    """Only recognize the exact root-owned structure produced by the stager."""
-    if not direct_child(path, BACKUPS) or not path.name.startswith("staged-update-"):
-        return False
     try:
-        root_directory(path, 0o750)
-    except (OSError, SafetyError):
+        validate_staging(path)
+        return True
+    except (SafetyError, OSError, ValueError):
         return False
-    allowed = {"source", "frontend", "backend", "deployment"}
-    entries = list(path.iterdir())
-    if {entry.name for entry in entries} != allowed or any(entry.is_symlink() for entry in entries):
-        return False
-    try:
-        return all(entry.is_dir() and entry.resolve(strict=True).parent == path.resolve(strict=True) for entry in entries)
-    except OSError:
-        return False
+
+
+def staging_candidates(*, exclude: Path | None = None) -> list[Candidate]:
+    validated = []
+    for path in sorted(BACKUPS.glob("staged-update-*")):
+        if path == exclude:
+            continue
+        try:
+            revision = validate_staging(path)
+            stamp = staging_timestamp(path)
+            validated.append((stamp, path.name, path, revision))
+        except (SafetyError, OSError, ValueError) as error:
+            # Do not log metadata contents, only a bounded validation category.
+            reason = str(error) if isinstance(error, SafetyError) else type(error).__name__
+            print(f"KEEP staging {path}: {reason}")
+    validated.sort(reverse=True)
+    result = []
+    for index, (stamp, _, path, revision) in enumerate(validated):
+        if index == 0:
+            print(f"KEEP staging {path}: newest validated archive ({revision})")
+        elif time.time() - stamp.timestamp() < STALE_SECONDS or not old_enough(path):
+            print(f"KEEP staging {path}: younger than 24 hours")
+        else:
+            result.append(Candidate("staging", str(path), f"validated superseded archive ({revision}) older than 24 hours"))
+    return list(reversed(result))
 
 
 def stale_temporary(path: Path) -> bool:
@@ -313,9 +425,7 @@ def candidates(registry: dict[str, object]) -> list[Candidate]:
         release = Path(str(point["release"]))
         if str(release) not in retained_releases and direct_child(release, RELEASES) and release.is_dir():
             result.append(Candidate("release", str(release), "recovery point exceeds current plus three previous"))
-    for directory in BACKUPS.glob("staged-update-*"):
-        if staging_build_only(directory) and old_enough(directory):
-            result.append(Candidate("staging", str(directory), "verified build-only staging snapshot older than 24 hours"))
+    result.extend(staging_candidates())
     if AUTO_STATE.is_dir():
         for directory in AUTO_STATE.glob("download-*"):
             if stale_temporary(directory):
@@ -475,6 +585,77 @@ def resume_release_cleanup(registry: dict[str, object], apply: bool) -> tuple[di
     return updated, freed
 
 
+def read_staging_intent() -> dict | None:
+    if not path_present(intent_path()):
+        return None
+    root_directory(STATE, 0o700)
+    root_regular(intent_path(), 0o600)
+    value = json.loads(intent_path().read_text(encoding="utf-8"))
+    if not isinstance(value, dict) or value.get("kind") != "staging":
+        return None  # Existing release cleanup intent; its own validator handles it.
+    require(set(value) == {"version", "kind", "path", "device", "inode"}
+            and type(value["version"]) is int and value["version"] == 1
+            and isinstance(value["path"], str)
+            and type(value["device"]) is int and value["device"] >= 0
+            and type(value["inode"]) is int and value["inode"] > 0,
+            "invalid staging cleanup intent")
+    path = Path(value["path"])
+    require(path.parent == BACKUPS, "staging intent outside backup root")
+    staging_timestamp(path)
+    return value
+
+
+def resume_staging_cleanup(registry: dict[str, object], apply: bool) -> int:
+    intent = read_staging_intent()
+    if intent is None:
+        return 0
+    protected_points(registry)
+    path = Path(intent["path"])
+    if path_present(path):
+        require(direct_child(path, BACKUPS), "unsafe staging intent target")
+        metadata = path.lstat()
+        require((metadata.st_dev, metadata.st_ino) == (intent["device"], intent["inode"]),
+                "staging cleanup intent directory identity changed")
+        staging_tree(path)
+        # A partial rmtree may already have removed REVISION or context.
+        # Only the durable pre-delete identity permits this narrower check.
+        require({entry.name for entry in path.iterdir()} <= STAGING_DIRS | {STAGING_CONTEXT},
+                "unexpected entries in interrupted staging cleanup")
+        require(any(staging_timestamp(other) >= staging_timestamp(path)
+                    for other in sorted(BACKUPS.glob("staged-update-*"), reverse=True)
+                    if other != path and staging_build_only(other)),
+                "no newer validated staging archive remains")
+        if not apply:
+            print(f"CANDIDATE resume staging cleanup {path}")
+            return 0
+        freed = remove_tree(path)
+        require(not path_present(path), "staged archive still exists after cleanup")
+    else:
+        freed = 0
+        if not apply:
+            print(f"CANDIDATE reconcile completed staging deletion {path}")
+            return 0
+    sync_directory(BACKUPS)
+    clear_intent()
+    return freed
+
+
+def begin_staging_cleanup(registry: dict[str, object], path: Path) -> None:
+    protected_points(registry)
+    require(not path_present(intent_path()), "another cleanup intent exists")
+    validate_staging(path)
+    stamp = staging_timestamp(path)
+    require(time.time() - stamp.timestamp() >= STALE_SECONDS and old_enough(path),
+            "staged archive no longer old enough")
+    require(any((staging_timestamp(other), other.name) > (stamp, path.name)
+                for other in sorted(BACKUPS.glob("staged-update-*"), reverse=True)
+                if other != path and staging_build_only(other)),
+            "staged archive is newest validated archive")
+    metadata = path.lstat()
+    atomic_json(intent_path(), {"version": 1, "kind": "staging", "path": str(path),
+                                "device": metadata.st_dev, "inode": metadata.st_ino})
+
+
 def forget_pending_image(registry: dict[str, object], tag: str) -> dict[str, object]:
     updated = {**registry, "pending_images": [image for image in pending_images(registry) if image != tag]}
     atomic_json(REGISTRY, updated)
@@ -499,7 +680,7 @@ def inherited_lock() -> int | None:
     return descriptor
 
 
-def run_cleanup(apply: bool) -> int:
+def run_cleanup(apply: bool, staging_only: bool = False) -> int:
     require(os.geteuid() == 0, "root is required")
     if AUTO_STATE.exists():
         root_directory(AUTO_STATE, 0o700)
@@ -516,8 +697,20 @@ def run_cleanup(apply: bool) -> int:
         require(not operation_active(), "deployment marker exists; cleanup is refused")
         for directory in (APP, RELEASES, BACKUPS):
             root_directory(directory)
-        registry, freed = resume_release_cleanup(read_registry(), apply)
-        planned = candidates(registry)
+        registry = read_registry()
+        staging_intent = read_staging_intent()
+        if staging_only:
+            require(not path_present(intent_path()) or staging_intent is not None,
+                    "release cleanup intent requires normal maintenance")
+            protected_points(registry)
+            freed = resume_staging_cleanup(registry, apply)
+            planned = staging_candidates(exclude=Path(staging_intent["path"]) if staging_intent else None)
+        elif staging_intent is not None:
+            freed = resume_staging_cleanup(registry, apply)
+            planned = [item for item in candidates(registry) if item.path != staging_intent["path"]]
+        else:
+            registry, freed = resume_release_cleanup(registry, apply)
+            planned = candidates(registry)
         for item in planned:
             if item.kind == "image":
                 if apply:
@@ -547,6 +740,9 @@ def run_cleanup(apply: bool) -> int:
                     begin_release_cleanup(registry, matches[0])
                     registry, released = resume_release_cleanup(registry, True)
                     freed += released
+                elif item.kind == "staging":
+                    begin_staging_cleanup(registry, path)
+                    freed += resume_staging_cleanup(registry, True)
                 else:
                     freed += remove_tree(path)
             print(f"{'REMOVE' if apply else 'CANDIDATE'} {item.kind} {path}: {item.reason}")
@@ -559,6 +755,8 @@ def parser() -> argparse.ArgumentParser:
     commands = result.add_subparsers(dest="command", required=True)
     cleanup = commands.add_parser("cleanup", help="list candidates, or remove them with --apply")
     cleanup.add_argument("--apply", action="store_true")
+    cleanup.add_argument("--staging-only", action="store_true",
+                         help="only inspect/remove validated staging archives, never releases or Docker tags")
     record = commands.add_parser("record-success", help="record a health-verified successful update")
     record.add_argument("--commit", required=True)
     record.add_argument("--release", required=True)
@@ -574,7 +772,7 @@ def main() -> int:
     if arguments.command == "record-success":
         record_success(arguments)
         return 0
-    return run_cleanup(arguments.apply)
+    return run_cleanup(arguments.apply, arguments.staging_only)
 
 
 if __name__ == "__main__":

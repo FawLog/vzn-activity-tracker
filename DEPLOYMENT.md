@@ -101,8 +101,15 @@ automatically reconstructed or deleted.
 The retention target is the current point plus three previous recorded points.
 The helper deletes only an unretained registered release, its VZN image tag
 after confirming that no running or stopped container and no additional tag
-references the image, root-owned build-only `staged-update-*` snapshots older
-than 24 hours, and root worker `download-*` residues older than 24 hours. It
+references the image, root-owned validated build-only `staged-update-*` snapshots older
+than 24 hours except the newest validated archive, and root worker `download-*` residues older than 24 hours.
+Staging archives may contain the four stager directories plus the worker's optional
+root-owned mode-0600 `deployment-context.json`. The context must match the archived
+`source/REVISION`, not the incoming commit suffix in the archive name. Invalid
+names, unexpected entries, mismatched artifact names/manifests, links, mounts,
+non-root or writable entries and malformed contexts are retained with diagnostics.
+The 24-hour grace period may retain more than one archive during frequent updates.
+ It
 never follows symlinks, crosses a mount point, removes arbitrary paths, uses
 Docker prune, or deletes SQLite backups, transaction/configuration directories,
 failed/interrupted recovery directories, current staging, or user-owned
@@ -118,6 +125,12 @@ is cleared only after the registry replacement is durable. An interrupted apply
 can resume only that exact authorized deletion under the same operation lock.
 Dry runs never write the intent or registry. Unexplained missing paths, mismatched
 intents, replaced directories and protected recovery points still fail closed.
+Staging removal uses the same durable intent path with a distinct `kind: staging`
+record bound to the exact archive device/inode. Resume requires the retained
+newer validated archive and a safe remaining tree; a dry run does not retire it.
+`cleanup --staging-only` validates the registry and refuses a release cleanup
+intent, but does not modify recovery points, inspect/remove Docker tags or touch
+download residues. Use it for an owner-approved staging-only cleanup.
 
 Pending image tags are retained until Docker confirms removal or absence. They
 are retried on later applies, never removed while referenced by a recovery point,

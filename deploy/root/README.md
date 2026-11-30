@@ -99,3 +99,25 @@ sudo /usr/local/sbin/vzn-storage-maintenance cleanup
 `sudo systemctl enable --now vzn-storage-maintenance.timer`. Не выдавайте
 пользователю sudo для maintenance helper и не включайте SQLite/configuration,
 `failed-*`, `interrupted-*` или user-owned artifacts в автоматическую очистку.
+
+
+### Исправление retention staging archives
+
+При изменении helper сначала владелец приостанавливает автоматические операции
+VZN (worker и maintenance timer), проверяет отсутствие активной операции и
+marker/cleanup intent, сохраняет старый helper и approval file, проверяет
+точную reviewed SHA и новый digest. Обновляется только digest
+`deploy/root/vzn-storage-maintenance` в существующем approved-controls.json
+и соответствующий root-owned helper; остальные approved controls и CI tree
+не меняются. Пока автоматические операции приостановлены:
+
+```sh
+sudo /usr/local/sbin/vzn-storage-maintenance cleanup --staging-only
+sudo /usr/local/sbin/vzn-storage-maintenance cleanup --staging-only
+```
+
+Сверить список и реальный запас диска. Только после отдельного согласования
+кандидатов выполнить `sudo /usr/local/sbin/vzn-storage-maintenance cleanup --staging-only --apply`,
+повторить dry-run, проверить registry/health, затем вернуть исходный режим
+автоматических операций. Нельзя использовать общий cleanup --apply вместо
+staging-only для этой разовой процедуры. Не ослаблять disk preflight.

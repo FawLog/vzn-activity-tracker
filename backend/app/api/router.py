@@ -26,7 +26,7 @@ from ..schemas import (
     WhiteoutStatsPreviewRequest,
 )
 from ..security import verify_password
-from ..services import records, event_editor, vision_ocr, analytics, calendar, membership
+from ..services import records, event_editor, vision_ocr, analytics, calendar, membership, accounts
 from ..services.event_editor import SessionCreate, SessionSave
 from ..services import groups
 from ..services import whiteoutstats, state_calendar, calendar_templates
@@ -38,6 +38,7 @@ from ..services.sessions import (
     login_is_blocked,
     record_login_failure,
     require_admin,
+    require_operator,
     require_authenticated,
     require_group_reader,
     member_credentials,
@@ -118,12 +119,12 @@ def create_api_router(settings: Settings) -> APIRouter:
         session = load_session(request, settings)
         if session is None:
             session = create_session(settings, response)
-        return {"csrf_token": session.csrf_token, "authenticated": session.is_authenticated, "role": session.role}
+        return {"csrf_token": session.csrf_token, "authenticated": session.is_authenticated, "role": session.role, "username": session.username}
 
     @router.get("/auth/session")
     async def session_status(request: Request) -> dict[str, object]:
         session = load_session(request, settings)
-        return {"authenticated": bool(session and session.is_authenticated), "csrf_token": session.csrf_token if session else None, "role": session.role if session else None}
+        return {"authenticated": bool(session and session.is_authenticated), "csrf_token": session.csrf_token if session else None, "role": session.role if session else None, "username": session.username if session else None}
 
     @router.post("/auth/login")
     async def login(request: Request, response: Response, payload: LoginRequest) -> dict[str, object]:
@@ -133,14 +134,25 @@ def create_api_router(settings: Settings) -> APIRouter:
         require_csrf(request, session)
         if login_is_blocked(request, settings):
             raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again later")
-        is_admin = verify_password(payload.password, settings.admin_password_hash)
-        member = None if is_admin else member_credentials(settings)
-        if not is_admin and (not member or not verify_password(payload.password, member["password_hash"])):
+        account=None
+        member=None
+        if payload.username is not None:
+            account=accounts.credentials(settings,payload.username)
+            # Do equivalent password work for an unknown/disabled account.
+            matched=await asyncio.to_thread(verify_password,payload.password,account["password_hash"] if account else settings.admin_password_hash)
+            valid=account is not None and matched
+        else:
+            is_admin=verify_password(payload.password,settings.admin_password_hash)
+            member=None if is_admin else member_credentials(settings)
+            valid=is_admin or bool(member and verify_password(payload.password,member["password_hash"]))
+        if not valid:
             record_login_failure(request, settings)
             raise HTTPException(status_code=401, detail="Invalid credentials")
-        clear_login_failures(request, settings)
-        authenticated = rotate_authenticated_session(settings, response, session, member_group_id=member["group_id"] if member else None, member_generation=member["generation"] if member else None)
-        return {"authenticated": True, "csrf_token": authenticated.csrf_token, "role": authenticated.role}
+        authenticated=rotate_authenticated_session(settings,response,session,
+            member_group_id=member["group_id"] if member else None,member_generation=member["generation"] if member else None,
+            account_id=account["id"] if account else None,account_generation=account["generation"] if account else None)
+        clear_login_failures(request,settings)
+        return {"authenticated":True,"csrf_token":authenticated.csrf_token,"role":authenticated.role,"username":authenticated.username}
 
     @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
     async def logout(request: Request, response: Response) -> Response:
@@ -149,6 +161,57 @@ def create_api_router(settings: Settings) -> APIRouter:
         destroy_session(settings, response, session)
         response.status_code = status.HTTP_204_NO_CONTENT
         return response
+
+    @router.post("/auth/password",status_code=204)
+    async def change_personal_password(request: Request,response: Response,payload: accounts.PersonalPasswordChange):
+        session=require_authenticated(request,settings)
+        require_csrf(request,session)
+        if not session.account_id:
+            raise HTTPException(status_code=403,detail="Personal account required")
+        if login_is_blocked(request,settings):
+            raise HTTPException(status_code=429,detail="Too many attempts. Try again later")
+        try:
+            await asyncio.to_thread(accounts.change_password,settings,session,payload)
+        except PermissionError as error:
+            record_login_failure(request,settings)
+            raise HTTPException(status_code=403,detail=str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=409,detail=str(error)) from error
+        clear_login_failures(request,settings)
+        destroy_session(settings,response,session)
+        response.status_code=204
+        return response
+
+    @router.get("/admin/accounts")
+    async def get_accounts(request: Request):
+        require_admin(request,settings)
+        return {"items":accounts.list_accounts(settings)}
+
+    @router.post("/admin/accounts",status_code=201)
+    async def create_account(request: Request,payload: accounts.AccountCreate):
+        require_csrf(request,require_admin(request,settings))
+        try:
+            return await asyncio.to_thread(accounts.create,settings,payload)
+        except ValueError as error:
+            raise HTTPException(status_code=409,detail=str(error)) from error
+
+    @router.put("/admin/accounts/{account_id}/password")
+    async def reset_account(request: Request,account_id: str,payload: accounts.AccountReset):
+        require_csrf(request,require_admin(request,settings))
+        try:
+            return await asyncio.to_thread(accounts.reset,settings,account_id,payload.password)
+        except LookupError as error:
+            raise _not_found(str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=409,detail=str(error)) from error
+
+    @router.post("/admin/accounts/{account_id}/disable")
+    async def disable_account(request: Request,account_id: str):
+        require_csrf(request,require_admin(request,settings))
+        try:
+            return accounts.disable(settings,account_id)
+        except LookupError as error:
+            raise _not_found(str(error)) from error
 
     @router.get("/admin/member-access")
     async def get_member_access(request: Request):
@@ -199,8 +262,8 @@ def create_api_router(settings: Settings) -> APIRouter:
     async def get_groups(request: Request) -> dict[str, object]:
         session = require_authenticated(request, settings)
         items = groups.list_groups(settings.database_path)
-        if session.role == "member":
-            items = [{**item,"discord_server_id":None} for item in items if item["id"] == session.member_group_id and item["status"] == "active"]
+        if session.role != "admin":
+            items = [{**item,"discord_server_id":None} for item in items if item["id"] == session.group_id and item["status"] == "active"]
         return {"items": items}
 
     @router.post("/groups", status_code=status.HTTP_201_CREATED)
@@ -230,7 +293,7 @@ def create_api_router(settings: Settings) -> APIRouter:
         group = groups.get_group(settings.database_path, group_id)
         if group is None:
             raise _not_found("Group not found")
-        return {**group,"discord_server_id":None} if session.role == "member" else group
+        return {**group,"discord_server_id":None} if session.role != "admin" else group
 
     @router.patch("/groups/{group_id}")
     async def patch_group(request: Request, group_id: str, payload: GroupUpdate) -> dict[str, object]:
@@ -250,7 +313,7 @@ def create_api_router(settings: Settings) -> APIRouter:
         alliances = groups.list_alliances(settings.database_path, group_id)
         if alliances is None:
             raise _not_found("Group not found")
-        if session.role == "member":
+        if session.role != "admin":
             fields={"id","group_id","name","tag","state_id","alliance_type","status","created_at","updated_at"}
             alliances=[{key:value for key,value in item.items() if key in fields} for item in alliances]
         return {"items": alliances}
@@ -425,7 +488,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/calendar/templates")
     async def get_calendar_templates(request: Request, group_id: str):
-        require_admin(request, settings)
+        require_operator(request,settings,group_id)
         try:
             return calendar_templates.list_templates(settings.database_path, group_id)
         except LookupError as error:
@@ -433,7 +496,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/calendar/templates", status_code=201)
     async def post_calendar_template(request: Request, group_id: str, payload: calendar_templates.TemplateCreate):
-        session = require_admin(request, settings)
+        session = require_operator(request,settings,group_id)
         require_csrf(request, session)
         try:
             return calendar_templates.create_template(settings.database_path, group_id, payload)
@@ -444,7 +507,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.delete("/groups/{group_id}/calendar/templates/{template_id}")
     async def delete_calendar_template(request: Request, group_id: str, template_id: str):
-        session = require_admin(request, settings)
+        session = require_operator(request,settings,group_id)
         require_csrf(request, session)
         try:
             return calendar_templates.delete_template(settings.database_path, group_id, template_id)
@@ -455,7 +518,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/calendar/bear-schedule", status_code=201)
     async def post_bear_schedule(request: Request,group_id: str,payload: calendar.BearScheduleCreate):
-        session=require_admin(request,settings)
+        session=require_operator(request,settings,group_id)
         require_csrf(request,session)
         try:
             return calendar.create_bear_schedule(settings.database_path,group_id,payload)
@@ -468,7 +531,7 @@ def create_api_router(settings: Settings) -> APIRouter:
     async def get_calendar(request: Request, group_id: str, start: date, end: date) -> dict[str, object]:
         session = require_group_reader(request, settings, group_id)
         try:
-            return calendar.list_occurrences(settings.database_path, group_id, start, end, published_only=session.role == "member")
+            return calendar.list_occurrences(settings.database_path, group_id, start, end, published_only=session.read_only)
         except LookupError as error:
             raise _not_found(str(error)) from error
         except ValueError as error:
@@ -476,7 +539,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/calendar/follow")
     async def get_calendar_follow(request: Request,group_id: str,event_type: str,state_id: str,starts_on: date):
-        require_admin(request,settings)
+        require_operator(request,settings,group_id)
         try:
             return calendar.preview_follow(settings.database_path,group_id,calendar.FollowSchedule(event_type=event_type,state_id=state_id,starts_on=starts_on))
         except LookupError as error:
@@ -486,7 +549,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/calendar/follow")
     async def post_calendar_follow(request: Request,group_id: str,payload: calendar.FollowSchedule):
-        require_csrf(request,require_admin(request,settings))
+        require_csrf(request,require_operator(request,settings,group_id))
         try:
             return calendar.enable_follow(settings.database_path,group_id,payload)
         except LookupError as error:
@@ -496,7 +559,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.delete("/groups/{group_id}/calendar/follow/{rule_id}")
     async def delete_calendar_follow(request: Request,group_id: str,rule_id: str):
-        require_csrf(request,require_admin(request,settings))
+        require_csrf(request,require_operator(request,settings,group_id))
         try:
             return calendar.stop_follow(settings.database_path,group_id,rule_id)
         except LookupError as error:
@@ -506,7 +569,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/calendar", status_code=201)
     async def post_calendar(request: Request, group_id: str, payload: calendar.CalendarCreate) -> dict[str, object]:
-        session = require_admin(request, settings)
+        session = require_operator(request,settings,group_id)
         require_csrf(request, session)
         try:
             return calendar.create(settings.database_path, group_id, payload)
@@ -517,7 +580,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/calendar/cycles", status_code=201)
     async def post_calendar_cycle(request: Request, group_id: str, payload: calendar.CalendarCycleCreate):
-        session = require_admin(request, settings)
+        session = require_operator(request,settings,group_id)
         require_csrf(request, session)
         try:
             return calendar.create_cycle(settings.database_path,group_id,payload)
@@ -528,7 +591,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/calendar/cycles/{cycle_id}")
     async def get_calendar_cycle(request: Request, group_id: str, cycle_id: str):
-        require_admin(request, settings)
+        require_operator(request,settings,group_id)
         try:
             return calendar.get_cycle(settings.database_path,group_id,cycle_id)
         except LookupError as error:
@@ -536,7 +599,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/calendar/cycles/{cycle_id}/workspace")
     async def get_cycle_workspace(request: Request,group_id: str,cycle_id: str):
-        require_admin(request,settings)
+        require_operator(request,settings,group_id)
         try:
             return calendar.get_cycle_workspace(settings.database_path,group_id,cycle_id)
         except LookupError as error:
@@ -546,7 +609,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/calendar/cycles/{cycle_id}/workspace")
     async def post_cycle_workspace(request: Request,group_id: str,cycle_id: str,payload: calendar.CycleWorkspaceStart):
-        require_csrf(request,require_admin(request,settings))
+        require_csrf(request,require_operator(request,settings,group_id))
         try:
             return calendar.start_cycle_workspace(settings.database_path,group_id,cycle_id,payload)
         except LookupError as error:
@@ -556,7 +619,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/calendar/cycles/{cycle_id}/reconcile")
     async def get_cycle_reconcile(request: Request,group_id: str,cycle_id: str,following: bool=False,interval_days: int|None=None):
-        require_admin(request,settings)
+        require_operator(request,settings,group_id)
         try:
             return calendar.preview_cycle_reconcile(settings.database_path,group_id,cycle_id,following,interval_days)
         except LookupError as error:
@@ -566,7 +629,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/calendar/cycles/{cycle_id}/reconcile")
     async def post_cycle_reconcile(request: Request,group_id: str,cycle_id: str,payload: calendar.CycleReconcile):
-        session=require_admin(request,settings)
+        session=require_operator(request,settings,group_id)
         require_csrf(request,session)
         try:
             return calendar.reconcile_cycle(settings.database_path,group_id,cycle_id,payload)
@@ -577,7 +640,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.put("/groups/{group_id}/calendar/{occurrence_id}")
     async def put_calendar(request: Request, group_id: str, occurrence_id: str, payload: calendar.CalendarUpdate) -> dict[str, object]:
-        session = require_admin(request, settings)
+        session = require_operator(request,settings,group_id)
         require_csrf(request, session)
         try:
             return calendar.update(settings.database_path, group_id, occurrence_id, payload)
@@ -588,7 +651,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/calendar/{occurrence_id}/event-link")
     async def get_calendar_event_link(request: Request,group_id: str,occurrence_id: str):
-        require_admin(request,settings)
+        require_operator(request,settings,group_id)
         try:
             return calendar.event_link(settings.database_path,group_id,occurrence_id)
         except LookupError as error:
@@ -596,7 +659,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.put("/groups/{group_id}/calendar/{occurrence_id}/event-link")
     async def put_calendar_event_link(request: Request,group_id: str,occurrence_id: str,payload: calendar.CalendarEventLink):
-        require_csrf(request,require_admin(request,settings))
+        require_csrf(request,require_operator(request,settings,group_id))
         try:
             return calendar.set_event_link(settings.database_path,group_id,occurrence_id,payload)
         except LookupError as error:
@@ -606,7 +669,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.put("/groups/{group_id}/calendar/{occurrence_id}/entry-group")
     async def put_calendar_entry_group(request: Request,group_id: str,occurrence_id: str,payload: calendar.EntryGrouping):
-        require_csrf(request,require_admin(request,settings))
+        require_csrf(request,require_operator(request,settings,group_id))
         try:
             return calendar.set_entry_grouping(settings.database_path,group_id,occurrence_id,payload)
         except LookupError as error:
@@ -616,7 +679,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/calendar/{occurrence_id}/workspace")
     async def get_occurrence_workspace(request: Request,group_id: str,occurrence_id: str):
-        require_admin(request,settings)
+        require_operator(request,settings,group_id)
         try:
             return calendar.get_occurrence_workspace(settings.database_path,group_id,occurrence_id)
         except LookupError as error:
@@ -626,7 +689,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/calendar/{occurrence_id}/workspace")
     async def post_occurrence_workspace(request: Request,group_id: str,occurrence_id: str,payload: calendar.OccurrenceWorkspaceStart):
-        require_csrf(request,require_admin(request,settings))
+        require_csrf(request,require_operator(request,settings,group_id))
         try:
             return calendar.start_occurrence_workspace(settings.database_path,group_id,occurrence_id,payload)
         except LookupError as error:
@@ -636,7 +699,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/calendar/{occurrence_id}/start-entry")
     async def post_calendar_start_entry(request: Request,group_id: str,occurrence_id: str,payload: calendar.CalendarEntryStart):
-        require_csrf(request,require_admin(request,settings))
+        require_csrf(request,require_operator(request,settings,group_id))
         try:
             return calendar.start_entry(settings.database_path,group_id,occurrence_id,payload)
         except LookupError as error:
@@ -646,7 +709,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/calendar/{occurrence_id}/draft",status_code=201)
     async def post_calendar_draft(request: Request,group_id: str,occurrence_id: str,payload: calendar.CalendarDraftCreate):
-        require_csrf(request,require_admin(request,settings))
+        require_csrf(request,require_operator(request,settings,group_id))
         try:
             return calendar.create_linked_draft(settings.database_path,group_id,occurrence_id,payload)
         except LookupError as error:
@@ -656,7 +719,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/calendar/{occurrence_id}/bear-cycles")
     async def get_calendar_bear_cycles(request: Request,group_id: str,occurrence_id: str,cycle_date: date):
-        require_admin(request,settings)
+        require_operator(request,settings,group_id)
         try:
             return calendar.draft_bear_cycles(settings.database_path,group_id,occurrence_id,cycle_date)
         except LookupError as error:
@@ -666,7 +729,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/events/{event_id}/calendar")
     async def get_event_calendar(request: Request,group_id: str,event_id: str):
-        require_admin(request,settings)
+        require_operator(request,settings,group_id)
         try:
             return calendar.event_schedules(settings.database_path,group_id,event_id)
         except LookupError as error:
@@ -674,7 +737,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/calendar/{occurrence_id}/scoped-edit")
     async def get_calendar_scoped_edit(request: Request,group_id: str,occurrence_id: str):
-        require_admin(request,settings)
+        require_operator(request,settings,group_id)
         try:
             return calendar.scoped_edit_info(settings.database_path,group_id,occurrence_id)
         except LookupError as error:
@@ -684,7 +747,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/calendar/{occurrence_id}/scoped-edit")
     async def post_calendar_scoped_edit(request: Request,group_id: str,occurrence_id: str,payload: calendar.ScopedScheduleEdit):
-        require_csrf(request,require_admin(request,settings))
+        require_csrf(request,require_operator(request,settings,group_id))
         try:
             return calendar.edit_schedule_scope(settings.database_path,group_id,occurrence_id,payload)
         except LookupError as error:
@@ -694,7 +757,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/calendar/{occurrence_id}/future")
     async def get_calendar_future(request: Request, group_id: str, occurrence_id: str) -> dict[str, object]:
-        require_admin(request, settings)
+        require_operator(request,settings,group_id)
         try:
             return calendar.preview_future(settings.database_path, group_id, occurrence_id)
         except LookupError as error:
@@ -704,7 +767,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/calendar/{occurrence_id}/future")
     async def post_calendar_future(request: Request, group_id: str, occurrence_id: str, payload: calendar.CalendarFutureChange) -> dict[str, object]:
-        session = require_admin(request, settings)
+        session = require_operator(request,settings,group_id)
         require_csrf(request, session)
         try:
             return calendar.change_future(settings.database_path, group_id, occurrence_id, payload)
@@ -717,7 +780,7 @@ def create_api_router(settings: Settings) -> APIRouter:
     async def get_overview(request: Request, group_id: str, alliance_id: str | None = Query(default=None, max_length=64), managed: bool = False) -> dict[str, object]:
         session = require_group_reader(request, settings, group_id)
         try:
-            overview = records.overview(settings.database_path, group_id, alliance_id, published_only=session.role == "member", managed=True)
+            overview = records.overview(settings.database_path, group_id, alliance_id, published_only=session.read_only, managed=True)
         except ValueError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         if overview is None:
@@ -739,7 +802,7 @@ def create_api_router(settings: Settings) -> APIRouter:
         technical: bool = False,
     ) -> dict[str, object]:
         session = require_group_reader(request, settings, group_id)
-        if technical and session.role != "admin":
+        if technical and session.read_only:
             raise HTTPException(status_code=403, detail="Technical roster requires administrator access")
         if not technical:
             if affiliation == "unconfirmed":
@@ -756,7 +819,7 @@ def create_api_router(settings: Settings) -> APIRouter:
                 direction=direction,
                 limit=limit,
                 offset=offset,
-                include_aliases=include_aliases and session.role == "admin",
+                include_aliases=include_aliases and not session.read_only,
             )
         except ValueError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
@@ -766,7 +829,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/players", status_code=status.HTTP_201_CREATED)
     async def post_player(request: Request, group_id: str, payload: PlayerCreate) -> dict[str, object]:
-        session = require_admin(request, settings)
+        session = require_operator(request,settings,group_id)
         require_csrf(request, session)
         try:
             return records.create_player(settings.database_path, group_id, payload)
@@ -777,7 +840,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/membership-review")
     async def get_membership_review(request: Request, group_id: str):
-        require_admin(request, settings)
+        require_operator(request,settings,group_id)
         try:
             return await asyncio.to_thread(membership.review,settings.database_path,group_id)
         except LookupError as error:
@@ -787,7 +850,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/players/{fid}/membership")
     async def get_membership(request: Request, group_id: str, fid: str):
-        require_admin(request, settings)
+        require_operator(request,settings,group_id)
         try:
             return membership.detail(settings.database_path,group_id,fid)
         except LookupError as error:
@@ -797,7 +860,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/players/{fid}/membership")
     async def post_membership(request: Request, group_id: str, fid: str, payload: membership.MembershipDecision):
-        session=require_admin(request, settings)
+        session=require_operator(request,settings,group_id)
         require_csrf(request,session)
         try:
             return membership.decide(settings.database_path,group_id,fid,payload)
@@ -809,7 +872,7 @@ def create_api_router(settings: Settings) -> APIRouter:
     @router.get("/groups/{group_id}/players/{fid}")
     async def get_player(request: Request, group_id: str, fid: str, managed: bool = False, technical: bool = False) -> dict[str, object]:
         session = require_group_reader(request, settings, group_id)
-        if technical and session.role != "admin":
+        if technical and session.read_only:
             raise HTTPException(status_code=403, detail="Technical player profile requires administrator access")
         try:
             player = records.get_player(settings.database_path, group_id, fid, managed=not technical)
@@ -828,7 +891,7 @@ def create_api_router(settings: Settings) -> APIRouter:
         direction: str = Query(default="desc", pattern="^(asc|desc)$"),
     ) -> dict[str, object]:
         session = require_group_reader(request, settings, group_id)
-        events = records.list_events(settings.database_path, group_id, alliance_id, sort=sort, direction=direction, published_only=session.role == "member")
+        events = records.list_events(settings.database_path, group_id, alliance_id, sort=sort, direction=direction, published_only=session.read_only)
         if events is None:
             raise _not_found("Alliance not found in selected group")
         return {"items": events}
@@ -840,7 +903,7 @@ def create_api_router(settings: Settings) -> APIRouter:
         alliance_id: str,
         payload: EventCreate,
     ) -> dict[str, object]:
-        session = require_admin(request, settings)
+        session = require_operator(request,settings,group_id)
         require_csrf(request, session)
         try:
             return records.create_event(settings.database_path, group_id, alliance_id, payload)
@@ -852,14 +915,14 @@ def create_api_router(settings: Settings) -> APIRouter:
     @router.get("/groups/{group_id}/events/{event_id}")
     async def get_event(request: Request, group_id: str, event_id: str) -> dict[str, object]:
         session = require_group_reader(request, settings, group_id)
-        event = records.get_event(settings.database_path, group_id, event_id, published_only=session.role == "member")
+        event = records.get_event(settings.database_path, group_id, event_id, published_only=session.read_only)
         if event is None:
             raise _not_found("Event not found in selected group")
         return event
 
     @router.post("/groups/{group_id}/events/{event_id}/manage")
     async def manage_event(request: Request, group_id: str, event_id: str, payload: EventManagement):
-        require_csrf(request, require_admin(request, settings))
+        require_csrf(request, require_operator(request,settings,group_id))
         try:
             event_editor.manage_event(settings.database_path, group_id, event_id, payload.action, payload.confirmed, payload.occurred_on, payload.session_id)
         except LookupError as error:
@@ -872,13 +935,13 @@ def create_api_router(settings: Settings) -> APIRouter:
     async def get_event_editor(request: Request, group_id: str, event_id: str):
         session = require_group_reader(request, settings, group_id)
         try:
-            return event_editor.read(settings.database_path, group_id, event_id, published_only=session.role == "member")
+            return event_editor.read(settings.database_path, group_id, event_id, published_only=session.read_only)
         except LookupError as error:
             raise _not_found(str(error)) from error
 
     @router.post("/groups/{group_id}/events/{event_id}/sessions", status_code=201)
     async def create_event_session(request: Request, group_id: str, event_id: str, payload: SessionCreate):
-        require_csrf(request, require_admin(request, settings))
+        require_csrf(request, require_operator(request,settings,group_id))
         try:
             return event_editor.create_session(settings.database_path, group_id, event_id, payload)
         except LookupError as error:
@@ -888,7 +951,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.put("/groups/{group_id}/events/{event_id}/sessions/{session_id}")
     async def save_event_session(request: Request, group_id: str, event_id: str, session_id: str, payload: SessionSave):
-        require_csrf(request, require_admin(request, settings))
+        require_csrf(request, require_operator(request,settings,group_id))
         try:
             return event_editor.save(settings.database_path, group_id, event_id, session_id, payload)
         except LookupError as error:
@@ -898,7 +961,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/events/{event_id}/publish-legions")
     async def publish_legions_event(request: Request, group_id: str, event_id: str, payload: event_editor.LegionPublication):
-        require_csrf(request, require_admin(request, settings))
+        require_csrf(request, require_operator(request,settings,group_id))
         try:
             return event_editor.publish_legions(settings.database_path,group_id,event_id,payload)
         except LookupError as error:
@@ -908,7 +971,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/events/{event_id}/publish-bear")
     async def publish_bear_event(request: Request, group_id: str, event_id: str, payload: event_editor.BearPublication):
-        require_csrf(request, require_admin(request, settings))
+        require_csrf(request, require_operator(request,settings,group_id))
         try:
             return event_editor.publish_bear(settings.database_path,group_id,event_id,payload)
         except LookupError as error:
@@ -918,7 +981,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/events/{event_id}/publish-single")
     async def publish_single_event(request: Request, group_id: str, event_id: str, payload: event_editor.SinglePublication):
-        require_csrf(request, require_admin(request, settings))
+        require_csrf(request, require_operator(request,settings,group_id))
         try:
             return event_editor.publish_single(settings.database_path, group_id, event_id, payload)
         except LookupError as error:
@@ -928,7 +991,7 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.post("/groups/{group_id}/events/{event_id}/publish", deprecated=True)
     async def publish_event(request: Request, group_id: str, event_id: str, bear_cycle_complete: bool = False, completion: event_editor.CompletionReview | None = None):
-        require_csrf(request, require_admin(request, settings))
+        require_csrf(request, require_operator(request,settings,group_id))
         try:
             return event_editor.publish(settings.database_path, group_id, event_id, bear_cycle_complete, completion)
         except LookupError as error:
@@ -938,12 +1001,12 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/ocr/status")
     async def ocr_status(request: Request):
-        require_admin(request, settings)
+        require_operator(request,settings)
         return {"configured": bool(settings.google_vision_api_key or settings.google_application_credentials), "provider": "google_vision", "max_image_bytes": vision_ocr.MAX_IMAGE_BYTES}
 
     @router.post("/groups/{group_id}/events/{event_id}/sessions/{session_id}/ocr/preview")
     async def preview_ocr(request: Request, group_id: str, event_id: str, session_id: str):
-        require_csrf(request, require_admin(request, settings))
+        require_csrf(request, require_operator(request,settings,group_id))
         try:
             event_editor.check_ocr_scope(settings.database_path, group_id, event_id, session_id)
         except LookupError as error:

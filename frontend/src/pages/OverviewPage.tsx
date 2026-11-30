@@ -19,7 +19,7 @@ function AllianceEmblem({url,tag}:{url:string|null;tag:string}){
   return <div className="alliance-emblem">{allowed&&!failed?<img src={url!} alt={tag+" alliance flag"} onError={()=>setFailed(true)} />:<div className="alliance-emblem-fallback" role="img" aria-label={tag+" alliance emblem unavailable"}><Shield size={25} aria-hidden="true"/><span>{tag}</span></div>}</div>;
 }
 export function OverviewPage() {
-  const {canEdit}=useAuth();
+  const {canEdit,canManage}=useAuth();
   const { selectedGroup, alliances } = useGroupContext();
   const selectedAlliance = alliances.find(a=>a.group_id===selectedGroup?.id&&a.alliance_type==="primary"&&a.status==="active");
   const [data, setData] = useState<OverviewData | null>(null);
@@ -33,7 +33,7 @@ export function OverviewPage() {
     return ()=>{live=false};
   }, [selectedGroup, selectedAlliance]);
 
-  if (!selectedGroup) return <div className="page overview-page"><PageHeader title="Operational overview" description="Set up an alliance group before viewing scoped records." /><EmptyState title="No active group" description="Create the first primary alliance to start the evidence record." action={canEdit&&<button className="button button--primary" onClick={() => navigate("/onboarding")}>Start setup</button>} /></div>;
+  if (!selectedGroup) return <div className="page overview-page"><PageHeader title="Operational overview" description="Set up an alliance group before viewing scoped records." /><EmptyState title="No active group" description="Create the first primary alliance to start the evidence record." action={canManage&&<button className="button button--primary" onClick={() => navigate("/onboarding")}>Start setup</button>} /></div>;
 
   const drafts=data?Math.max(0,data.events-data.published_events):null;
   const alliance=data?.alliance;
@@ -55,7 +55,7 @@ export function OverviewPage() {
       {canEdit&&<div className="overview-shortcuts" aria-label="Quick actions">
         <button className="button button--primary" disabled={!selectedAlliance} onClick={()=>navigate("/calendar")}><CalendarDays size={18}/>Calendar<ArrowRight size={16}/></button>
         <button className="button button--secondary" onClick={()=>navigate("/admin?mode=players")}><UserPlus size={18}/>Add player</button>
-        <button className="button button--secondary" onClick={()=>navigate("/admin?mode=access")}><Shield size={18}/>Member access</button>
+        {canManage&&<button className="button button--secondary" onClick={()=>navigate("/admin?mode=access")}><Shield size={18}/>Member access</button>}
       </div>}
 
       {alliance ? <section className="data-panel alliance-intelligence"><SectionHeader title="Alliance intelligence" description="WhiteoutStats · latest available observation" />

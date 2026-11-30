@@ -7,6 +7,7 @@ import { navigate } from "../lib/router";
 export function LoginPage() {
   const { authenticated, login } = useAuth();
   const [password, setPassword] = useState("");
+  const [username,setUsername]=useState("");
   const [visible, setVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -20,7 +21,7 @@ export function LoginPage() {
     setError("");
     setSubmitting(true);
     try {
-      await login(password);
+      await login(password,username.trim()||undefined);
       navigate("/");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Sign-in failed.");
@@ -37,9 +38,11 @@ export function LoginPage() {
         
         <div className="login-panel__copy">
           <h1 id="login-heading">Sign in</h1>
-          <p>Enter your administrator or alliance member password.</p>
+          <p>Use your personal username and password, or leave the username empty for owner or shared member access.</p>
         </div>
         <form onSubmit={submit} className="login-form">
+          <label htmlFor="username">Username (personal account)</label>
+          <input id="username" value={username} onChange={event=>setUsername(event.target.value)} autoComplete="username" maxLength={32} placeholder="Optional for shared access" />
           <label htmlFor="password">Password</label>
           <div className="password-field">
             <input

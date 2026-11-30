@@ -202,7 +202,7 @@ def _require_publication_mode(db,event,payload):
 
 
 def _audit(db, event_id, action):
-    db.execute("INSERT INTO audit_log(action, entity_type, entity_id, actor) VALUES (?, 'event', ?, 'admin')", (action, event_id))
+    db.execute("INSERT INTO audit_log(action, entity_type, entity_id, actor) VALUES (?, 'event', ?,vzn_actor())", (action, event_id))
 
 
 def historical_home_sets(db, group_id, occurred_on):

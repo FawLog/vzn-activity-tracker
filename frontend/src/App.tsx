@@ -10,6 +10,7 @@ import { EventDetailPage } from "./pages/EventDetailPage";
 import { EventsPage } from "./pages/EventsPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { LoginPage } from "./pages/LoginPage";
+import { PersonalAccountPage } from "./pages/PersonalAccountPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { GroupsPage } from "./pages/GroupsPage";
@@ -18,10 +19,11 @@ import { PlayerProfilePage } from "./pages/PlayerProfilePage";
 import { PlayersPage } from "./pages/PlayersPage";
 import { RankingsPage } from "./pages/RankingsPage";
 
-function Protected({ children, adminOnly=false }: { children: ReactNode; adminOnly?:boolean }) {
-  const { authenticated, loading, canEdit } = useAuth();
-  useEffect(() => { if (!loading && !authenticated) navigate("/login"); else if(!loading&&adminOnly&&!canEdit)navigate("/"); }, [authenticated, loading, adminOnly, canEdit]);
-  if (loading || !authenticated || adminOnly&&!canEdit) return <div className="page"><LoadingState label="Verifying access" /></div>;
+function Protected({ children, adminOnly=false,ownerOnly=false,personalOnly=false }: { children: ReactNode; adminOnly?:boolean;ownerOnly?:boolean;personalOnly?:boolean }) {
+  const { authenticated, loading, canEdit,canManage,role } = useAuth();
+  const denied=adminOnly&&!canEdit||ownerOnly&&!canManage||personalOnly&&role!=="officer"&&role!=="analyst";
+  useEffect(() => { if (!loading && !authenticated) navigate("/login"); else if(!loading&&denied)navigate("/"); }, [authenticated, loading, denied]);
+  if (loading || !authenticated || denied) return <div className="page"><LoadingState label="Verifying access" /></div>;
   return children;
 }
 
@@ -41,9 +43,9 @@ export default function App() {
   if (path === "/login") return <LoginPage />;
   let content: ReactNode;
   if (path === "/") content = <Protected><OverviewPage /></Protected>;
-  else if (path === "/onboarding") content = <Protected adminOnly><OnboardingPage /></Protected>;
-  else if (path === "/groups/new") content = <Protected adminOnly><CreateGroupPage /></Protected>;
-  else if (path === "/groups") content = <Protected adminOnly><GroupsPage /></Protected>;
+  else if (path === "/onboarding") content = <Protected ownerOnly><OnboardingPage /></Protected>;
+  else if (path === "/groups/new") content = <Protected ownerOnly><CreateGroupPage /></Protected>;
+  else if (path === "/groups") content = <Protected ownerOnly><GroupsPage /></Protected>;
   else if (path === "/players") content = <Protected><PlayersPage key={search} /></Protected>;
   else if (path.startsWith("/players/")) content = <Protected><PlayerProfilePage fid={decodeURIComponent(path.slice(9))} /></Protected>;
   else if (path === "/calendar") content = <Protected><CalendarPage key={search} /></Protected>;
@@ -52,6 +54,7 @@ export default function App() {
   else if (path === "/activity") content = <Protected><ActivityPage /></Protected>;
   else if (path === "/rankings") content = <Protected><RankingsPage /></Protected>;
   else if (path === "/admin") content = <Protected adminOnly><AdminPage /></Protected>;
+  else if(path==="/account") content=<Protected personalOnly><PersonalAccountPage/></Protected>;
   else content = <NotFoundPage />;
   return <AppShell path={path}>{content}</AppShell>;
 }

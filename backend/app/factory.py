@@ -13,7 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .api.router import create_api_router
 from .config import Settings, load_settings
-from .database import migrate
+from .database import migrate, audit_actor
 from .services.whiteoutstats import WhiteoutStatsScheduler
 from .services.calendar import renew_schedules
 
@@ -60,7 +60,11 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
-        response = await call_next(request)
+        token=audit_actor.set("admin")
+        try:
+            response = await call_next(request)
+        finally:
+            audit_actor.reset(token)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"

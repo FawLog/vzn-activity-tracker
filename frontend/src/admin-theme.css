@@ -3,7 +3,7 @@
 .admin-theme .admin-page { width:min(1440px,100%); min-width:0; padding:24px 24px 40px; }
 .admin-theme .privacy-note { display:flex; align-items:center; gap:12px; padding:14px 16px; margin:0 0 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); color:var(--text-soft); font-size:13px; line-height:1.5; }
 .admin-theme .privacy-note svg { flex-shrink:0; color:var(--cyan); }
-.admin-theme .admin-tabs { width:100%; height:auto; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:8px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); margin:0 0 18px; }
+.admin-theme .admin-tabs { width:100%; height:auto; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:8px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); margin:0 0 18px; }
 .admin-theme .admin-tabs button { display:flex; align-items:center; justify-content:center; gap:8px; min-height:46px; min-width:0; padding:10px 12px; border:1px solid transparent; border-radius:var(--radius); background:transparent; color:var(--text-soft); font-size:13px; font-weight:650; line-height:1.35; }
 .admin-theme .admin-tabs button:last-child { border-right:1px solid transparent; }
 .admin-theme .admin-tabs button svg { flex-shrink:0; }
@@ -54,3 +54,15 @@
   .admin-theme .record-form > .button { width:100%; }
   .admin-theme .record-form .button-row .button { flex-basis:100%; }
 }
+
+.admin-theme .admin-tabs--owner { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.admin-theme .admin-layout--officer { grid-template-columns:minmax(0,1fr); }
+.admin-theme .personal-account-page .admin-editor { max-width:640px; }
+.admin-theme .personal-accounts-list { display:grid; gap:0; padding:0 var(--panel-inset) var(--panel-inset); }
+.admin-theme .personal-accounts-list > div { min-width:0; display:grid; gap:8px; padding:14px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.admin-theme .personal-accounts-list > div > span { color:var(--muted); font-size:13px; }
+.admin-theme .personal-accounts-list .button-row { flex-wrap:wrap; gap:8px; }
+.admin-theme .personal-accounts-list .button { max-width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.admin-theme .personal-accounts-list .record-form { padding:12px 0 0; }
+.admin-theme .personal-accounts-note { margin:0 var(--panel-inset); color:var(--muted); font-size:13px; line-height:1.55; }
+@media(max-width:620px) { .admin-theme .admin-tabs--owner { grid-template-columns:repeat(2,minmax(0,1fr)); } }

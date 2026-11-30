@@ -35,7 +35,7 @@ function toPlayerFilter(selection: AffiliationSelection): PlayerAffiliationFilte
 }
 
 export function PlayersPage() {
-  const {canEdit}=useAuth();
+  const {canEdit,canManage}=useAuth();
   const { selectedGroup, alliances } = useGroupContext();
   const [membershipRefresh,setMembershipRefresh]=useState(0);
   const initialQuery = new URLSearchParams(window.location.search).get("q") ?? "";
@@ -82,7 +82,7 @@ export function PlayersPage() {
     return () => { requestVersion.current++; };
   }, [selectedGroup, submittedQuery, sort, direction, playerFilter,membershipRefresh]);
 
-  if (!selectedGroup) return <div className="page players-page"><EmptyState title="No active group" description="Set up a group before viewing its roster." action={canEdit&&<button className="button button--primary" onClick={() => navigate("/onboarding")}>Start setup</button>} /></div>;
+  if (!selectedGroup) return <div className="page players-page"><EmptyState title="No active group" description="Set up a group before viewing its roster." action={canManage&&<button className="button button--primary" onClick={() => navigate("/onboarding")}>Start setup</button>} /></div>;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

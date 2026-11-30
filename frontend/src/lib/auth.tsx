@@ -5,46 +5,46 @@ import {clearEditorRecovery} from "./draftRecovery";
 interface AuthContextValue {
   authenticated: boolean;
   role: AccessRole|null;
+  username:string|null;
   canEdit: boolean;
+  canManage: boolean;
   loading: boolean;
-  login: (password: string) => Promise<void>;
+  login: (password: string,username?:string) => Promise<void>;
   logout: () => Promise<void>;
+  changePassword:(current:string,next:string)=>Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const validRole=(role:unknown):role is AccessRole=>role==="admin"||role==="member"||role==="officer"||role==="analyst";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<AccessRole|null>(null);
-  const authenticated = role === "admin" || role === "member";
+  const [username,setUsername]=useState<string|null>(null);
+  const authenticated = role!==null;
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    api
-      .csrf()
-      .then((session) => {
-        if (!active) return;
-        setCsrfToken(session.csrf_token);
-        if(session.authenticated&&session.role==="member")clearEditorRecovery();
-        setRole(session.authenticated&&(session.role==="admin"||session.role==="member")?session.role:null);
-      })
-      .catch(() => {
-        if (active) setRole(null);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    api.csrf().then(session=>{
+      if(!active)return;
+      setCsrfToken(session.csrf_token);
+      if(session.authenticated&&(session.role==="member"||session.role==="analyst"))clearEditorRecovery();
+      setRole(session.authenticated&&validRole(session.role)?session.role:null);
+      setUsername(session.authenticated?session.username??null:null);
+    }).catch(()=>{
+      if(active){setRole(null);setUsername(null)}
+    }).finally(()=>{if(active)setLoading(false)});
+    return()=>{active=false};
+  },[]);
 
   useEffect(()=>{
-    if(role!=="member")return;
+    if(!role||role==="admin")return;
     let active=true;
     const expired=()=>{
       if(!active)return;
-      setCsrfToken(null);setRole(null);
+      active=false;
+      clearEditorRecovery();
+      setCsrfToken(null);setRole(null);setUsername(null);
       setLoading(true);
       void api.csrf().then(session=>setCsrfToken(session.csrf_token)).catch(()=>{}).finally(()=>setLoading(false));
     };
@@ -54,29 +54,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      authenticated,
-      role,
-      canEdit: role==="admin",
+      authenticated,role,username,
+      canEdit:role==="admin"||role==="officer",
+      canManage:role==="admin",
       loading,
-      login: async (password: string) => {
-        const result = await api.login(password);
+      login:async(password,loginName)=>{
+        const result=await api.login(password,loginName);
+        if(!validRole(result.role))throw new Error("Unrecognized access role");
+        clearEditorRecovery();
         setCsrfToken(result.csrf_token);
-        if(result.role!=="admin"&&result.role!=="member")throw new Error("Unrecognized access role");
-        if(result.role==="member")clearEditorRecovery();
+        setUsername(result.username??null);
         setRole(result.role);
       },
-      logout: async () => {
+      logout:async()=>{
         await api.logout();
         clearEditorRecovery();
-        setCsrfToken(null);
-        setRole(null);
-        const session = await api.csrf();
+        setCsrfToken(null);setRole(null);setUsername(null);
+        const session=await api.csrf();
+        setCsrfToken(session.csrf_token);
+      },
+      changePassword:async(current,next)=>{
+        await api.changePersonalPassword(current,next);
+        clearEditorRecovery();
+        setCsrfToken(null);setRole(null);setUsername(null);
+        const session=await api.csrf();
         setCsrfToken(session.csrf_token);
       },
     }),
-    [authenticated, role, loading],
+    [authenticated,role,username,loading],
   );
-
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

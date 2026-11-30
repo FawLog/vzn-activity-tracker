@@ -29,7 +29,7 @@ def test_backup_verify_and_restore_preserve_a_consistent_snapshot(tmp_path: Path
 
     backup.restore(backup_path, database_path)
 
-    assert database.migrate(str(database_path)) == 27
+    assert database.migrate(str(database_path)) == 28
     assert player_count(database_path) == 1
     with sqlite3.connect(database_path) as connection:
         restored_player = connection.execute("SELECT fid, nickname FROM players").fetchone()
@@ -124,3 +124,20 @@ def test_failed_verification_never_publishes_partial_backup(tmp_path,monkeypatch
     with pytest.raises(RuntimeError,match="simulated"):
         backup.backup(source,output)
     assert list(output.iterdir())==[]
+
+
+def test_restore_disables_all_named_access_and_preserves_audit(tmp_path):
+    source=tmp_path/"named-source.sqlite3"
+    database.migrate(str(source))
+    with database.transaction(str(source)) as db:
+        db.execute("INSERT INTO alliance_groups(id,name,status) VALUES ('g','Group','active')")
+        db.execute("INSERT INTO officer_accounts(id,username,group_id,role,password_hash,generation) VALUES ('o','officer-one','g','officer','hash','old')")
+        db.execute("""INSERT INTO admin_sessions(token_hash,csrf_token,is_authenticated,created_at,updated_at,expires_at,account_id,account_generation)
+            VALUES ('named','csrf',0,1,1,9999999999,'o','old')""")
+        db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('created','event','event-one','officer:officer-one')")
+    destination=tmp_path/"named-restored.sqlite3"
+    backup.restore(source,destination)
+    with database.connection(str(destination)) as db:
+        assert db.execute("SELECT enabled FROM officer_accounts WHERE id='o'").fetchone()[0]==0
+        assert db.execute("SELECT COUNT(*) FROM admin_sessions WHERE account_id IS NOT NULL").fetchone()[0]==0
+        assert db.execute("SELECT actor FROM audit_log").fetchone()[0]=="officer:officer-one"

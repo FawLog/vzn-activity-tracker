@@ -189,6 +189,7 @@ def update_group(database_path: str, group_id: str, payload: GroupUpdate) -> dic
         if values:
             if values.get("status") == "archived":
                 database.execute("DELETE FROM admin_sessions WHERE member_group_id=?",(group_id,))
+                database.execute("DELETE FROM admin_sessions WHERE account_id IN (SELECT id FROM officer_accounts WHERE group_id=?)",(group_id,))
                 database.execute("DELETE FROM member_access WHERE group_id=?",(group_id,))
             assignments = ", ".join(f"{column} = ?" for column in values)
             database.execute(

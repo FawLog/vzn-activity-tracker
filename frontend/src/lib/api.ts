@@ -51,9 +51,15 @@ export interface OccurrenceWorkspaceState {kind:"bear_trap"|"alliance_mobilizati
 export interface CycleWorkspaceState {kind:"foundry"|"canyon";battle_date:string;event_id:string|null;event_status:"draft"|"published"|null;slots:{key:"legion_1"|"legion_2";occurrence_id:string|null;starts_at:string|null;linked:boolean;cancelled:boolean;session_id:string|null}[];revisions:Record<string,number>}
 export interface CalendarEventLinkState {linked:(Pick<EventRecord,"id"|"event_type"|"occurred_on"|"status"|"alliance_id">&{session_id?:string|null;session_key?:string|null;started_at?:string|null})|null;sessions:CalendarSessionCandidate[];items:Pick<EventRecord,"id"|"event_type"|"occurred_on"|"status"|"alliance_id">[];eligible:boolean;truncated:boolean;revision:number;review?:CalendarReview|null;entry_cycle_date?:string|null;entry_session_key?:string|null;group_members?:{id:string;alliance_id:string;starts_at:string;precision:string;entry_session_key:string;confidence:string;schedule_status:string;tag:string;linked:number}[]}
 export interface CalendarDraftPayload {revision:number;confirmed:true;event_id?:string;cycle_date?:string;session_key?:string}
-export type AccessRole = "admin" | "member";
+export type AccessRole = "admin" | "member" | "officer" | "analyst";
+export type PersonalAccount = {id:string;username:string;group_id:string;role:"officer"|"analyst";enabled:number;created_at:string;updated_at:string};
 export type MemberAccess = {enabled:boolean;group_id:string|null};
 export const api = {
+  accounts:()=>request<{items:PersonalAccount[]}>("/api/v1/admin/accounts"),
+  createAccount:(payload:{username:string;group_id:string;role:PersonalAccount["role"];password:string})=>request<PersonalAccount>("/api/v1/admin/accounts",{method:"POST",body:JSON.stringify(payload)}),
+  resetAccount:(id:string,password:string)=>request<PersonalAccount>(`/api/v1/admin/accounts/${encodeURIComponent(id)}/password`,{method:"PUT",body:JSON.stringify({password})}),
+  disableAccount:(id:string)=>request<PersonalAccount>(`/api/v1/admin/accounts/${encodeURIComponent(id)}/disable`,{method:"POST"}),
+  changePersonalPassword:(current_password:string,new_password:string)=>request<void>("/api/v1/auth/password",{method:"POST",body:JSON.stringify({current_password,new_password})}),
   memberAccess:()=>request<MemberAccess>("/api/v1/admin/member-access"),
   setMemberAccess:(group_id:string,password:string)=>request<MemberAccess>("/api/v1/admin/member-access",{method:"PUT",body:JSON.stringify({group_id,password})}),
   disableMemberAccess:()=>request<MemberAccess>("/api/v1/admin/member-access",{method:"DELETE"}),
@@ -93,11 +99,11 @@ export const api = {
   playerActivity: (groupId:string,fid:string,start:string,end:string) => request<AnalyticsReport>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}/activity?`+new URLSearchParams({start,end})),
   ocrStatus: () => request<{configured:boolean;provider:string;max_image_bytes:number}>("/api/v1/ocr/status"),
   ocrPreview: (groupId:string,eventId:string,sessionId:string,image:Blob) => request<OcrPreview>(`/api/v1/groups/${encodeURIComponent(groupId)}/events/${encodeURIComponent(eventId)}/sessions/${encodeURIComponent(sessionId)}/ocr/preview`, {method:"POST",headers:{"Content-Type":image.type},body:image}),
-  csrf: () => request<{ csrf_token: string; authenticated: boolean; role: AccessRole|null }>("/api/v1/auth/csrf"),
-  login: (password: string) =>
-    request<{ csrf_token: string; authenticated: true; role: AccessRole }>("/api/v1/auth/login", {
+  csrf: () => request<{ csrf_token: string; authenticated: boolean; role: AccessRole|null; username?:string|null }>("/api/v1/auth/csrf"),
+  login: (password: string,username?:string) =>
+    request<{ csrf_token: string; authenticated: true; role: AccessRole; username?:string|null }>("/api/v1/auth/login", {
       method: "POST",
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ password,...(username?{username}: {}) }),
     }),
   logout: () => request<void>("/api/v1/auth/logout", { method: "POST" }),
   onboarding: () => request<{ required: boolean; group_count: number; unassigned_legacy_events: number }>("/api/v1/onboarding"),

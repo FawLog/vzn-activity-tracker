@@ -30,10 +30,11 @@ const navItems = [
   { href: "/events", label: "Event history", icon: History },
   { href: "/groups", label: "Groups", icon: Layers },
   { href: "/admin", label: "Admin", icon: Settings },
+  { href: "/account", label: "My account", icon: Settings },
 ];
 
 export function AppShell({ path, children }: { path: string; children: ReactNode }) {
-  const { authenticated, logout, canEdit, role } = useAuth();
+  const { authenticated, logout, canEdit, canManage, role } = useAuth();
   const { groups, selectedGroup, primaryAlliance, selectGroup, loading } = useGroupContext();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -67,7 +68,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
   };
 
   return (
-    <div className={`app-shell${path==="/"?" overview-theme":path==="/calendar"?" calendar-theme":path==="/players"||path.startsWith("/players/")?" players-theme":path==="/activity"?" activity-theme":path==="/rankings"?" rankings-theme":path==="/events"||path.startsWith("/events/")?" events-theme":path==="/groups"||path==="/groups/new"||path==="/onboarding"?" groups-theme":path==="/admin"?" admin-theme":""}`}>
+    <div className={`app-shell${path==="/"?" overview-theme":path==="/calendar"?" calendar-theme":path==="/players"||path.startsWith("/players/")?" players-theme":path==="/activity"?" activity-theme":path==="/rankings"?" rankings-theme":path==="/events"||path.startsWith("/events/")?" events-theme":path==="/groups"||path==="/groups/new"||path==="/onboarding"?" groups-theme":path==="/admin"||path==="/account"?" admin-theme":""}`}>
       <aside className={`sidebar${mobileOpen ? " sidebar--open" : ""}`}>
         <div className="sidebar__mobile-head">
           <Brand />
@@ -78,7 +79,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
         <div className="sidebar__brand"><Brand /></div>
         <div className="sidebar__rule" />
         <nav aria-label="Primary navigation">
-          {navItems.filter(item=>canEdit||!["/admin","/groups"].includes(item.href)).map(({ href, label, icon: Icon }) => {
+          {navItems.filter(item=>item.href==="/groups"?canManage:item.href==="/admin"?canEdit:item.href==="/account"?role==="officer"||role==="analyst":true).map(({ href, label, icon: Icon }) => {
             const selected = href === "/" ? path === "/" : path.startsWith(href);
             return (
               <button
@@ -114,7 +115,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
             </div>
           ) : <div className="topbar__spacer" />}
           <div className="topbar__actions">
-            {role==="member"&&<span className="member-access-label">Read-only</span>}
+            {(role==="member"||role==="analyst")&&<span className="member-access-label">Read-only</span>}
             {authenticated ? (
               <button className="utility-button" onClick={signOut}><LogOut size={17} />Sign out</button>
             ) : (
@@ -125,7 +126,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
         <main className="main-content">{path==="/calendar"||path==="/groups"||path==="/admin"||path.startsWith("/events/")||path.startsWith("/players/")?<Fragment key={selectedGroup?.id??""}>{children}</Fragment>:children}</main>
         <footer className="statusbar">
           <span>Alliance workspace</span>
-          {authenticated && canEdit && <ProductionVersion />}
+          {authenticated && canManage && <ProductionVersion />}
           <span className="statusbar__note">Verified records only · no inferred absences</span>
         </footer>
       </div>

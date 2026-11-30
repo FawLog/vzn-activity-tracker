@@ -29,6 +29,7 @@ class EventStatus(StrEnum):
 
 class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=512)
+    username: str | None = Field(default=None,min_length=3,max_length=32,pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$")
 
 
 class PlayerCreate(BaseModel):

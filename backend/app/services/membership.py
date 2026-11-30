@@ -213,6 +213,6 @@ def decide(path,group_id,fid,payload):
         if action in ("change","resume"):
             db.execute("""UPDATE player_alliance_transitions SET classification='disputed',classified_at=?,updated_at=CURRENT_TIMESTAMP
                 WHERE group_id=? AND player_fid=? AND classification='temporary_pending'""",(now,group_id,fid))
-        db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES (?,?,?,'admin')",
+        db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES (?,?,?,vzn_actor())",
             ("membership_"+action,"player_alliance_transition",transition))
         return _state(db,group_id,fid,scope)

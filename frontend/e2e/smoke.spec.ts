@@ -284,13 +284,18 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.route("**/api/v1/groups/*/players/e2e-roster-fid", async route => {
     const response = await route.fetch();
     const body = await response.json();
-    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", stat_history: [{ power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", source_observed_at: "2026-11-25T12:00:00Z", alliance_id: "test" }], membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
+    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", observed_alliance_name: "Academy", stat_history: [{ power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", source_observed_at: "2026-11-25T12:00:00Z", alliance_id: "test" }], membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
     await route.fulfill({ response, json: body });
   });
   await rosterPlayer.click();
   await expect(page.getByRole("heading", { name: "Roster Scout" })).toBeVisible();
   await expect.poll(() => page.locator(".profile-avatar img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-  await expect(page.locator(".profile-stats > div")).toHaveCount(6);
+  await expect(page.locator(".profile-stats > div")).toHaveCount(7);
+  const profileStats=page.locator(".profile-stats");
+  await expect(profileStats.locator("small")).toHaveText(["Power","Kills","Furnace","Alliance rank","State","Home alliance","Observed alliance"]);
+  await expect(profileStats.locator(":scope > div").filter({has:page.getByText("Home alliance",{exact:true})}).locator("strong")).toHaveText("ValiantZenith");
+  await expect(profileStats.locator(":scope > div").filter({has:page.getByText("Observed alliance",{exact:true})}).locator("strong")).toHaveText("Academy");
+  await expect(page.locator(".profile-identity p")).toHaveText("ValiantZenith");
   await expect(page.locator(".app-shell.players-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
   await expect(page.locator(".profile-header")).toHaveCSS("border-radius","16px");
   await expect(page.locator(".player-game-panel")).toHaveCSS("background-color","rgb(29, 29, 29)");

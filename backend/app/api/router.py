@@ -895,7 +895,7 @@ def create_api_router(settings: Settings) -> APIRouter:
         except ValueError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
 
-    @router.post("/groups/{group_id}/events/{event_id}/publish")
+    @router.post("/groups/{group_id}/events/{event_id}/publish", deprecated=True)
     async def publish_event(request: Request, group_id: str, event_id: str, bear_cycle_complete: bool = False, completion: event_editor.CompletionReview | None = None):
         require_csrf(request, require_admin(request, settings))
         try:

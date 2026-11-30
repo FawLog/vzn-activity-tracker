@@ -1377,6 +1377,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByText("Draft saved.",{exact:true})).toBeVisible();
   await expect(page.getByLabel("Paste player list")).toHaveValue("unknown-fid\t1");
   await page.getByRole("button",{name:"Clear pasted list",exact:true}).click();
+  await page.route("**/api/v1/ocr/status",route=>route.fulfill({json:{configured:true,provider:"google_vision",max_image_bytes:5000000}}));
   await page.reload();
   await expect(page.getByLabel("Roster Scout Personal points")).toHaveValue("4500000000");
   const legionEvidence=page.getByRole("group",{name:"Legion evidence"});
@@ -1386,7 +1387,19 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const battlePublication=page.getByRole("region",{name:"Battle publication",exact:true});
   await expect(page.getByRole("group",{name:"Battle evidence blocks"}).getByRole("button")).toHaveCount(4);
   await expect(battlePublication.getByRole("radio",{name:"Publish recorded results",exact:true})).toBeChecked();
-  await expect(battlePublication.getByRole("button",{name:"Publish recorded results",exact:true})).toBeEnabled();
+  const publishRecorded=battlePublication.getByRole("button",{name:"Publish recorded results",exact:true});
+  await expect(publishRecorded).toBeEnabled();
+  await expect(registrationImport.getByRole("button",{name:"Upload registration screenshots"})).toBeEnabled();
+  await registrationImport.locator("input[type=file]").setInputFiles({name:"pending-registration.png",mimeType:"image/png",buffer:raster});
+  await expect(publishRecorded).toBeDisabled();
+  await page.getByRole("button",{name:"Legion 1 · Battle results",exact:true}).click();
+  await expect(registrationImport).toBeHidden();
+  await expect(publishRecorded).toBeDisabled();
+  await expect(page.getByText("Publication blocked: import or clear pending screenshots in every evidence block.",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Legion 1 · Registration",exact:true}).click();
+  await registrationImport.getByRole("button",{name:"Clear screenshots",exact:true}).click();
+  await expect(publishRecorded).toBeEnabled();
+  await page.unroute("**/api/v1/ocr/status");
   await battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true}).check();
   await expect(battlePublication.getByRole("button",{name:"Confirm & publish",exact:true})).toBeDisabled();
   await expect(page.getByRole("button",{name:"Review completeness",exact:true})).toHaveCount(0);

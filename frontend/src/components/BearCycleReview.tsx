@@ -11,10 +11,12 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  const [reviewed,setReviewed]=useState<Record<string,string>>(()=>Object.fromEntries(prior.filter(r=>r.home_alliance_id&&!known[r.fid]&&!conflicts.has(r.fid)).map(r=>[r.fid,r.home_alliance_id!])));
  const homes={...reviewed,...known};
  const present=new Set(event.sessions.flatMap(s=>s.rows.filter(bearPresent).map(r=>r.fid)));
- const [roster,setRoster]=useState<string[]>(()=>[...new Set([...prior.filter(r=>r.roster_member).map(r=>r.fid),...candidates.filter(p=>known[p.fid]===allianceId||!known[p.fid]&&p.group_status==="active"&&p.primary_alliance_id===allianceId).map(p=>p.fid)])].filter(f=>!conflicts.has(f)&&(!homes[f]||homes[f]===allianceId)));
+ const previouslyComplete=event.previous_publication?.mode==="complete";
+ const priorRoster=event.previous_publication?.roster??prior.filter(r=>r.roster_member).map(r=>r.fid);
+ const [roster,setRoster]=useState<string[]>(()=>[...new Set(previouslyComplete&&priorRoster.length?priorRoster:[...priorRoster,...candidates.filter(p=>known[p.fid]===allianceId||!known[p.fid]&&p.group_status==="active"&&p.primary_alliance_id===allianceId).map(p=>p.fid)].filter(f=>!conflicts.has(f)&&(!homes[f]||homes[f]===allianceId)))]);
  const [excused,setExcused]=useState(prior.filter(r=>r.outcome==="excused").map(r=>r.fid));
  const [noDuty,setNoDuty]=useState(prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid));
- const [mode,setMode]=useState<"partial"|"complete">("partial");
+ const [mode,setMode]=useState<"partial"|"complete">(previouslyComplete?"complete":"partial");
  const [expectedInput,setExpectedInput]=useState(plan.expected_keys.map(k=>k.slice(5)).join(", "));
  const [adjustExpected,setAdjustExpected]=useState(false);
  const [selected,setSelected]=useState<string[]>([]);
@@ -48,14 +50,15 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  };
  const issues=bearPlanIssues(plan,event.sessions,expected);
  if(!roster.length)issues.push("Review a nonempty primary roster.");
- if(roster.some(f=>homes[f]!==allianceId))issues.push("Confirm primary home or remove every uncertain roster member.");
+ if(roster.some(f=>homes[f]!==allianceId||conflicts.has(f)))issues.push("Confirm primary home or remove every uncertain or conflicting roster member.");
+ if([...excused,...noDuty].some(f=>roster.includes(f)&&present.has(f)))issues.push("Recorded attendance conflicts with a prior exception. Review the exceptions.");
  if(summary.unresolved.length)issues.push("Resolve historical home for every recorded participant.");
  const rawIssues=summary.conflicts.length?"Positive evidence conflicts with a recorded exception: "+summary.conflicts.map(name).join(", ")+". Correct the session first.":"";
  const ready=!!summary.present.size&&!rawIssues&&(mode==="partial"||!issues.length);
  const publishedHomes=Object.fromEntries([...relevant].filter(f=>homes[f]&&!conflicts.has(f)).map(f=>[f,homes[f]]));
  const publish=()=>{
   if(disabled||!ready)return;
-  onPublish({mode,revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),plan_revisions:plan.revisions,home_alliances:publishedHomes,...(mode==="complete"?{expected_keys:expected!,roster,excused:summary.exceptions,no_duty:summary.ineligible}:{})});
+  onPublish({mode,...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),plan_revisions:plan.revisions,home_alliances:publishedHomes,...(mode==="complete"?{expected_keys:expected!,roster,excused:summary.exceptions,no_duty:summary.ineligible}:{})});
  };
  const planRows=[...new Set([...plan.expected_keys,...plan.slots.map(s=>s.key),...event.sessions.map(s=>s.session_key),...(expected??[])])].sort((a,b)=>Number(a.slice(5))-Number(b.slice(5)));
  const rosterRows=ordered([...new Set([...roster,...candidates.filter(p=>query.trim()&&(!known[p.fid]||known[p.fid]===allianceId)&&!conflicts.has(p.fid)&&(!homes[p.fid]||homes[p.fid]===allianceId)&&((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase())).map(p=>p.fid)])]).filter(f=>!query.trim()||(name(f)+" "+f).toLowerCase().includes(query.toLowerCase()));
@@ -74,7 +77,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
   <fieldset disabled={disabled}>
    <legend>Publication</legend>
    <label><input type="radio" name="bear-publication" checked={mode==="partial"} onChange={()=>setMode("partial")}/> Publish recorded attendance</label>
-   <p>Unknown homes stay excluded. Missing attendance remains unknown, even when some trap results are available.</p>
+   <p>{previouslyComplete&&mode==="partial"?"This removes the previous complete-cycle claim. ":""}Unknown homes stay excluded. Missing attendance remains unknown, even when some trap results are available.</p>
    <label><input type="radio" name="bear-publication" checked={mode==="complete"} onChange={()=>setMode("complete")}/> Finalize complete cycle</label>
    <p>Only complete publication can mark absent players.</p>
   </fieldset>
@@ -99,7 +102,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
    <p>Confirm the actual event-date roster, not today's roster. Remove players who were not eligible for this cycle.</p>
    <label>Find roster player<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nickname or FID"/></label>
    <div className="table-wrap"><table><thead><tr><th>Player</th><th>Event roster</th><th>Excused</th><th>No duty</th></tr></thead><tbody>
-    {rosterRows.map(f=><tr key={f}><td>{name(f)}<small className="table-subline">{homes[f]?homeName(homes[f]):"Unknown home"}</small></td><td><input type="checkbox" aria-label={name(f)+" in event roster"} checked={roster.includes(f)} disabled={disabled} onChange={e=>toggleRoster(f,e.target.checked)}/></td><td><input type="checkbox" aria-label={name(f)+" excused"} checked={excused.includes(f)} disabled={disabled||!roster.includes(f)||present.has(f)} onChange={e=>{setExcused(old=>e.target.checked?[...new Set([...old,f])]:old.filter(x=>x!==f));setNoDuty(old=>old.filter(x=>x!==f))}}/></td><td><input type="checkbox" aria-label={name(f)+" no duty"} checked={noDuty.includes(f)} disabled={disabled||!roster.includes(f)||present.has(f)} onChange={e=>{setNoDuty(old=>e.target.checked?[...new Set([...old,f])]:old.filter(x=>x!==f));setExcused(old=>old.filter(x=>x!==f))}}/></td></tr>)}
+    {rosterRows.map(f=><tr key={f}><td>{name(f)}<small className="table-subline">{homes[f]?homeName(homes[f]):"Unknown home"}</small></td><td><input type="checkbox" aria-label={name(f)+" in event roster"} checked={roster.includes(f)} disabled={disabled} onChange={e=>toggleRoster(f,e.target.checked)}/></td><td><input type="checkbox" aria-label={name(f)+" excused"} checked={excused.includes(f)} disabled={disabled||!roster.includes(f)||present.has(f)&&!excused.includes(f)} onChange={e=>{setExcused(old=>e.target.checked?[...new Set([...old,f])]:old.filter(x=>x!==f));setNoDuty(old=>old.filter(x=>x!==f))}}/></td><td><input type="checkbox" aria-label={name(f)+" no duty"} checked={noDuty.includes(f)} disabled={disabled||!roster.includes(f)||present.has(f)&&!noDuty.includes(f)} onChange={e=>{setNoDuty(old=>e.target.checked?[...new Set([...old,f])]:old.filter(x=>x!==f));setExcused(old=>old.filter(x=>x!==f))}}/></td></tr>)}
    </tbody></table></div>
    <p>Would be absent: {ordered(summary.absent).map(name).join(", ")||"None"}</p>
   </details>}

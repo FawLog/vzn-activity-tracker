@@ -110,9 +110,10 @@ def test_managed_analytics_preserves_history_and_filters_conflicting_legacy_rost
             {"fid":fid,"nickname":fid,"attendance":"confirmed_present","metrics":{"damage":100}}
             for fid in ("visitor","former","academy","unknown","reviewed")
         ]))
-    event_editor.publish(settings.database_path,gid,eid)
     with transaction(settings.database_path) as db:
-        # Simulate previously saved review evidence, including one erroneous
+        # Simulate a historical published event and previously saved review evidence.
+        db.execute("UPDATE events SET status='published' WHERE id=?",(eid,))
+        # Include one erroneous
         # primary attribution for a known academy member. Never rewrite it.
         db.execute("INSERT INTO event_completion_reviews(event_id) VALUES (?)",(eid,))
         for fid in ("visitor","former","academy","reviewed"):

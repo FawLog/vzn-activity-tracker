@@ -185,13 +185,16 @@ export interface BearPlan {
   expected_keys:string[];missing_forecasts:string[];revisions:Record<string,number>;
 }
 export interface LegionPublication {
+  allow_downgrade?:boolean;
   mode:"partial"|"complete";revisions:Record<string,number>;roster?:string[];
   excused?:string[];no_duty?:string[];empty_rankings?:string[];
 }
 export interface BearPublication {
+  allow_downgrade?:boolean;
   mode:"partial"|"complete";revisions:Record<string,number>;plan_revisions:Record<string,number>;
   expected_keys?:string[];roster?:string[];home_alliances:Record<string,string>;excused?:string[];no_duty?:string[];
 }
 export interface ManualEvent {
+  previous_publication?:{mode:"partial"|"complete";roster:string[];expected_registered:number|null};
   event_id: string; event_type: string; status: EventStatus; sessions: ManualSession[]; bear_cycle_complete?: boolean; completion?: {fid:string;nickname:string;outcome:string;roster_member:number;home_alliance_id?:string|null}[]; historical_homes?:Record<string,string>; historical_conflicts?:string[]; bear_plan?:BearPlan;
 }

@@ -37,7 +37,7 @@ export function removeRecovery(scope:RecoveryScope,storage?:Storage):boolean{
  try{(storage??sessionStorage).removeItem(key(scope));return true}catch{return false}
 }
 export function clearEditorRecovery(){
- try{for(let i=sessionStorage.length-1;i>=0;i--){const k=sessionStorage.key(i);if(k?.startsWith(PREFIX))sessionStorage.removeItem(k)}}catch{/* unavailable storage */}
+ try{for(let i=sessionStorage.length-1;i>=0;i--){const k=sessionStorage.key(i);if(k&&(k.startsWith(PREFIX)||k.startsWith("vzn-review-recovery:v1:")))sessionStorage.removeItem(k)}}catch{/* unavailable storage */}
 }
 export function recoveryMatches(value:DraftRecovery,scope:RecoveryScope,event:ManualEvent):boolean{
  if(!sameScope(value.scope,scope)||event.status!=="draft"||event.event_id!==scope.eventId||event.event_type!==scope.eventType)return false;

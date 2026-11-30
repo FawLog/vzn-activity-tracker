@@ -1,19 +1,22 @@
 import {useEffect,useRef,useState} from "react";
+import {useReviewCheckpoint,reviewStorageScope,type LegionReviewDraft} from "../lib/reviewCheckpoint";
+import {ReviewRecoveryNotice} from "./ReviewRecoveryNotice";
 import {useNavigationGuard} from "../lib/navigation-guard";
 import type {LegionPublication,ManualEvent,Player} from "../lib/types";
 import {legionCyclePreview,legionReview} from "../lib/foundryRegistration";
 
-export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,disabled,hasUnsavedChanges,publicationError,onEditLegion,onPublish,reviewScope,onReviewDirty}:{event:ManualEvent;candidates:Player[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges?:boolean;publicationError?:string;onEditLegion:(id:string,stage:"registration"|"results")=>void;onPublish:(payload:LegionPublication)=>void;reviewScope:string;onReviewDirty:(dirty:boolean)=>void}){
+export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,disabled:parentDisabled,hasUnsavedChanges,publicationError,onEditLegion,onPublish,reviewScope,onReviewDirty}:{event:ManualEvent;candidates:Player[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges?:boolean;publicationError?:string;onEditLegion:(id:string,stage:"registration"|"results")=>void;onPublish:(payload:LegionPublication)=>void;reviewScope:string;onReviewDirty:(dirty:boolean)=>void}){
  const historical=event.historical_homes??{};
  const conflicts=new Set(event.historical_conflicts??[]);
- const allowed=(fid:string)=>!conflicts.has(fid)&&(!historical[fid]||historical[fid]===allianceId);
+ const allowed=(fid:string)=>candidates.some(p=>p.fid===fid)&&!conflicts.has(fid)&&(!historical[fid]||historical[fid]===allianceId);
  const prior=event.completion??[];
  const suggested=candidates.filter(p=>allowed(p.fid)&&(historical[p.fid]===allianceId||p.group_status==="active"&&p.primary_alliance_id===allianceId)).map(p=>p.fid);
  const selected=new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered").map(r=>r.fid)));
  const present=new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.metrics.personal_points>0).map(r=>r.fid)));
  const previouslyComplete=event.previous_publication?.mode==="complete";
  const priorRoster=event.previous_publication?.roster??prior.filter(r=>r.roster_member).map(r=>r.fid);
- const [roster,setRoster]=useState(()=>[...new Set(previouslyComplete&&priorRoster.length?priorRoster:[...(prior.length?priorRoster:suggested),...selected].filter(allowed))]);
+ const defaults:LegionReviewDraft={roster:[...new Set(previouslyComplete&&priorRoster.length?priorRoster:[...(prior.length?priorRoster:suggested),...selected].filter(allowed))],excused:prior.filter(r=>r.outcome==="excused").map(r=>r.fid),noDuty:prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid),mode:previouslyComplete?"complete":"partial",emptyRankings:{}};
+ const [roster,setRoster]=useState(defaults.roster);
  const [excused,setExcused]=useState(prior.filter(r=>r.outcome==="excused").map(r=>r.fid));
  const [noDuty,setNoDuty]=useState(prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid));
  const [mode,setMode]=useState<"partial"|"complete">(previouslyComplete?"complete":"partial");
@@ -21,9 +24,15 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const emptyConfirmed=(id:string)=>event.sessions.some(s=>s.id===id&&s.revision===emptyRankings[id]);
  const obsolete=Object.keys(emptyRankings).some(id=>!emptyConfirmed(id));
  const [query,setQuery]=useState("");
- const fingerprint=JSON.stringify({roster,excused,noDuty,emptyRankings,mode});
+ const choices:LegionReviewDraft={roster,excused,noDuty,emptyRankings,mode};
+ const fingerprint=JSON.stringify(choices);
  const initial=useRef(fingerprint);
- const reviewDirty=initial.current!==fingerprint;
+ const dirty=initial.current!==fingerprint;
+ const checkpoint=useReviewCheckpoint(reviewStorageScope(reviewScope,allianceId,occurredOn),"legions",event,choices,dirty);
+ const disabled=parentDisabled||!!checkpoint.pending;
+ const reviewDirty=dirty||!!checkpoint.pending;
+ const applyChoices=(v:LegionReviewDraft)=>{setRoster(v.roster);setExcused(v.excused);setNoDuty(v.noDuty);setMode(v.mode);setEmptyRankings(v.emptyRankings)};
+ const resetChoices=()=>{initial.current=JSON.stringify({roster:defaults.roster,excused:defaults.excused,noDuty:defaults.noDuty,emptyRankings:defaults.emptyRankings,mode:defaults.mode});checkpoint.discard();applyChoices(defaults)};
  useNavigationGuard(reviewDirty,false,reviewScope);
  useEffect(()=>{onReviewDirty(reviewDirty);return ()=>onReviewDirty(false)},[reviewDirty,onReviewDirty]);
  const name=(fid:string)=>candidates.find(p=>p.fid===fid)?.nickname??fid;
@@ -39,9 +48,10 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const partialReady=event.sessions.some(s=>event.event_type==="foundry"?(!!s.foundry_details?.outcome||s.rows.some(r=>r.metrics.personal_points!==undefined)):(s.attendance_complete||s.rows.some(r=>r.metrics.personal_points>0||r.attendance==="confirmed_present")));
  const summary=legionCyclePreview(event.sessions,roster,exceptions,ineligible,allianceId,historical,mode==="complete"&&fullReady,[...conflicts]);
  const previewReady=mode==="complete"&&fullReady;
- const publish=()=>onPublish({mode,...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyConfirmed(l.session.id)).map(l=>l.session!.id)}:{})});
+ const publish=()=>{if(disabled||(mode==="complete"?!fullReady:!partialReady))return;onPublish({mode,...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyConfirmed(l.session.id)).map(l=>l.session!.id)}:{})})};
  const rosterRows=candidates.filter(p=>(allowed(p.fid)||eligible.has(p.fid))&&(query.trim()?((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase()):eligible.has(p.fid))).sort((a,b)=>(a.nickname??a.fid).localeCompare(b.nickname??b.fid));
  return <section className="manual-review legion-publication" aria-label="Battle publication">
+   <ReviewRecoveryNotice pending={!!checkpoint.pending} stale={checkpoint.stale} warning={checkpoint.warning} disabled={parentDisabled} dirty={dirty} onRestore={()=>{const v=checkpoint.restore();if(v)applyChoices({...v,emptyRankings:checkpoint.stale?{}:v.emptyRankings})}} onDiscard={()=>{checkpoint.discard()}} onReset={resetChoices}/>
    <h3>Review &amp; publish</h3>
    <p>Check both legions and the event-date roster ({occurredOn}). A proposed current roster is not historical proof.</p>
    <div className="legion-evidence-list" role="group" aria-label="Legion evidence">{legions.map(l=><div className="legion-evidence-row" key={l.key}>

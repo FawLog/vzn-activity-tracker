@@ -1,9 +1,11 @@
 import {useEffect,useRef,useState} from "react";
+import {useReviewCheckpoint,reviewStorageScope,type BearReviewDraft} from "../lib/reviewCheckpoint";
+import {ReviewRecoveryNotice} from "./ReviewRecoveryNotice";
 import {useNavigationGuard} from "../lib/navigation-guard";
 import type {Alliance,BearPublication,ManualEvent,Player} from "../lib/types";
 import {bearCycleSummary,bearPlanIssues,bearPresent,parseExpectedTraps,trapLabel} from "../lib/bearCycle";
 
-export function BearCycleReview({event,candidates,alliances,allianceId,occurredOn,disabled,hasUnsavedChanges,onPublish,reviewScope,onReviewDirty}:{event:ManualEvent;candidates:Player[];alliances:Alliance[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges:boolean;onPublish:(payload:BearPublication)=>void;reviewScope:string;onReviewDirty:(dirty:boolean)=>void}){
+export function BearCycleReview({event,candidates,alliances,allianceId,occurredOn,disabled:parentDisabled,hasUnsavedChanges,onPublish,reviewScope,onReviewDirty}:{event:ManualEvent;candidates:Player[];alliances:Alliance[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges:boolean;onPublish:(payload:BearPublication)=>void;reviewScope:string;onReviewDirty:(dirty:boolean)=>void}){
  const plan=event.bear_plan!;
  const known=Object.fromEntries(Object.entries(event.historical_homes??{}).filter(([,h])=>!!h));
  const conflicts=new Set(event.historical_conflicts??[]);
@@ -14,7 +16,10 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  const present=new Set(event.sessions.flatMap(s=>s.rows.filter(bearPresent).map(r=>r.fid)));
  const previouslyComplete=event.previous_publication?.mode==="complete";
  const priorRoster=event.previous_publication?.roster??prior.filter(r=>r.roster_member).map(r=>r.fid);
- const [roster,setRoster]=useState<string[]>(()=>[...new Set(previouslyComplete&&priorRoster.length?priorRoster:[...priorRoster,...candidates.filter(p=>known[p.fid]===allianceId||!known[p.fid]&&p.group_status==="active"&&p.primary_alliance_id===allianceId).map(p=>p.fid)].filter(f=>!conflicts.has(f)&&(!homes[f]||homes[f]===allianceId)))]);
+ const defaultReviewed=Object.fromEntries(prior.filter(r=>r.home_alliance_id&&!known[r.fid]&&!conflicts.has(r.fid)).map(r=>[r.fid,r.home_alliance_id!]));
+ const defaultHomes={...defaultReviewed,...known};
+ const defaults:BearReviewDraft={reviewed:defaultReviewed,roster:[...new Set(previouslyComplete&&priorRoster.length?priorRoster:[...priorRoster,...candidates.filter(p=>known[p.fid]===allianceId||!known[p.fid]&&p.group_status==="active"&&p.primary_alliance_id===allianceId).map(p=>p.fid)].filter(f=>!conflicts.has(f)&&(!defaultHomes[f]||defaultHomes[f]===allianceId)))],excused:prior.filter(r=>r.outcome==="excused").map(r=>r.fid),noDuty:prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid),mode:previouslyComplete?"complete":"partial",adjustExpected:false,expectedInput:plan.expected_keys.map(k=>k.slice(5)).join(", ")};
+ const [roster,setRoster]=useState<string[]>(defaults.roster);
  const [excused,setExcused]=useState(prior.filter(r=>r.outcome==="excused").map(r=>r.fid));
  const [noDuty,setNoDuty]=useState(prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid));
  const [mode,setMode]=useState<"partial"|"complete">(previouslyComplete?"complete":"partial");
@@ -32,9 +37,15 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  const needsReview=ordered([...relevant].filter(f=>!known[f]));
  const assignable=needsReview.filter(f=>!conflicts.has(f));
  const selectedValid=selected.filter(f=>assignable.includes(f));
- const fingerprint=JSON.stringify({reviewed,roster,excused,noDuty,adjustExpected,expectedInput,mode});
+ const choices:BearReviewDraft={reviewed,roster,excused,noDuty,adjustExpected,expectedInput,mode};
+ const fingerprint=JSON.stringify(choices);
  const initial=useRef(fingerprint);
- const reviewDirty=initial.current!==fingerprint;
+ const dirty=initial.current!==fingerprint;
+ const checkpoint=useReviewCheckpoint(reviewStorageScope(reviewScope,allianceId,occurredOn),"bear",event,choices,dirty);
+ const disabled=parentDisabled||!!checkpoint.pending;
+ const reviewDirty=dirty||!!checkpoint.pending;
+ const applyChoices=(v:BearReviewDraft)=>{setReviewed(v.reviewed);setRoster(v.roster);setExcused(v.excused);setNoDuty(v.noDuty);setMode(v.mode);setAdjustExpected(v.adjustExpected);setExpectedInput(v.expectedInput)};
+ const resetChoices=()=>{initial.current=JSON.stringify({reviewed:defaults.reviewed,roster:defaults.roster,excused:defaults.excused,noDuty:defaults.noDuty,adjustExpected:defaults.adjustExpected,expectedInput:defaults.expectedInput,mode:defaults.mode});checkpoint.discard();applyChoices(defaults)};
  useNavigationGuard(reviewDirty,false,reviewScope);
  useEffect(()=>{onReviewDirty(reviewDirty);return ()=>onReviewDirty(false)},[reviewDirty,onReviewDirty]);
  const setHome=(ids:string[],home:string)=>{
@@ -53,7 +64,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  };
  const issues=bearPlanIssues(plan,event.sessions,expected);
  if(!roster.length)issues.push("Review a nonempty primary roster.");
- if(roster.some(f=>homes[f]!==allianceId||conflicts.has(f)))issues.push("Confirm primary home or remove every uncertain or conflicting roster member.");
+ if(roster.some(f=>homes[f]!==allianceId||conflicts.has(f)||!candidates.some(p=>p.fid===f)))issues.push("Confirm primary home or remove every uncertain or conflicting roster member.");
  if([...excused,...noDuty].some(f=>roster.includes(f)&&present.has(f)))issues.push("Recorded attendance conflicts with a prior exception. Review the exceptions.");
  if(summary.unresolved.length)issues.push("Resolve historical home for every recorded participant.");
  const rawIssues=summary.conflicts.length?"Positive evidence conflicts with a recorded exception: "+summary.conflicts.map(name).join(", ")+". Correct the session first.":"";
@@ -68,6 +79,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  const planRows=[...new Set([...plan.expected_keys,...plan.slots.map(s=>s.key),...event.sessions.map(s=>s.session_key),...(expected??[])])].sort((a,b)=>Number(a.slice(5))-Number(b.slice(5)));
  const rosterRows=ordered([...new Set([...roster,...candidates.filter(p=>query.trim()&&(!known[p.fid]||known[p.fid]===allianceId)&&!conflicts.has(p.fid)&&(!homes[p.fid]||homes[p.fid]===allianceId)&&((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase())).map(p=>p.fid)])]).filter(f=>!query.trim()||(name(f)+" "+f).toLowerCase().includes(query.toLowerCase()));
  return <section className="manual-review bear-cycle-panel" aria-label="Bear cycle review">
+  <ReviewRecoveryNotice pending={!!checkpoint.pending} stale={checkpoint.stale} warning={checkpoint.warning} disabled={parentDisabled} dirty={dirty} onRestore={()=>{const v=checkpoint.restore();if(v)applyChoices(v)}} onDiscard={()=>{checkpoint.discard()}} onReset={resetChoices}/>
   <h3>Bear cycle — review &amp; publish</h3>
   <p>Cycle date: {occurredOn} UTC. Attendance is counted once across hosts. Damage is summed from recorded traps.</p>
   <div className="legion-evidence-list" role="group" aria-label="Expected trap sessions">

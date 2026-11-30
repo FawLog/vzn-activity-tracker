@@ -194,6 +194,18 @@ def test_managed_championship_keeps_saved_registration_before_membership_history
     assert history[0]["sessions"][0]["registration_outcome"] == "positive"
     assert c.get(root+"/players/technical/activity",params=query).status_code == 404
     assert c.get(eroot+"/editor").json() == before
+    # History, overview and the member projection use the same event population.
+    listed = c.get(root+f"/alliances/{aid}/events").json()["items"][0]
+    recent = c.get(root+"/overview").json()["recent_events"][0]
+    assert listed["participant_count"] == recent["participant_count"] == 4
+    from fastapi.testclient import TestClient
+    from test_member_access import MEMBER_PASSWORD, sign_in
+    assert c.put("/api/v1/admin/member-access",json={"group_id":gid,"password":MEMBER_PASSWORD}).status_code==200
+    with TestClient(c.app) as member:
+        assert sign_in(member,MEMBER_PASSWORD).status_code==200
+        assert {r["fid"] for r in member.get(eroot+"/editor").json()["sessions"][0]["rows"]} == {"late","same-day","historical","former","missing"}
+        assert member.get(root+"/overview").json()["recent_events"][0]["participant_count"]==4
+        assert member.get(root+f"/alliances/{aid}/events").json()["items"][0]["participant_count"]==4
     # The same missing-home player must not enter cross-host Bear analytics.
     bear = c.post(root+f"/alliances/{aid}/events",json={"event_type":"bear_trap","occurred_on":day}).json()["id"]
     trap = event_editor.create_session(settings.database_path,gid,bear,SessionCreate(
@@ -284,3 +296,44 @@ def test_managed_partial_battle_preserves_positive_evidence_without_penalty(auth
     assert data["metrics"]["reliability"]["negative"] == 0
     assert data["metrics"]["reliability"]["unknown"] == 2
     assert data["metrics"]["personal_points"]["samples"] == 2
+
+
+@pytest.mark.parametrize("kind", ["foundry", "canyon"])
+def test_legion_registration_is_once_per_cycle_even_with_mixed_legacy_evidence(kind):
+    def entry(*registrations, **extra):
+        return {"sessions":[{"registration_outcome":r,"attendance_outcome":"unknown","metrics":{}}
+                            for r in registrations], **extra}
+    data=analytics.aggregate([
+        entry("positive", "positive"),
+        entry("unknown", "unknown"),
+        entry("unknown",cycle_registration="negative",cycle_attendance="negative"),
+    ],kind)
+    assert data["registration"]=={"positive":1,"negative":1,"excused":0,"unknown":1,"known":2,"eligible_unknown":1,"rate":50.0}
+    assert data["missed_unregistered"]==1
+    assert data["reliability"]["unknown"]==2
+    assert data["no_shows"]==0
+
+
+@pytest.mark.parametrize("kind", ["foundry", "canyon"])
+def test_published_partial_battle_shares_event_denominator(authenticated_client,settings,kind):
+    from test_legion_publication import setup_battle, row, payload
+    from test_bear_publication import save, DAY
+    c=authenticated_client
+    root,event,aid,host,l1,l2=setup_battle(c,settings,kind)
+    # A tracked player without date-specific home has saved direct evidence;
+    # the academy-only player is not part of managed analytics.
+    save(c,event,l1,[row("present",100),row("unknown",50),row("visitor",75)],
+         foundry_details={"main_count":3,"substitute_count":0})
+    editor=save(c,event,l2,[row("present",0)],foundry_details={"main_count":1,"substitute_count":0})
+    assert c.post(event+"/publish-legions",json=payload(editor)).status_code==200
+    query={"start":DAY,"end":DAY}
+    report=c.get(root+"/analytics",params=query).json()["events"][0]
+    assert report["metrics"]["registration"]["positive"]==2
+    assert report["metrics"]["attendance"]["positive"]==2
+    assert report["metrics"]["reliability"]["negative"]==1
+    assert report["metrics"]["personal_points"]["total"]=="150"
+    listed=c.get(root+f"/alliances/{aid}/events").json()["items"][0]
+    recent=c.get(root+"/overview").json()["recent_events"][0]
+    assert listed["participant_count"]==recent["participant_count"]==2
+    assert listed["participant_complete"] is False
+    assert len(c.get(event+"/editor").json()["sessions"][0]["rows"])==3

@@ -9,7 +9,8 @@ from typing import Any
 from ..database import connection, transaction
 from ..schemas import EventCreate, PlayerCreate
 from .whiteoutstats import normalize_avatar_url
-from .alliance_scope import managed_bear_fids, managed_roster_condition, resolve_alliance_scope
+from .alliance_scope import managed_bear_fids, managed_event_fids, managed_roster_condition, resolve_alliance_scope
+from . import analytics
 
 PLAYER_SORT_COLUMNS = {
     "fid": "pgp.player_fid",
@@ -45,8 +46,7 @@ def _alliance_in_group(database: sqlite3.Connection, group_id: str, alliance_id:
 
 def overview(database_path: str, group_id: str, alliance_id: str | None = None, *, published_only: bool = False, managed: bool = False) -> dict[str, Any] | None:
     with connection(database_path) as database:
-        if published_only:
-            database.execute("BEGIN")
+        database.execute("BEGIN")
         if not _group_exists(database, group_id):
             return None
         selected_alliance = alliance_id
@@ -82,7 +82,7 @@ def overview(database_path: str, group_id: str, alliance_id: str | None = None, 
         recent = database.execute(
             """
             SELECT e.id, e.alliance_id, a.name AS alliance_name, e.event_type, e.occurred_on,
-                   e.status, e.created_at, e.updated_at, (SELECT COUNT(*) FROM (SELECT player_fid FROM event_participants WHERE event_id=e.id UNION SELECT r.player_fid FROM event_session_roster r JOIN event_sessions s ON s.id=r.session_id WHERE s.event_id=e.id)) AS participant_count
+                   e.status, e.created_at, e.updated_at, e.bear_cycle_complete
             FROM events e
             JOIN alliances a ON a.id = e.alliance_id
             LEFT JOIN event_participants ep ON ep.event_id = e.id
@@ -93,6 +93,7 @@ def overview(database_path: str, group_id: str, alliance_id: str | None = None, 
             """,
             (group_id,event_scope,event_scope,int(published_only)),
         ).fetchall()
+        recent = [{**dict(row), **event_participation_summary(database, row)} for row in recent]
         snapshot = None
         previous_snapshot = None
         if selected_alliance:
@@ -327,6 +328,24 @@ def create_player(database_path: str, group_id: str, payload: PlayerCreate) -> d
 def event_participation_summary(db, event):
     """Count distinct positive evidence, not the roster covered by the event."""
     kind, eid = event["event_type"], event["id"]
+    if event["status"] == "published" and kind in analytics.TYPES:
+        group_id = db.execute("SELECT group_id FROM alliances WHERE id=?", (event["alliance_id"],)).fetchone()[0]
+        sessions, entries, finalized = analytics.published_event_projection(db, group_id, event)
+        metrics = analytics.aggregate(entries, kind)
+        registration_complete = bool(sessions) and all(s["registration_complete"] for s in sessions)
+        if kind == "alliance_championship":
+            count, label, complete = metrics["registration"]["positive"], "Registered", registration_complete
+        elif kind == "alliance_mobilization":
+            count = sum(any(s["metrics"].get("points", 0) > 0 and s["eligibility"] != "no_duty" for s in e["sessions"]) for e in entries)
+            label, complete = "Scored", bool(sessions) and all(s["results_complete"] and s["roster_complete"] for s in sessions)
+        else:
+            count, label = metrics["attendance"]["positive"], "Attended"
+            complete = finalized and (bool(event["bear_cycle_complete"]) if kind == "bear_trap" else
+                {s["session_key"] for s in sessions} == {"legion_1", "legion_2"} and all(s["registration_complete"] and s["results_complete"] for s in sessions))
+        registered_count = (metrics["registration"]["positive"] if kind in ("foundry", "canyon") and registration_complete
+            and {s["session_key"] for s in sessions} == {"legion_1", "legion_2"} else None)
+        return {"participant_count": count if sessions else None, "participant_label": label,
+                "participant_complete": complete, "registered_count": registered_count}
     sessions = list(db.execute("SELECT * FROM event_sessions WHERE event_id=?", (eid,)))
     registered, attended = set(), set()
     for row in db.execute("""SELECT r.*, m.raw_value AS score
@@ -385,8 +404,7 @@ def list_events(
     sort_column = EVENT_SORT_COLUMNS.get(sort, "e.occurred_on")
     sort_direction = "ASC" if direction == "asc" else "DESC"
     with connection(database_path) as database:
-        if published_only:
-            database.execute("BEGIN")
+        database.execute("BEGIN")
         if not _alliance_in_group(database, group_id, alliance_id):
             return None
         if not database.execute("SELECT 1 FROM alliances WHERE id=? AND group_id=? AND alliance_type='primary'",(alliance_id,group_id)).fetchone():
@@ -394,7 +412,7 @@ def list_events(
         rows = database.execute(
             f"""
             SELECT e.id, e.alliance_id, e.event_type, e.occurred_on, e.status,
-                   e.created_at, e.updated_at
+                   e.created_at, e.updated_at, e.bear_cycle_complete
             FROM events e LEFT JOIN event_participants ep ON ep.event_id = e.id
             WHERE e.alliance_id = ?
               AND (?=0 OR e.status='published')
@@ -409,8 +427,7 @@ def list_events(
 
 def get_event(database_path: str, group_id: str, event_id: str, *, published_only: bool = False) -> dict[str, Any] | None:
     with connection(database_path) as database:
-        if published_only:
-            database.execute("BEGIN")
+        database.execute("BEGIN")
         event = database.execute(
             """
             SELECT e.id, e.alliance_id, a.name AS alliance_name, e.event_type, e.occurred_on,
@@ -440,8 +457,8 @@ def get_event(database_path: str, group_id: str, event_id: str, *, published_onl
             """,
             (group_id, event_id),
         ).fetchall()
-        if published_only and event["event_type"] == "bear_trap":
-            eligible = managed_bear_fids(database,group_id,event)
+        if published_only:
+            eligible = managed_event_fids(database,group_id,event)
             participants = [row for row in participants if row["fid"] in eligible]
     result = dict(event)
     result["participants"] = [dict(row) for row in participants]

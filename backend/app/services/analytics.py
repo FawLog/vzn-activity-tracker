@@ -184,6 +184,67 @@ def published_event_projection(db, group_id, event):
     return sessions, entries, finalized
 
 
+def new_overall_coverage():
+    return dict(expected=0,resolved=0,unknown=0,unobserved=0,outside=0,
+                unresolved_home=0,unverified_evidence=0,excused=0,partial_battles=0,last_activity=None)
+
+
+def record_overall_coverage(coverage, event, home_sets, entries, completed, finalized,
+                            contribution_points, battle_complete):
+    """Count event-date eligibility independently of recorded outcomes.
+
+    Only confirmed primary home (interval or compatible published review)
+    enters the personal denominator. A known non-primary home is outside;
+    missing/conflicting history stays unresolved. Ordinary-event fallback
+    may contribute to the existing score, but never proves membership.
+    """
+    kind=event["event_type"]
+    if kind not in TYPES:
+        return
+    primary=event["alliance_id"]
+    day=event["occurred_on"]
+    by_fid={e["fid"]:e for e in entries}
+    for fid,c in coverage.items():
+        entry=by_fid.get(fid)
+        home,_,_=managed_event_home(kind,primary,home_sets.get(fid,set()),completed.get(fid),
+                                     finalized,False,False)
+        if home is None:
+            c["unresolved_home"]+=1
+            if entry is not None:
+                c["unverified_evidence"]+=1
+        elif home!=primary:
+            c["outside"]+=1
+        else:
+            c["expected"]+=1
+            if entry is None:
+                c["unobserved"]+=1
+            else:
+                cell=activity_cell(entry)
+                if kind=="alliance_mobilization":
+                    no_duty=cell=="excused" or bool(entry["sessions"]) and all(
+                        s["eligibility"]=="no_duty" for s in entry["sessions"])
+                    cell="excused" if no_duty else "recorded" if fid in contribution_points else "unknown"
+                if cell in ("unknown","mixed"):
+                    c["unknown"]+=1
+                else:
+                    c["resolved"]+=1
+                    if cell=="excused":
+                        c["excused"]+=1
+        if kind in ("foundry","canyon") and not battle_complete and (home==primary or entry is not None):
+            c["partial_battles"]+=1
+        if entry is not None:
+            # Registration is activity even when the subsequent commitment
+            # was missed. A recorded zero is evidence but not last activity.
+            if kind=="alliance_mobilization":
+                active=int(contribution_points.get(fid,"0"))>0
+            else:
+                active=(activity_cell(entry) in ("positive","present_no_show") or
+                    any(s["registration_outcome"]=="positive" and s["attendance_outcome"]!="excused"
+                        for s in entry["sessions"]))
+            if active and (c["last_activity"] is None or day>c["last_activity"]):
+                c["last_activity"]=day
+
+
 def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, managed=False):
     if end < start or (end-start).days > 365:
         raise ValueError("Date range must be between 1 and 366 days")
@@ -278,6 +339,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
     # Every historical participant is retained, plus current alliance roster for context.
     included={f for f,p in profiles.items() if fid is not None or (p["group_status"]=="active" and (alliance_id is None or p["primary_alliance_id"]==alliance_id))}
     histories=defaultdict(list)
+    overall_coverage={f:new_overall_coverage() for f in tracked} if managed else {}
     event_reports=[]
     for event in events:
         kind=event["event_type"]
@@ -297,7 +359,12 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
                 values = [s["metrics"]["points"] for s in e["sessions"] if "points" in s["metrics"]]
                 if values and not all(s["eligibility"] == "no_duty" for s in e["sessions"]):
                     contribution_points[e["fid"]] = str(sum(values))
-        event_reports.append({**event,**({"foundry_review_complete":bool(finalized and len(ss)==2 and all(s["registration_complete"] and s["results_complete"] for s in ss)),"foundry_battles":[{"session_key":s["session_key"],"started_at":s["started_at"],"alliance_id":event["alliance_id"],**s.get("foundry_details",{})} for s in ss]} if kind=="foundry" else {}),"contribution_points":contribution_points,
+        battle_complete=bool(finalized and {s["session_key"] for s in ss}=={"legion_1","legion_2"}
+                             and all(s["registration_complete"] and s["results_complete"] for s in ss))
+        if managed:
+            record_overall_coverage(overall_coverage,event,home_sets,entries,completed[event["id"]],
+                                    finalized,contribution_points,battle_complete)
+        event_reports.append({**event,**({"foundry_review_complete":battle_complete,"foundry_battles":[{"session_key":s["session_key"],"started_at":s["started_at"],"alliance_id":event["alliance_id"],**s.get("foundry_details",{})} for s in ss]} if kind=="foundry" else {}),"contribution_points":contribution_points,
             "contribution_complete":bool(kind == "alliance_mobilization" and ss and all(s["results_complete"] and s["roster_complete"] for s in ss)),
             "session_count":len(ss),"recorded_players":len(entries),"unknown_home_players":unknown_home,
             "evidence":[{k:s[k] for k in ("session_key","host_alliance_id","roster_complete","registration_complete","attendance_complete","results_complete")} for s in ss],
@@ -306,11 +373,12 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
     for f in sorted(included,key=lambda f:((profiles[f]["nickname"] or f).casefold(),f)):
         history=histories[f]
         players.append({**profiles[f],"metrics":{k:aggregate([e for e in history if e["event_type"]==k],k) for k in TYPES},
+                        **({"overall_coverage":overall_coverage[f]} if f in overall_coverage else {}),
                         **({"history":history} if fid is not None else {})})
     return {"group_id":group_id,"alliance_id":alliance_id,"start":start.isoformat(),"end":end.isoformat(),
             "published_events":len(events),"events":event_reports,"players":players,
             "coverage":{"events_with_sessions":sum(bool(sessions[e["id"]]) for e in events),"events_without_sessions":sum(not sessions[e["id"]] for e in events)},
-            "semantics":{"rates":"known positive / (known positive + known negative); unknown and excused excluded","population":"recorded evidence only; no inferred historical eligibility","bear":"one event is one cycle","legacy":"no session evidence means no analytics","metric_total":"decimal string"}}
+            "semantics":{"rates":"known positive / (known positive + known negative); unknown and excused excluded","population":"recorded score evidence; personal coverage uses confirmed event-date home, unresolved membership is separate","bear":"one event is one cycle","legacy":"no session evidence means no analytics","metric_total":"decimal string"}}
 
 
 def activity_cell(entry, kind=None):

@@ -1859,3 +1859,73 @@ test("draft autosave is revision checked, recoverable and never publishes",async
     await page.request.post(eroot+"/manage",{headers,data:{action:"delete",confirmed:true}});
   }
 });
+
+
+test("named officer and analyst sign in with scoped permissions",async({page,browser},testInfo)=>{
+  const password=process.env.E2E_ADMIN_PASSWORD;
+  if(!password)throw new Error("E2E admin password required");
+  await page.goto("/login");
+  await page.getByLabel("Password",{exact:true}).fill(password);
+  await page.getByRole("button",{name:"Sign in",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Operational overview"})).toBeVisible();
+  const groups=(await (await page.request.get("/api/v1/groups")).json()).items;
+  const group=groups.find((g:{status:string})=>g.status==="active");
+  expect(group).toBeTruthy();
+  const accountPassword="test-only personal account credential "+testInfo.project.name;
+  const username="officer-"+testInfo.project.name;
+  await page.goto("/admin?mode=accounts");
+  await expect(page.getByRole("heading",{name:"Officer accounts",exact:true})).toBeVisible();
+  await page.getByLabel("Personal username").fill(username);
+  await page.getByLabel("Account group").selectOption(group.id);
+  await page.getByLabel("Temporary password").fill(accountPassword);
+  const created=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/admin/accounts"));
+  await page.getByRole("button",{name:"Create account",exact:true}).click();
+  const result=await created;
+  expect(result.status(),await result.text()).toBe(201);
+  const account=await result.json();
+  const context=await browser.newContext({baseURL:testInfo.project.use.baseURL,viewport:page.viewportSize()??undefined});
+  const officer=await context.newPage();
+  try{
+    await officer.goto("/login");
+    await officer.getByLabel("Username (personal account)").fill(username);
+    await officer.getByLabel("Password",{exact:true}).fill(accountPassword);
+    await officer.getByRole("button",{name:"Sign in",exact:true}).click();
+    await expect(officer.getByRole("heading",{name:"Operational overview"})).toBeVisible();
+    await officer.goto("/admin");
+    await expect(officer.getByRole("heading",{name:"Administration",exact:true})).toBeVisible();
+    await expect(officer.getByRole("tab",{name:"Officer accounts"})).toHaveCount(0);
+    await expect(officer.getByRole("tab",{name:"Member access"})).toHaveCount(0);
+    await expect(officer.getByLabel("Audit history")).toHaveCount(0);
+    expect((await officer.request.get("/api/v1/admin/accounts")).status()).toBe(403);
+    await officer.goto("/account");
+    await expect(officer.getByRole("heading",{name:"My account"})).toBeVisible();
+    const csrf=(await (await page.request.get("/api/v1/auth/csrf")).json()).csrf_token;
+    expect((await page.request.post("/api/v1/admin/accounts/"+account.id+"/disable",{headers:{"X-CSRF-Token":csrf}})).status()).toBe(200);
+    expect((await officer.request.get("/api/v1/groups")).status()).toBe(401);
+    await officer.reload();
+    await expect(officer.getByRole("heading",{name:"Sign in"})).toBeVisible();
+  }finally{await context.close()}
+  // Analyst uses a personal login but the same published-only boundary as member.
+  const csrf=(await (await page.request.get("/api/v1/auth/csrf")).json()).csrf_token;
+  const analystName="analyst-"+testInfo.project.name;
+  const made=await page.request.post("/api/v1/admin/accounts",{headers:{"X-CSRF-Token":csrf},data:{username:analystName,group_id:group.id,role:"analyst",password:accountPassword}});
+  expect(made.status(),await made.text()).toBe(201);
+  const analystAccount=await made.json();
+  const readContext=await browser.newContext({baseURL:testInfo.project.use.baseURL,viewport:page.viewportSize()??undefined});
+  const analyst=await readContext.newPage();
+  try{
+    await analyst.goto("/login");
+    await analyst.getByLabel("Username (personal account)").fill(analystName);
+    await analyst.getByLabel("Password",{exact:true}).fill(accountPassword);
+    await analyst.getByRole("button",{name:"Sign in",exact:true}).click();
+    await expect(analyst.getByText("Read-only",{exact:true})).toBeVisible();
+    await analyst.goto("/admin");
+    await expect(analyst).toHaveURL(/\/$/);
+    await analyst.goto("/account");
+    await expect(analyst.getByRole("heading",{name:"My account"})).toBeVisible();
+    expect((await analyst.request.get("/api/v1/admin/accounts")).status()).toBe(403);
+  }finally{
+    await readContext.close();
+    expect((await page.request.post("/api/v1/admin/accounts/"+analystAccount.id+"/disable",{headers:{"X-CSRF-Token":csrf}})).status()).toBe(200);
+  }
+});

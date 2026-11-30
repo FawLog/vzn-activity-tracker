@@ -50,7 +50,7 @@ Drill on an isolated non-production host with an explicitly authorized copy:
 verify the snapshot, restore into a NEW scratch database with
 `python -m app.backup restore <snapshot> --database <scratch-path>`, audit the
 scratch database, check expected counts and smoke-test the matching release.
-Shared member credentials/sessions are revoked by existing restore semantics.
+Shared member credentials/sessions are revoked by existing restore semantics. Named personal accounts are disabled and their sessions revoked; the owner must review and reset credentials before re-enabling them.
 Never restore over the running production database; follow DEPLOYMENT.md for
 authorized maintenance. Record timestamp, release SHA, schema, integrity,
 aggregate counts, duration and outcome privately. A successful CI test is not

@@ -208,3 +208,24 @@ def test_member_access_migration_preserves_legacy_admin_and_anonymous_sessions(t
     with database.connection(path) as db:
         assert [tuple(row) for row in db.execute("SELECT token_hash,is_authenticated,member_group_id,member_generation FROM admin_sessions ORDER BY token_hash")]==[("admin",1,None,None),("anonymous",0,None,None)]
         assert db.execute("SELECT COUNT(*) FROM member_access").fetchone()[0]==0
+
+
+def test_officer_migration_preserves_v27_owner_member_and_anonymous(tmp_path,monkeypatch):
+    migration_directory=copy_migrations(tmp_path)
+    (migration_directory/"0028_officer_accounts.sql").unlink()
+    monkeypatch.setattr(database,"MIGRATIONS_DIR",migration_directory)
+    path=str(tmp_path/"officer-upgrade.sqlite3")
+    assert database.migrate(path)==27
+    with database.transaction(path) as db:
+        db.execute("INSERT INTO alliance_groups(id,name,status) VALUES ('g','Group','active')")
+        db.execute("INSERT INTO member_access VALUES (1,'g','hash','generation')")
+        db.execute("INSERT INTO admin_sessions(token_hash,csrf_token,is_authenticated,created_at,updated_at,expires_at) VALUES ('owner','a',1,1,1,9999999999),('anon','b',0,1,1,9999999999)")
+        db.execute("INSERT INTO admin_sessions(token_hash,csrf_token,is_authenticated,created_at,updated_at,expires_at,member_group_id,member_generation) VALUES ('member','c',0,1,1,9999999999,'g','generation')")
+    monkeypatch.setattr(database,"MIGRATIONS_DIR",Path(__file__).resolve().parents[1]/"migrations")
+    assert database.migrate(path)==28
+    assert database.migrate(path)==28
+    with database.connection(path) as db:
+        assert [tuple(r) for r in db.execute("SELECT token_hash,is_authenticated,member_group_id,account_id FROM admin_sessions ORDER BY token_hash")]==[("anon",0,None,None),("member",0,"g",None),("owner",1,None,None)]
+        assert db.execute("SELECT COUNT(*) FROM member_access").fetchone()[0]==1
+        assert db.execute("SELECT COUNT(*) FROM officer_accounts").fetchone()[0]==0
+        assert db.execute("PRAGMA foreign_key_check").fetchall()==[]

@@ -749,11 +749,44 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const trapResult2=await trapAdded;
     expect(trapResult2.status()).toBe(200);
     expect((await trapResult2.json()).event_id).toBe(bearEvent);
-    await bearCard.getByRole("button",{name:"Back to calendar",exact:true}).click();
+    // Adding the second trap refreshes the same editor without losing the review.
+    await expect(cycleReview.getByText("2 recorded sessions · 2 expected · Calendar grouping")).toBeVisible();
+    await expect(cycleReview.getByRole("radio",{name:"Finalize complete cycle",exact:true})).toBeChecked();
+    const backToCalendar=bearCard.getByRole("button",{name:"Back to calendar",exact:true});
+    await expect(backToCalendar).toBeEnabled();
+    // A changed publication review is guarded even though the session is saved.
+    await Promise.all([
+      page.waitForEvent("dialog").then(async dialog=>{
+        const type=dialog.type(), message=dialog.message();
+        await dialog.dismiss();
+        expect(type).toBe("confirm");
+        expect(message).toContain("Local draft and review recovery");
+      }),
+      backToCalendar.click(),
+    ]);
+    await expect(bearCard).toBeVisible();
+    await expect(cycleReview.getByRole("radio",{name:"Finalize complete cycle",exact:true})).toBeChecked();
+    await Promise.all([
+      page.waitForEvent("dialog").then(async dialog=>{
+        const type=dialog.type(), message=dialog.message();
+        await dialog.accept();
+        expect(type).toBe("confirm");
+        expect(message).toContain("Local draft and review recovery");
+      }),
+      backToCalendar.click(),
+    ]);
+    await expect(bearCard).toHaveCount(0);
     await calendar.getByRole("button",{name:/Bear Trap.*Trap 2.*20:00 UTC.*Confirmed/}).click();
     await expect(bearData.getByRole("button",{name:/Trap 1 ·/})).toBeVisible();
     await expect(bearData.getByRole("button",{name:/Trap 2 ·/})).toBeVisible();
-    await expect(bearData.getByRole("region",{name:"Bear cycle review",exact:true}).getByText("2 recorded sessions · 2 expected · Calendar grouping")).toBeVisible();
+    await expect(cycleReview.getByText("2 recorded sessions · 2 expected · Calendar grouping")).toBeVisible();
+    await expect(cycleReview.getByText("Local publication review found",{exact:true})).toBeVisible();
+    await cycleReview.getByRole("button",{name:"Restore local review",exact:true}).click();
+    await expect(cycleReview.getByRole("radio",{name:"Finalize complete cycle",exact:true})).toBeChecked();
+    // The following scenario edits the schedule, not the publication review.
+    await cycleReview.getByRole("button",{name:"Reset local review",exact:true}).click();
+    await expect(cycleReview.getByRole("radio",{name:"Publish recorded attendance",exact:true})).toBeChecked();
+    await expect(cycleReview.getByRole("button",{name:"Reset local review",exact:true})).toHaveCount(0);
     await bearCard.getByText("Schedule settings",{exact:true}).click();
     await bearCard.getByRole("button",{name:"Edit schedule",exact:true}).click();
     await expect(scheduleEditor.getByLabel("Starts (UTC)",{exact:true})).toHaveValue("2091-03-01T20:00");

@@ -719,7 +719,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const batchSaved=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/calendar/bear-schedule"));
     await scheduleEditor.getByRole("button",{name:"Save schedule",exact:true}).click();
     const batchResult=await batchSaved;
-    expect(batchResult.status()).toBe(201);
+    expect(batchResult.status(),await batchResult.text()).toBe(201);
     const batchRows=(await batchResult.json()).items;
     expect(batchRows).toHaveLength(62);
     expect(batchRows.filter((r:{entry_cycle_date:string})=>r.entry_cycle_date==="2091-03-01")).toHaveLength(2);
@@ -906,7 +906,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const savedCycle=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/calendar/cycles"));
     await cycleEditor.getByRole("button",{name:"Save cycle",exact:true}).click();
     const result=await savedCycle;
-    expect(result.status()).toBe(201);
+    expect(result.status(),await result.text()).toBe(201);
     expect((await result.json()).items).toHaveLength(15);
     await expect(cycleEditor).toHaveCount(0);
     await calendar.getByRole("region",{name:"Jul 02, 2091",exact:true}).getByRole("button",{name:/Canyon Clash.*Voting.*Estimated/}).click();
@@ -1036,7 +1036,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(quickView.locator(".quick-view-identity")).toHaveCSS("border-radius","16px");
   await expect.poll(()=>quickView.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await expect(quickView.getByRole("heading",{name:"Review Low"})).toBeVisible();
-  await expect(quickView.getByLabel("Score evidence breakdown")).toContainText("Effective weight 100%");
+  const breakdown=quickView.getByLabel("Score evidence breakdown");
+  await expect(breakdown.locator(":scope > div").filter({has:quickView.getByText("Attendance / registration · 1 known",{exact:true})}).locator("span")).toHaveText("Effective weight 100.0%");
+  await expect(breakdown.locator(":scope > div").filter({has:quickView.getByText("Contribution · 0 comparable events",{exact:true})}).locator("span")).toHaveText("Effective weight 0.0%");
+  await expect(breakdown.locator(":scope > div").filter({has:quickView.getByText("Reliability · 0/0 registered legions known",{exact:true})}).locator("span")).toHaveText("Effective weight 0.0%");
   await expect(quickView.getByText("Missing score dimensions",{exact:true})).toBeVisible();
   await expect(quickView.getByRole("heading",{name:"Game profile"})).toBeVisible();
   await expect(quickView.getByRole("heading",{name:"Event activity"})).toBeVisible();

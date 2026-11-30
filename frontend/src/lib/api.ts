@@ -4,6 +4,7 @@ import type { CycleCreate, CycleSeries, CycleReconcilePlan, CycleReconcilePayloa
 import type { CalendarOccurrence, CalendarReview } from "./calendar";
 import type { BearSchedulePayload } from "./bear-schedule";
 import type { ScheduleCreate, ScheduleUpdate, FutureChange, FuturePreview, ScheduleTemplate, ScheduleTemplateInput, ScopedEditInfo, ScopedEditPayload, ScopedEditResult } from "./schedule-editor";
+import type { MembershipDetail, MembershipDecision, MembershipReviewItem } from "./membership";
 import type { Alliance, AllianceGroup, AlliancePreview, AuditRecord, EventRecord, ManualEvent, ManualSessionSave, OverviewData, Player, SyncStatus } from "./types";
 
 interface ErrorEnvelope {
@@ -118,6 +119,9 @@ export const api = {
       `/api/v1/groups/${encodeURIComponent(groupId)}/players?q=${encodeURIComponent(query)}&sort=${encodeURIComponent(sort)}&direction=${direction}&affiliation=${filter.mode}&limit=${limit}&offset=${offset}${includeAliases?"&technical=true&include_aliases=true":""}${filter.mode === "alliance" ? `&alliance_id=${encodeURIComponent(filter.allianceId)}` : ""}`,
     ),
   player: (groupId: string, fid: string) => request<Player>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}`),
+  membershipReview: (groupId:string) => request<{items:MembershipReviewItem[]}>(`/api/v1/groups/${encodeURIComponent(groupId)}/membership-review`),
+  membership: (groupId:string,fid:string) => request<MembershipDetail>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}/membership`),
+  decideMembership: (groupId:string,fid:string,payload:MembershipDecision) => request<MembershipDetail>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}/membership`,{method:"POST",body:JSON.stringify(payload)}),
   createPlayer: (groupId: string, payload: { fid: string; nickname: string }) =>
     request<Player>(`/api/v1/groups/${encodeURIComponent(groupId)}/players`, { method: "POST", body: JSON.stringify(payload) }),
   events: (groupId: string, allianceId: string, sort = "occurred_on", direction = "desc") =>

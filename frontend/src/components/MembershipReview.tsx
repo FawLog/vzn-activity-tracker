@@ -1,0 +1,72 @@
+import {useEffect,useState,type FormEvent} from "react";
+import {api} from "../lib/api";
+import {formatTimestamp} from "../lib/format";
+import type {MembershipAction,MembershipDecision,MembershipDetail,MembershipReviewItem} from "../lib/membership";
+import type {Alliance} from "../lib/types";
+import {ErrorState,LoadingState} from "./Feedback";
+import {SectionHeader} from "./Page";
+
+const message=(error:unknown)=>error instanceof Error?error.message:"Membership request failed";
+const day=()=>new Date().toISOString().slice(0,10);
+
+export function MembershipEditor({groupId,fid,alliances,onChanged}:{groupId:string;fid:string;alliances:Alliance[];onChanged:()=>void}){
+ const [data,setData]=useState<MembershipDetail|null>(null);
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+ const [reload,setReload]=useState(0);
+ const [action,setAction]=useState<MembershipAction>("change");
+ const [target,setTarget]=useState("");
+ const [effective,setEffective]=useState(day);
+ const [interval,setInterval]=useState("");
+ const [reason,setReason]=useState("");
+ const [confirmed,setConfirmed]=useState(false);
+ const [busy,setBusy]=useState(false);
+ useEffect(()=>{let active=true;setData(null);setError("");api.membership(groupId,fid).then(v=>{if(active)setData(v)}).catch(e=>{if(active)setError(message(e))});return()=>{active=false}},[groupId,fid,reload]);
+ const closed=data?.history.filter(h=>h.ended_observed_at)??[];
+ const selected=closed.find(h=>String(h.id)===interval);
+ const targetId=target==="__outside__"?null:target;
+ const different=action==="change"?!!target&&targetId!==data?.home_alliance_id:action==="correct"?!!target&&!!selected&&(targetId!==selected.alliance_id||(targetId===null&&!selected.confirmed_outside)):true;
+ const valid=!!data?.can_change&&different&&reason.trim().length>=3&&confirmed&&(action!=="change"||!!effective&&effective<=day())&&(action!=="temporary"||!!data.home_alliance_id&&data.reasons.length>0)&&(action!=="resume"||data.manual_home&&!!data.home_alliance_id&&data.status==="active");
+ const submit=async(e:FormEvent)=>{e.preventDefault();if(!data||!valid||busy)return;setBusy(true);setError("");setNotice("");
+  const payload:MembershipDecision={action,revision:data.revision,reason:reason.trim(),confirmed:true,...(action==="change"?{alliance_id:targetId,effective_on:effective}:action==="correct"?{alliance_id:targetId,interval_id:Number(interval)}:{})};
+  try{const next=await api.decideMembership(groupId,fid,payload);setData(next);setAction("change");setTarget("");setReason("");setConfirmed(false);setInterval("");setNotice("Membership decision saved. Historical event evidence was not changed.");onChanged()}catch(e){setError(message(e));setConfirmed(false)}finally{setBusy(false)}
+ };
+ if(!data)return error?<ErrorState message={error} action={<button className="button button--quiet" onClick={()=>setReload(n=>n+1)}>Reload membership</button>}/>:<LoadingState label="Loading membership evidence"/>;
+ return <section className="data-panel" aria-label="Membership management">
+  <SectionHeader title="Membership management" description={(data.nickname??fid)+" · "+fid}/>
+  <div className="history-list"><div><strong>Home: {data.home_name??(data.status==="archived"?"Outside tracked alliances":"Unknown")}</strong><span>{data.manual_home?"Officer-confirmed · automatic home changes paused":"Automatic observation policy"}</span></div>
+  <div><strong>Observed: {data.latest_observation?.alliance_name??"Unknown"}</strong><span>{data.latest_observation?formatTimestamp(data.latest_observation.observed_at):"No confirmed observation"}</span></div>
+  {data.missing&&<div><strong>Missing from complete primary roster</strong><span>Since {formatTimestamp(data.missing.since)} · checked {formatTimestamp(data.missing.last_checked)}</span></div>}</div>
+  {data.reasons.length>0&&<p>{data.reasons.join(" · ")}</p>}
+  {data.can_change?<form onSubmit={submit} className="manual-review">
+   <label className="select-control"><span>Decision</span><select aria-label="Membership decision" value={action} disabled={busy} onChange={e=>{setAction(e.target.value as MembershipAction);setTarget("");setInterval("");setConfirmed(false)}}>
+    <option value="change">Confirm departure / transfer / return</option><option value="temporary" disabled={!data.home_alliance_id||!data.reasons.length}>Confirm temporary visit / keep home</option><option value="correct" disabled={!closed.length}>Correct closed historical interval</option><option value="resume" disabled={!data.manual_home||!data.home_alliance_id||data.status!=="active"}>Resume automatic transitions</option>
+   </select></label>
+   {action==="correct"&&<label className="select-control"><span>Historical interval</span><select aria-label="Historical interval" value={interval} disabled={busy} onChange={e=>{setInterval(e.target.value);setConfirmed(false)}}><option value="">Select closed interval</option>{closed.map(h=><option key={h.id} value={h.id}>{h.alliance_name??"Outside / unknown"} · {h.effective_observed_at.slice(0,10)} – {h.ended_observed_at?.slice(0,10)}</option>)}</select></label>}
+   {(action==="change"||action==="correct")&&<label className="select-control"><span>Confirmed home</span><select aria-label="Confirmed home" value={target} disabled={busy} onChange={e=>{setTarget(e.target.value);setConfirmed(false)}}><option value="">Select confirmed home</option><option value="__outside__">Outside tracked alliances (departed)</option>{alliances.filter(a=>action==="correct"||a.status==="active").map(a=><option key={a.id} value={a.id}>{a.tag} · {a.name}</option>)}</select></label>}
+   {action==="change"&&<label>Effective UTC date (first full day of new membership)<input type="date" aria-label="Effective membership date" value={effective} max={day()} disabled={busy} onChange={e=>{setEffective(e.target.value);setConfirmed(false)}} required/></label>}
+   <label>Reason<textarea aria-label="Membership reason" value={reason} maxLength={500} required disabled={busy} onChange={e=>{setReason(e.target.value);setConfirmed(false)}}/></label>
+   <p>{action==="change"?"Closes the current interval and changes the current roster. Future observations remain visible, but home changes require another decision until automatic transitions are resumed.":action==="correct"?"Changes only the selected closed interval's home. Dates and raw observations are preserved. Published analytics may change; event evidence remains unchanged.":action==="temporary"?"Acknowledges the current evidence without changing home or resetting the automatic 48-hour rule. New evidence can reopen review.":"Keeps the current home. Only fresh observations can start automatic transitions; pending transitions are reset."}</p>
+   <label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> I verified this membership decision and its historical effect.</label>
+   <div><button type="submit" className="button button--primary" disabled={!valid||busy}>{busy?"Saving…":"Confirm membership decision"}</button> <button type="button" className="button button--quiet" disabled={busy} onClick={()=>{setConfirmed(false);setReload(n=>n+1)}}>Reload evidence</button></div>
+  </form>:<p>Unconfirmed technical identity. Confirm through roster synchronization first.</p>}
+  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+  {!!data.decisions.length&&<details><summary>Officer decisions ({data.decisions.length})</summary><div className="history-list">{data.decisions.map(d=><div key={d.id}><strong>{d.decision.action??"Manual correction"} · {d.decision.reason??"No recorded reason"}</strong><span>{formatTimestamp(d.classified_at)} · {d.from_name??"Outside / unknown"} → {d.to_name??"Outside / unknown"}</span></div>)}</div></details>}
+ </section>
+}
+
+export function MembershipReview({groupId,alliances,onChanged}:{groupId:string;alliances:Alliance[];onChanged:()=>void}){
+ const [items,setItems]=useState<MembershipReviewItem[]|null>(null);
+ const [error,setError]=useState("");
+ const [reload,setReload]=useState(0);
+ const [selected,setSelected]=useState<string|null>(null);
+ useEffect(()=>{let active=true;setError("");api.membershipReview(groupId).then(r=>{if(active)setItems(r.items)}).catch(e=>{if(active)setError(message(e))});return()=>{active=false}},[groupId,reload]);
+ return <section className="data-panel" aria-label="Membership review">
+  <details><summary>Membership Review {items?"("+items.length+")":""}</summary>
+  <p>Review missing or conflicting observations. Absence from a roster alone never confirms departure.</p>
+  <button className="button button--quiet" onClick={()=>setReload(n=>n+1)}>Refresh review</button>
+  {error?<ErrorState message={error}/>:!items?<LoadingState label="Loading membership review"/>:!items.length?<p>No unresolved membership signals.</p>:<div className="history-list">{items.map(r=><div key={r.fid}><button className="table-link" onClick={()=>setSelected(r.fid)}>{r.nickname??r.fid}</button><span>{r.home_name??"Outside / unknown"} · {r.reasons.join(" · ")}</span></div>)}</div>}
+  {selected&&<><button className="button button--quiet" onClick={()=>setSelected(null)}>Close membership editor</button><MembershipEditor key={groupId+":"+selected} groupId={groupId} fid={selected} alliances={alliances} onChanged={()=>{setReload(n=>n+1);onChanged()}}/></>}
+  </details>
+ </section>
+}

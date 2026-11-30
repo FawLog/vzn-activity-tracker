@@ -401,13 +401,23 @@ def _apply_membership(
     if newer_observation:
         return
     profile = database.execute(
-        """SELECT primary_alliance_id, source_type FROM player_group_profiles
+        """SELECT primary_alliance_id, source_type, status FROM player_group_profiles
            WHERE player_fid = ? AND group_id = ?""",
         (fid, group_id),
     ).fetchone()
     if profile is None:
         return
     current_alliance = profile["primary_alliance_id"]
+    # Confirmed manual homes (including confirmed departure) remain authoritative.
+    # Raw observations are still saved above for the officer's next review.
+    if profile["source_type"] == "manual" and profile["status"] != "unconfirmed":
+        return
+    resumed = database.execute("""SELECT classified_at FROM player_alliance_transitions
+        WHERE player_fid=? AND group_id=? AND classification='manual_corrected'
+        AND CASE WHEN json_valid(manual_note) THEN json_extract(manual_note,'$.action') END='resume'
+        ORDER BY classified_at DESC,id DESC LIMIT 1""",(fid,group_id)).fetchone()
+    if resumed and _parse_timestamp(resumed["classified_at"]) and _parse_timestamp(observed_at) <= _parse_timestamp(resumed["classified_at"]):
+        return
     if current_alliance is None:
         # A manual profile without an alliance is unconfirmed identity entry,
         # not a protected manual membership correction.

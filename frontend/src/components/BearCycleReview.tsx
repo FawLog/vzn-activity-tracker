@@ -31,7 +31,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  const expected=adjustExpected?parseExpectedTraps(expectedInput):plan.expected_keys;
  const summary=bearCycleSummary(event,allianceId,homes,roster,excused,noDuty);
  const name=(fid:string)=>candidates.find(p=>p.fid===fid)?.nickname??fid;
- const homeName=(id:string)=>alliances.find(a=>a.id===id)?.tag??id;
+ const homeName=(id:string)=>id==='outside-tracked-alliances'?'Outside tracked alliances':alliances.find(a=>a.id===id)?.tag??id;
  const ordered=(fids:string[])=>[...fids].sort((a,b)=>name(a).localeCompare(name(b)));
  const relevant=new Set([...present,...(mode==="complete"?roster:[])]);
  const needsReview=ordered([...relevant].filter(f=>!known[f]));
@@ -71,7 +71,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  const changedHomes=[...relevant].filter(f=>reviewed[f]&&(conflicts.has(f)||!validHomeIds.has(reviewed[f])||!!known[f]&&known[f]!==reviewed[f]));
  if(changedHomes.length)issues.push("Historical home changed for "+changedHomes.map(name).join(", ")+". Reconcile the previous review.");
  const ready=!!summary.present.size&&!rawIssues&&!changedHomes.length&&(mode==="partial"||!issues.length);
- const publishedHomes=Object.fromEntries([...relevant].filter(f=>homes[f]&&!conflicts.has(f)).map(f=>[f,homes[f]]));
+ const publishedHomes=Object.fromEntries([...relevant].filter(f=>validHomeIds.has(homes[f])&&!conflicts.has(f)).map(f=>[f,homes[f]]));
  const publish=()=>{
   if(disabled||!ready)return;
   onPublish({mode,...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),plan_revisions:plan.revisions,home_alliances:publishedHomes,...(mode==="complete"?{expected_keys:expected!,roster,excused:summary.exceptions,no_duty:summary.ineligible}:{})});

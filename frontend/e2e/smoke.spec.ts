@@ -284,13 +284,18 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.route("**/api/v1/groups/*/players/e2e-roster-fid", async route => {
     const response = await route.fetch();
     const body = await response.json();
-    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", stat_history: [{ power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", source_observed_at: "2026-11-25T12:00:00Z", alliance_id: "test" }], membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
+    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", observed_alliance_name: "Academy", stat_history: [{ power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", source_observed_at: "2026-11-25T12:00:00Z", alliance_id: "test" }], membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
     await route.fulfill({ response, json: body });
   });
   await rosterPlayer.click();
   await expect(page.getByRole("heading", { name: "Roster Scout" })).toBeVisible();
   await expect.poll(() => page.locator(".profile-avatar img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-  await expect(page.locator(".profile-stats > div")).toHaveCount(6);
+  await expect(page.locator(".profile-stats > div")).toHaveCount(7);
+  const profileStats=page.locator(".profile-stats");
+  await expect(profileStats.locator("small")).toHaveText(["Power","Kills","Furnace","Alliance rank","State","Home alliance","Observed alliance"]);
+  await expect(profileStats.locator(":scope > div").filter({has:page.getByText("Home alliance",{exact:true})}).locator("strong")).toHaveText("ValiantZenith");
+  await expect(profileStats.locator(":scope > div").filter({has:page.getByText("Observed alliance",{exact:true})}).locator("strong")).toHaveText("Academy");
+  await expect(page.locator(".profile-identity p")).toHaveText("ValiantZenith");
   await expect(page.locator(".app-shell.players-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
   await expect(page.locator(".profile-header")).toHaveCSS("border-radius","16px");
   await expect(page.locator(".player-game-panel")).toHaveCSS("background-color","rgb(29, 29, 29)");
@@ -1606,6 +1611,23 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(page.getByRole("button",{name:"Publish event",exact:true})).toHaveCount(0);
     const stored=await (await page.request.get(root+"/events/"+publishedId+"/editor")).json();
     expect(stored.sessions[0].rows.find((r:{fid:string})=>r.fid===fid).registration).toBe("registered");
+    // Membership controls are admin-only and never preselect a departure.
+    await page.goto("/players/"+fid);
+    const membershipPanel=page.getByRole("region",{name:"Membership management",exact:true});
+    await page.getByText("Manage membership",{exact:true}).click();
+    await expect(membershipPanel.getByRole("heading",{name:"Membership management",exact:true})).toBeVisible();
+    await expect(membershipPanel.getByLabel("Confirmed home",{exact:true})).toHaveValue("");
+    await membershipPanel.getByLabel("Membership reason",{exact:true}).fill("Browser verification");
+    await membershipPanel.getByLabel("I verified this membership decision and its historical effect.").check();
+    const confirmMembership=membershipPanel.getByRole("button",{name:"Confirm membership decision",exact:true});
+    await expect(confirmMembership).toBeDisabled();
+    await membershipPanel.getByLabel("Confirmed home",{exact:true}).selectOption("__outside__");
+    await expect(confirmMembership).toBeDisabled();
+    await membershipPanel.getByLabel("I verified this membership decision and its historical effect.").check();
+    await expect(confirmMembership).toBeEnabled();
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await page.screenshot({path:testInfo.outputPath("membership-review.png"),fullPage:true});
+    // Do not change the shared browser fixture's actual membership.
     await page.goto("/admin?mode=access");
     await expect(page.getByRole("heading",{name:"Member access",exact:true})).toBeVisible();
     await expect(page.locator(".app-shell.admin-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
@@ -1649,6 +1671,8 @@ test("member access renders read-only views and denies direct mutations", async 
     await viewer.goto("/players/"+fid);
     await expect(viewer.getByRole("heading",{name:nickname,exact:true})).toBeVisible();
     await expect(viewer.locator(".profile-header")).toHaveCSS("border-radius","16px");
+    await expect(viewer.getByText("Manage membership",{exact:true})).toHaveCount(0);
+    expect((await viewer.request.get(root+"/players/"+fid+"/membership")).status()).toBe(403);
     await viewer.goto("/calendar");
     await expect(viewer.getByRole("heading",{name:"Event Calendar",exact:true})).toBeVisible();
     await expect(viewer.locator(".app-shell.calendar-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");

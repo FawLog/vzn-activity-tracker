@@ -26,7 +26,7 @@ from ..schemas import (
     WhiteoutStatsPreviewRequest,
 )
 from ..security import verify_password
-from ..services import records, event_editor, vision_ocr, analytics, calendar
+from ..services import records, event_editor, vision_ocr, analytics, calendar, membership
 from ..services.event_editor import SessionCreate, SessionSave
 from ..services import groups
 from ..services import whiteoutstats, state_calendar, calendar_templates
@@ -774,6 +774,37 @@ def create_api_router(settings: Settings) -> APIRouter:
             raise _not_found(str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.get("/groups/{group_id}/membership-review")
+    async def get_membership_review(request: Request, group_id: str):
+        require_admin(request, settings)
+        try:
+            return await asyncio.to_thread(membership.review,settings.database_path,group_id)
+        except LookupError as error:
+            raise _not_found(str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=409,detail=str(error)) from error
+
+    @router.get("/groups/{group_id}/players/{fid}/membership")
+    async def get_membership(request: Request, group_id: str, fid: str):
+        require_admin(request, settings)
+        try:
+            return membership.detail(settings.database_path,group_id,fid)
+        except LookupError as error:
+            raise _not_found(str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=409,detail=str(error)) from error
+
+    @router.post("/groups/{group_id}/players/{fid}/membership")
+    async def post_membership(request: Request, group_id: str, fid: str, payload: membership.MembershipDecision):
+        session=require_admin(request, settings)
+        require_csrf(request,session)
+        try:
+            return membership.decide(settings.database_path,group_id,fid,payload)
+        except LookupError as error:
+            raise _not_found(str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=409,detail=str(error)) from error
 
     @router.get("/groups/{group_id}/players/{fid}")
     async def get_player(request: Request, group_id: str, fid: str, managed: bool = False, technical: bool = False) -> dict[str, object]:

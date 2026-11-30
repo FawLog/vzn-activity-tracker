@@ -274,7 +274,13 @@ def get_player(database_path: str, group_id: str, fid: str, *, managed: bool = F
                WHERE mo.player_fid = ? AND mo.group_id = ? ORDER BY mo.observed_at DESC, mo.id DESC LIMIT 90""",
             (fid, group_id),
         ).fetchall()
+        home_history = database.execute("""SELECT h.id,h.alliance_id,a.name AS alliance_name,h.effective_observed_at,
+            h.ended_observed_at,h.source_type,CASE WHEN h.alliance_id IS NULL AND h.source_type='manual'
+              AND h.source_transition_id IS NOT NULL THEN 1 ELSE 0 END AS confirmed_outside
+            FROM player_primary_alliance_history h LEFT JOIN alliances a ON a.id=h.alliance_id
+            WHERE h.group_id=? AND h.player_fid=? ORDER BY h.effective_observed_at DESC,h.id DESC""",(group_id,fid)).fetchall()
     result = dict(profile)
+    result["home_history"] = [dict(row) for row in home_history]
     result["nickname_history"] = [dict(row) for row in nicknames]
     result["stat_history"] = [dict(row) for row in statistics]
     result["membership_history"] = [dict(row) for row in memberships]

@@ -11,6 +11,32 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 
+# Read-only marker, never a stored alliance ID or an officer-selectable host.
+OUTSIDE_HOME = "outside-tracked-alliances"
+MANUAL_DAY_SUFFIX = "T00:00:00.000000Z"
+
+
+def history_day_sql(alias, day):
+    return f"""(substr({alias}.effective_observed_at,1,10)<{day} OR
+        ({alias}.source_type='manual' AND {alias}.source_transition_id IS NOT NULL
+         AND substr({alias}.effective_observed_at,11)='{MANUAL_DAY_SUFFIX}'
+         AND substr({alias}.effective_observed_at,1,10)={day}))
+        AND ({alias}.ended_observed_at IS NULL OR substr({alias}.ended_observed_at,1,10)>{day})"""
+
+
+def history_home(row):
+    if row['alliance_id'] is None and row['source_type']=='manual' and row['source_transition_id'] is not None:
+        return OUTSIDE_HOME
+    return row['alliance_id']
+
+
+def history_home_set(rows, day):
+    return {history_home(h) for h in rows if
+        (h['effective_observed_at'][:10]<day or
+         (h['source_type']=='manual' and h['source_transition_id'] is not None
+          and h['effective_observed_at']==day+MANUAL_DAY_SUFFIX))
+        and (h['ended_observed_at'] is None or h['ended_observed_at'][:10]>day)}
+
 
 @dataclass(frozen=True)
 class AllianceScope:
@@ -64,10 +90,14 @@ def managed_roster_condition(mode: str, primary_alliance_id: str) -> tuple[str, 
     exists. Historical intervals are not rewritten.
     """
     current = "(pgp.status = 'active' AND pgp.primary_alliance_id IS ?)"
-    tracked = """(pgp.primary_alliance_id IS ? OR EXISTS (
+    tracked = f"""(pgp.primary_alliance_id IS ? OR EXISTS (
         SELECT 1 FROM player_primary_alliance_history h
         WHERE h.group_id = pgp.group_id AND h.player_fid = pgp.player_fid
           AND h.alliance_id = ?
+    ) OR EXISTS (
+        SELECT 1 FROM player_alliance_transitions t
+        WHERE t.group_id=pgp.group_id AND t.player_fid=pgp.player_fid
+          AND t.from_alliance_id=? AND t.classification='manual_corrected'
     ) OR EXISTS (
         SELECT 1 FROM event_completion_roster r
         JOIN event_completion_reviews v ON v.event_id = r.event_id
@@ -78,31 +108,29 @@ def managed_roster_condition(mode: str, primary_alliance_id: str) -> tuple[str, 
           AND NOT EXISTS (
               SELECT 1 FROM player_primary_alliance_history h
               WHERE h.group_id = pgp.group_id AND h.player_fid = pgp.player_fid
-                AND h.alliance_id IS NOT NULL AND h.alliance_id <> e.alliance_id
-                AND substr(h.effective_observed_at,1,10) < e.occurred_on
-                AND (h.ended_observed_at IS NULL OR substr(h.ended_observed_at,1,10) > e.occurred_on)
+                AND ((h.alliance_id IS NOT NULL AND h.alliance_id <> e.alliance_id)
+                  OR (h.alliance_id IS NULL AND h.source_type='manual' AND h.source_transition_id IS NOT NULL))
+                AND {history_day_sql("h", "e.occurred_on")}
           )
           AND NOT EXISTS (
               SELECT 1 FROM player_primary_alliance_history h
               WHERE h.group_id = pgp.group_id AND h.player_fid = pgp.player_fid
                 AND h.alliance_id IS NULL
-                AND substr(h.effective_observed_at,1,10) < e.occurred_on
-                AND (h.ended_observed_at IS NULL OR substr(h.ended_observed_at,1,10) > e.occurred_on)
+                AND {history_day_sql("h", "e.occurred_on")}
                 AND EXISTS (
                     SELECT 1 FROM player_primary_alliance_history h2
                     WHERE h2.group_id = h.group_id AND h2.player_fid = h.player_fid
                       AND h2.alliance_id IS NOT NULL
-                      AND substr(h2.effective_observed_at,1,10) < e.occurred_on
-                      AND (h2.ended_observed_at IS NULL OR substr(h2.ended_observed_at,1,10) > e.occurred_on)
+                      AND {history_day_sql("h2", "e.occurred_on")}
                 )
           )
     ))"""
     if mode == "current":
         return current, (primary_alliance_id,)
     if mode == "former":
-        return f"{tracked} AND NOT {current}", (primary_alliance_id,) * 4
+        return f"{tracked} AND NOT {current}", (primary_alliance_id,) * 5
     if mode == "tracked":
-        return tracked, (primary_alliance_id,) * 3
+        return tracked, (primary_alliance_id,) * 4
     raise ValueError("Unknown managed roster filter")
 
 
@@ -124,11 +152,10 @@ def managed_event_home(kind, primary, homes, final_row, finalized, tracked, has_
 
 def event_home_sets(db, group_id, occurred_on):
     homes = {}
-    for row in db.execute("""SELECT player_fid,alliance_id FROM player_primary_alliance_history
-        WHERE group_id=? AND substr(effective_observed_at,1,10)<?
-        AND (ended_observed_at IS NULL OR substr(ended_observed_at,1,10)>?)""",
-        (group_id, occurred_on, occurred_on)):
-        homes.setdefault(row["player_fid"], set()).add(row["alliance_id"])
+    for row in db.execute(f"""SELECT h.* FROM player_primary_alliance_history h
+        WHERE h.group_id=:group_id AND {history_day_sql("h", ":day")}""",
+        {"group_id":group_id,"day":occurred_on}):
+        homes.setdefault(row["player_fid"], set()).add(history_home(row))
     return homes
 
 

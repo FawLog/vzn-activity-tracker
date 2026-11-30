@@ -2,6 +2,24 @@ import { expect, test, type Dialog } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { basename, resolve, dirname } from "node:path";
 import { existsSync,readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+
+// Preserve the state before each first attempt and restore it only before a
+// retry. The normal sequential cross-viewport fixtures still work. No HTTP
+// status is accepted in place of a successful mutation, and no retry is skipped.
+function retryCheckpoint(operation:"save"|"restore"|"discard", testInfo:{testId:string;project:{retries:number}}){
+  if(!process.env.CI||process.env.E2E_BASE_URL||testInfo.project.retries===0)return;
+  const key=createHash("sha256").update(testInfo.testId).digest("hex");
+  execFileSync("python",[resolve("e2e/fixture_checkpoint.py"),operation,key],{stdio:"pipe"});
+}
+test.beforeEach(async ({},testInfo)=>{
+  retryCheckpoint(testInfo.retry===0?"save":"restore",testInfo);
+});
+test.afterEach(async ({},testInfo)=>{
+  if(testInfo.status===testInfo.expectedStatus||testInfo.retry>=testInfo.project.retries){
+    retryCheckpoint("discard",testInfo);
+  }
+});
 
 // Seed confirmed membership only in the isolated local browser test database.
 // Never infer membership in the application or mutate an external test target.

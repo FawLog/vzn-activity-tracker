@@ -4,7 +4,7 @@ import {api} from "../lib/api";
 import type {EventRecord} from "../lib/types";
 import {ManualEventEditor,supportsManualEditor} from "./ManualEventEditor";
 
-export function CalendarEventWorkspace({groupId,eventId,sessionId,onRefresh,onEditingChange}:{groupId:string;eventId:string;sessionId?:string|null;onRefresh:()=>void;onEditingChange:(blocked:boolean)=>void}){
+export function CalendarEventWorkspace({groupId,eventId,sessionId,onRefresh,onEditingChange,refreshVersion=0,externalBusy=false}:{groupId:string;eventId:string;sessionId?:string|null;onRefresh:()=>void;onEditingChange:(blocked:boolean)=>void;refreshVersion?:number;externalBusy?:boolean}){
   const [record,setRecord]=useState<EventRecord|null>(null);
   const [error,setError]=useState("");
   const [version,setVersion]=useState(0);
@@ -27,7 +27,7 @@ export function CalendarEventWorkspace({groupId,eventId,sessionId,onRefresh,onEd
     {!record&&!error&&<p>Loading event workspace…</p>}
     {record&&supportsManualEditor(record.event_type)&&<>
       {record.status==="published"&&<button className="button button--secondary" disabled={busy} onClick={()=>void reopen()}>Reopen for corrections</button>}
-      <ManualEventEditor key={eventId+":"+version} groupId={groupId} record={record} initialSessionId={sessionId??undefined} calendarMode onEditingChange={onEditingChange} onSaved={onRefresh} onPublished={()=>{setRecord(r=>r?{...r,status:"published"}:r);onRefresh();}}/>
+      <ManualEventEditor key={groupId+":"+eventId+":"+version} groupId={groupId} record={record} initialSessionId={sessionId??undefined} refreshVersion={refreshVersion} externalBusy={externalBusy||busy} calendarMode onEditingChange={onEditingChange} onSaved={onRefresh} onPublished={()=>{setRecord(r=>r?{...r,status:"published"}:r);onRefresh();}}/>
     </>}
   </section>;
 }

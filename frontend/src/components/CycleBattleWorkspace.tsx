@@ -28,7 +28,7 @@ export function CycleBattleWorkspace({groupId,cycleId,writable,blocked,onEditing
   async function start(slot:CycleWorkspaceState["slots"][number]){
     if(!data||lock.current||blocked||!writable)return;
     const time=times[slot.key]??slot.starts_at?.slice(11,16)??"";
-    if(!/^\d{2}:\d{2}$/.test(time)||!checkOtherGuards())return;
+    if(!/^\d{2}:\d{2}$/.test(time)||!checkOtherGuards(data.event_id?JSON.stringify([groupId,data.event_id,"publication-review"]):undefined))return;
     lock.current=true;setBusy(true);onEditingChange(true);setError("");
     try{
       const result=await api.startCycleWorkspace(groupId,cycleId,slot.key,data.battle_date+"T"+time+"Z",data.revisions);
@@ -50,7 +50,7 @@ export function CycleBattleWorkspace({groupId,cycleId,writable,blocked,onEditing
         </div>)}
         {data.event_status==="published"&&<p>Reopen the event before adding a missing legion.</p>}
       </div>}
-      {data.event_id&&writable&&<CalendarEventWorkspace key={data.event_id+":"+version} groupId={groupId} eventId={data.event_id} sessionId={preferred} onEditingChange={onEditingChange} onRefresh={()=>{setRefresh(n=>n+1);onRefresh();}}/>}
+      {data.event_id&&writable&&<CalendarEventWorkspace key={data.event_id} groupId={groupId} eventId={data.event_id} sessionId={preferred} refreshVersion={version} externalBusy={busy} onEditingChange={onEditingChange} onRefresh={()=>{setRefresh(n=>n+1);onRefresh();}}/>}
       {!writable&&<p>This event is read-only.</p>}
     </>}
   </section>;

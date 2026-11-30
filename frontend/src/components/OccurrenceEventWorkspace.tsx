@@ -24,7 +24,7 @@ export function OccurrenceEventWorkspace({groupId,occurrenceId,writable,blocked,
     return ()=>controller.abort();
   },[groupId,occurrenceId,refresh]);
   async function start(slot:OccurrenceWorkspaceState["slots"][number]){
-    if(lock.current||blocked||!writable||!checkOtherGuards())return;
+    if(lock.current||blocked||!writable||!checkOtherGuards(data?.event_id?JSON.stringify([groupId,data.event_id,"publication-review"]):undefined))return;
     lock.current=true;setBusy(true);onEditingChange(true);setError("");
     try{
       const result=await api.startOccurrenceWorkspace(groupId,occurrenceId,slot.id,slot.revision);
@@ -43,7 +43,7 @@ export function OccurrenceEventWorkspace({groupId,occurrenceId,writable,blocked,
         </div>)}
         {data.event_status==="published"&&<p>Reopen the event before adding a missing session.</p>}
       </div>}
-      {data.event_id&&writable&&<CalendarEventWorkspace key={data.event_id+":"+version} groupId={groupId} eventId={data.event_id} sessionId={preferred} onEditingChange={onEditingChange} onRefresh={()=>{setRefresh(n=>n+1);onRefresh();}}/>}
+      {data.event_id&&writable&&<CalendarEventWorkspace key={data.event_id} groupId={groupId} eventId={data.event_id} sessionId={preferred} refreshVersion={version} externalBusy={busy} onEditingChange={onEditingChange} onRefresh={()=>{setRefresh(n=>n+1);onRefresh();}}/>}
       {!writable&&<p>This event is read-only.</p>}
     </>}
   </section>;

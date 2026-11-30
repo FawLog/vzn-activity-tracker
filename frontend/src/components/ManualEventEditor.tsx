@@ -36,7 +36,7 @@ const choices = {
   attendance: ["unknown","confirmed_present","confirmed_absent","excused","no_duty"],
 } as const;
 
-export function ManualEventEditor({groupId,record,onPublished,initialSessionId,onSaved,onEditingChange,calendarMode=false}:{groupId:string;record:EventRecord;onPublished:()=>void;initialSessionId?:string;onSaved?:()=>void;onEditingChange?:(blocked:boolean)=>void;calendarMode?:boolean}) {
+export function ManualEventEditor({groupId,record,onPublished,initialSessionId,onSaved,onEditingChange,calendarMode=false,refreshVersion=0,externalBusy=false}:{groupId:string;record:EventRecord;onPublished:()=>void;initialSessionId?:string;onSaved?:()=>void;onEditingChange?:(blocked:boolean)=>void;calendarMode?:boolean;refreshVersion?:number;externalBusy?:boolean}) {
   const definition=definitions[record.event_type];
   const single=definition.keys.length===1;
   const bear=record.event_type==="bear_trap";
@@ -55,7 +55,11 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const [recovery,setRecovery]=useState<DraftRecovery|null>(null);
   const [recoveryWarning,setRecoveryWarning]=useState(false);
   const scope:RecoveryScope={groupId,eventId:record.id,eventType:record.event_type,allianceId:record.alliance_id,occurredOn:record.occurred_on};
-  const busy=operationBusy||!!recovery;
+  const [loadAttempt,setLoadAttempt]=useState(0);
+  const requestKey=JSON.stringify([groupId,record.id,initialSessionId??"",refreshVersion,loadAttempt]);
+  const [appliedRequest,setAppliedRequest]=useState("");
+  const [refreshError,setRefreshError]=useState("");
+  const busy=operationBusy||externalBusy||!!recovery||!!editor&&appliedRequest!==requestKey;
   const [ocrPending,setOcrPending]=useState<Record<string,boolean>>({});
   const [reviewDirty,setReviewDirty]=useState(false);
   const reviewScope=JSON.stringify([groupId,record.id,"publication-review"]);
@@ -96,13 +100,21 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   };
   useEffect(()=>{
     let active=true;
-    api.eventEditor(groupId,record.id).then(v=>{if(active){if(initialSessionId&&!v.sessions.some(s=>s.id===initialSessionId)){setError("Linked session no longer exists. Reload the calendar.");return;}apply(v,initialSessionId);setRecovery(readRecovery(scope))}}).catch(e=>{if(active)setError(String(e.message))});
+    const sameEvent=editor?.event_id===record.id&&editor?.status==="draft";
+    setRefreshError("");
+    api.eventEditor(groupId,record.id).then(v=>{
+      if(!active)return;
+      if(initialSessionId&&!v.sessions.some(s=>s.id===initialSessionId))throw new Error("Linked session no longer exists. Reload the calendar.");
+      // Calendar additions request a new saved session, not a fresh review.
+      apply(v,initialSessionId??selected,!sameEvent||v.status!=="draft");
+      setRecovery(readRecovery(scope));setAppliedRequest(requestKey);
+    }).catch(e=>{if(active)setRefreshError(e instanceof Error?e.message:"Unable to refresh the editor")});
     return ()=>{active=false};
-  },[groupId,record.id,initialSessionId]);
+  },[requestKey]);
   const singleReviewDirty=single&&!!editor&&(publicationMode!==(editor.previous_publication?.mode??"partial")||expectedRegistered!==(editor.previous_publication?.expected_registered?.toString()??"")||Object.keys(rosterOverrides).length>0);
   const checkOtherGuards=useNavigationGuard(dirty||!!paste.trim()||!!recovery,operationBusy);
   useNavigationGuard(singleReviewDirty,false,reviewScope);
-  useEffect(()=>{onEditingChange?.(dirty||busy||pendingOcr||reviewDirty||singleReviewDirty||!!paste.trim()||saveState==="conflict");return ()=>onEditingChange?.(false);},[dirty,busy,pendingOcr,reviewDirty,singleReviewDirty,paste,saveState,onEditingChange]);
+  useEffect(()=>{onEditingChange?.(dirty||busy||pendingOcr||(!calendarMode&&(reviewDirty||singleReviewDirty))||!!paste.trim()||saveState==="conflict");return ()=>onEditingChange?.(false);},[dirty,busy,pendingOcr,reviewDirty,singleReviewDirty,paste,saveState,onEditingChange,calendarMode]);
   const run=async(action:()=>Promise<void>)=>{
     if(operation.current)return;
     operation.current=true;cancelTimer();setBusy(true);setError("");setMessage("");
@@ -374,7 +386,8 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   return <section className="data-panel data-panel--page manual-editor">
     <div className="section-header"><div><h2>{calendarMode?"Event data workspace":"Manual results"}</h2><p>Session records, reviewed by an officer. Missing data remains unknown.</p></div></div>
     {error&&<div className="notice notice--error" role="alert">{error}</div>}{message&&<div className="notice notice--success" role="status">{message}</div>}
-    {!editor&&!error&&<p className="manual-help">Loading editor…</p>}
+    {refreshError&&<div role="alert" className="notice notice--error"><p>{refreshError}</p><button type="button" className="button button--secondary" disabled={operationBusy||externalBusy} onClick={()=>setLoadAttempt(v=>v+1)}>Retry loading editor</button></div>}
+    {!editor&&!error&&!refreshError&&<p className="manual-help">Loading editor…</p>}
     {editor&&recovery&&<section className="notice notice--error" aria-label="Local draft recovery"><h3>Local draft recovery</h3><p>Unsaved changes from {new Date(recovery.savedAt).toLocaleString()} · {title(recovery.session.session_key)} · revision {recovery.session.revision}.</p><p>{recoveryMatches(recovery,scope,editor)?"Restore your local edits into the editor; normal validation and autosave still apply.":"The server event or session changed. This copy cannot be restored over newer data. Export it and reconcile manually."}</p><div className="manual-controls"><button type="button" className="button button--primary" disabled={operationBusy||!recoveryMatches(recovery,scope,editor)} onClick={restoreLocal}>Restore local draft</button><button type="button" className="button button--secondary" onClick={()=>{try{downloadRecovery(recovery)}catch{setError("Could not export local draft.")}}}>Export local draft</button><button type="button" className="button button--quiet" onClick={()=>void discardLocal()}>Discard local draft</button></div></section>}
     {recoveryWarning&&<p role="alert" className="manual-help">Local recovery unavailable (storage disabled or draft too large). Save before leaving this page.</p>}
     {editor&&<>

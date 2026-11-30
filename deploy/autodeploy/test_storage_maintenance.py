@@ -86,16 +86,235 @@ class StorageMaintenanceTests(unittest.TestCase):
         legacy.mkdir()
         self.assertFalse(any(item.path == str(legacy) for item in maintenance.candidates(registry)))
 
+    def staging(self, stamp="20261125T000000Z", suffix="a", *, context=True):
+        staging = self.backups / f"staged-update-{stamp}-{suffix * 12}"
+        staging.mkdir(mode=0o750)
+        revision = "f" * 40  # archived SHA differs from incoming SHA in directory name
+        for child in ("source", "frontend", "backend", "deployment"):
+            (staging / child).mkdir(mode=0o750)
+        for child in ("backend", "scripts", "deploy"):
+            (staging / "source" / child).mkdir()
+        for child in ("compose.yaml", "DEPLOYMENT.md"):
+            (staging / "source" / child).touch()
+        (staging / "source" / "REVISION").write_text(revision + "\n")
+        for kind in ("frontend", "backend", "deployment"):
+            name = f"vzn-{kind}-{revision}.tar.gz"
+            for file in (name, name + ".sha256"):
+                (staging / kind / file).touch(mode=0o640)
+        (staging / "backend" / f"vzn-backend-{revision}.manifest").write_text(
+            f"VZN_IMAGE_TAG=ci-{revision}\nGIT_COMMIT={revision}\n")
+        if context:
+            target = staging / "deployment-context.json"
+            target.write_text(json.dumps({"commit": revision, "ci_run_id": 123}) + "\n")
+            target.chmod(0o600)
+        os.utime(staging, (time.time() - maintenance.STALE_SECONDS - 1,) * 2)
+        return staging
+
     def test_dry_run_candidate_does_not_delete_staging(self):
         registry = self.registry_with_current()
-        staging = self.backups / "staged-update-20261125T000000Z-aaaaaaaaaaaa"
-        for child in ("source", "frontend", "backend", "deployment"):
-            (staging / child).mkdir(parents=True)
-        os.utime(staging, (time.time() - maintenance.STALE_SECONDS - 1,) * 2)
-        with patch.object(maintenance, "root_directory", return_value=None):
+        staging = self.staging(context=False)
+        newest = self.staging("20261126T000000Z", "b")
+        with self.cleanup_environment():
             planned = maintenance.candidates(registry)
         self.assertTrue(any(item.path == str(staging) and item.kind == "staging" for item in planned))
+        self.assertFalse(any(item.path == str(newest) for item in planned))
         self.assertTrue(staging.exists())
+
+    def test_real_worker_context_survives_archive_rename(self):
+        import worker
+        path = self.staging(context=False)
+        live = self.backups.parent / "vzn-update-staging"
+        path.rename(live)
+        target = live / "deployment-context.json"
+        original_lstat = Path.lstat
+        def simulated_root(p):
+            result = original_lstat(p)
+            if p == live:
+                values = list(result)
+                values[4] = values[5] = 0  # uid and gid on this isolated fixture
+                return os.stat_result(values)
+            return result
+        with patch.object(worker, "Path", return_value=target), patch.object(Path, "lstat", simulated_root):
+            worker.write_deployment_context("f"*40, 46515080616)
+        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        # Match the stager's mv -T: old staging gets the incoming commit suffix.
+        live.rename(path)
+        os.utime(path, (time.time() - maintenance.STALE_SECONDS - 1,) * 2)
+        newest = self.staging("20261126T000000Z", "b")
+        registry = self.registry_with_current()
+        self.save_registry(registry)
+        with self.cleanup_environment() as docker:
+            self.assertTrue(maintenance.staging_build_only(path))
+            maintenance.run_cleanup(True, staging_only=True)
+        docker.assert_not_called()
+        self.assertFalse(path.exists())
+        self.assertTrue(newest.exists())
+
+    def test_staging_grace_and_invalid_source_are_retained(self):
+        from datetime import datetime, timezone
+        registry = self.registry_with_current()
+        self.save_registry(registry)
+        old = self.staging()
+        recent = self.staging("20261126T000000Z", "b")
+        newest = self.staging("20261126T010000Z", "c")
+        invalid = self.staging("20261124T000000Z", "d")
+        (invalid / "source" / ".env").touch()
+        now = datetime(2026, 11, 26, 12, tzinfo=timezone.utc).timestamp()
+        for path in (old, recent, newest, invalid):
+            os.utime(path, (now-maintenance.STALE_SECONDS-1,)*2)
+        with self.cleanup_environment(), patch.object(maintenance.time, "time", return_value=now):
+            self.assertEqual([item.path for item in maintenance.staging_candidates()], [str(old)])
+            maintenance.run_cleanup(True, staging_only=True)
+        self.assertFalse(old.exists())
+        self.assertTrue(recent.exists() and newest.exists() and invalid.exists())
+
+    def test_staging_only_preserves_registry_and_other_resources(self):
+        registry = self.registry_with_current(5)
+        registry["pending_images"] = ["vzn-activity-tracker-backend:ci-" + "e"*40]
+        self.save_registry(registry)
+        old = self.staging()
+        newer = self.staging("20261126T000000Z", "b")
+        invalid = self.staging("20261127T000000Z", "c")
+        (invalid / "unexpected").touch()
+        before = self.registry.read_bytes()
+        with self.cleanup_environment() as docker:
+            maintenance.run_cleanup(False, staging_only=True)
+            self.assertTrue(old.exists())
+            self.assertFalse(maintenance.intent_path().exists())
+            maintenance.run_cleanup(True, staging_only=True)
+            maintenance.run_cleanup(True, staging_only=True)
+        docker.assert_not_called()
+        self.assertFalse(old.exists())
+        self.assertTrue(newer.exists() and invalid.exists())
+        self.assertEqual(self.registry.read_bytes(), before)
+        self.assertTrue(all(Path(p[k]).exists() for p in registry["points"] for k in ("release","transaction","backup")))
+        self.assertFalse(maintenance.intent_path().exists())
+
+    def test_staging_context_fail_closed(self):
+        path = self.staging()
+        target = path / "deployment-context.json"
+        with self.cleanup_environment():
+            self.assertTrue(maintenance.staging_build_only(path))
+            for bad in ({"commit":"e"*40,"ci_run_id":123},
+                        {"commit":"f"*40,"ci_run_id":True},
+                        {"commit":"f"*40,"ci_run_id":0},
+                        {"commit":"f"*40,"ci_run_id":123,"extra":1}):
+                target.write_text(json.dumps(bad))
+                self.assertFalse(maintenance.staging_build_only(path))
+            target.write_text('{"commit":"'+"f"*40+'","ci_run_id":1,"ci_run_id":2}')
+            self.assertFalse(maintenance.staging_build_only(path))
+            target.write_text("{invalid")
+            self.assertFalse(maintenance.staging_build_only(path))
+            target.write_text(json.dumps({"commit":"f"*40,"ci_run_id":123}))
+            # Real permission guard is separately exercised below.
+            target.unlink()
+            target.symlink_to(path / "source" / "REVISION")
+            self.assertFalse(maintenance.staging_build_only(path))
+
+    def test_invalid_archive_name_and_nested_unsafe_entries(self):
+        path = self.staging()
+        with self.cleanup_environment():
+            for name in ("staged-update-bad", "staged-update-20261131T000000Z-aaaaaaaaaaaa"):
+                other = self.backups / name
+                path.rename(other)
+                self.assertFalse(maintenance.staging_build_only(other))
+                other.rename(path)
+            nested = path / "source" / "nested"
+            nested.mkdir()
+            revision = path / "source" / "REVISION"
+            hardlink = nested / "linked"
+            os.link(revision, hardlink)
+            self.assertFalse(maintenance.staging_build_only(path))
+            hardlink.unlink()
+            os.mkfifo(nested / "fifo")
+            # root_regular is mocked for non-root fixture ownership; file type
+            # is checked independently by staging_tree.
+            self.assertFalse(maintenance.staging_build_only(path))
+            (nested / "fifo").unlink()
+            with patch.object(maintenance, "mountpoints", return_value={nested}):
+                self.assertFalse(maintenance.staging_build_only(path))
+
+    def test_staging_context_permissions_are_checked(self):
+        path = self.staging()
+        target = path / "deployment-context.json"
+        # Simulate root ownership on an unprivileged external runner without
+        # bypassing type, exact mode, or group/world-write checks.
+        def check(file, mode=None):
+            entry = file.lstat()
+            if file == target:
+                if mode is not None and entry.st_mode & 0o777 != mode:
+                    raise maintenance.SafetyError("unexpected mode")
+            elif not file.is_file() or file.is_symlink():
+                raise maintenance.SafetyError("not a regular file")
+        with self.cleanup_environment(), patch.object(maintenance, "root_regular", side_effect=check):
+            self.assertTrue(maintenance.staging_build_only(path))
+            target.chmod(0o644)
+            self.assertFalse(maintenance.staging_build_only(path))
+
+    def test_staging_interruption_resumes_only_exact_identity(self):
+        registry = self.registry_with_current()
+        self.save_registry(registry)
+        old = self.staging()
+        newest = self.staging("20261126T000000Z", "b")
+        before = self.registry.read_bytes()
+        def fail(path):
+            (path / "source" / "REVISION").unlink()
+            raise OSError("interrupted")
+        with self.cleanup_environment(), patch.object(maintenance, "remove_tree", side_effect=fail):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                maintenance.run_cleanup(True, staging_only=True)
+        intent = maintenance.intent_path().read_bytes()
+        with self.cleanup_environment():
+            maintenance.run_cleanup(False, staging_only=True)
+            self.assertEqual(maintenance.intent_path().read_bytes(), intent)
+            maintenance.run_cleanup(True, staging_only=True)
+        self.assertFalse(old.exists())
+        self.assertTrue(newest.exists())
+        self.assertEqual(self.registry.read_bytes(), before)
+        self.assertFalse(maintenance.intent_path().exists())
+
+    def test_staging_interruption_after_removal_does_not_touch_registry(self):
+        registry = self.registry_with_current()
+        self.save_registry(registry)
+        old = self.staging()
+        newest = self.staging("20261126T000000Z", "b")
+        before = self.registry.read_bytes()
+        with self.cleanup_environment(), patch.object(maintenance, "clear_intent", side_effect=OSError("interrupted")):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                maintenance.run_cleanup(True, staging_only=True)
+        self.assertFalse(old.exists())
+        intent = maintenance.intent_path().read_bytes()
+        with self.cleanup_environment():
+            maintenance.run_cleanup(False, staging_only=True)
+            self.assertEqual(maintenance.intent_path().read_bytes(), intent)
+            maintenance.run_cleanup(True, staging_only=True)
+        self.assertTrue(newest.exists())
+        self.assertEqual(self.registry.read_bytes(), before)
+        self.assertFalse(maintenance.intent_path().exists())
+
+    def test_staging_intent_rejects_replaced_directory(self):
+        registry = self.registry_with_current()
+        self.save_registry(registry)
+        old = self.staging()
+        self.staging("20261126T000000Z", "b")
+        with self.cleanup_environment():
+            maintenance.begin_staging_cleanup(registry, old)
+            old.rename(self.backups / "original-staging")
+            old.mkdir(mode=0o750)
+            with self.assertRaisesRegex(maintenance.SafetyError, "identity changed"):
+                maintenance.run_cleanup(True, staging_only=True)
+        self.assertTrue(old.exists())
+
+    def test_staging_only_never_resumes_release_intent(self):
+        registry = self.registry_with_current(5)
+        self.save_registry(registry)
+        self.staging()
+        with self.cleanup_environment() as docker:
+            maintenance.begin_release_cleanup(registry, registry["points"][0])
+            with self.assertRaisesRegex(maintenance.SafetyError, "release cleanup intent"):
+                maintenance.run_cleanup(True, staging_only=True)
+        docker.assert_not_called()
+        self.assertTrue(Path(registry["points"][0]["release"]).exists())
 
     def test_active_or_interrupted_operation_blocks_cleanup_candidates(self):
         registry = self.registry_with_current()

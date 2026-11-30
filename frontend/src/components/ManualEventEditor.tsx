@@ -1,5 +1,6 @@
 import {useActionDialog} from "../lib/action-dialog";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {readRecovery,writeRecovery,removeRecovery,recoveryMatches,downloadRecovery,type DraftRecovery,type RecoveryScope} from "../lib/draftRecovery";
 import { allowNavigation, useNavigationGuard } from "../lib/navigation-guard";
 import { Plus, Trash2, X } from "lucide-react";
 import { api, ApiRequestError } from "../lib/api";
@@ -50,7 +51,11 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const [draft,setDraft]=useState<ManualSession|null>(null);
   const {confirmAction}=useActionDialog(groupId+":"+record.id+":"+(draft?.id??""));
   const [dirty,setDirty]=useState(false);
-  const [busy,setBusy]=useState(false);
+  const [operationBusy,setBusy]=useState(false);
+  const [recovery,setRecovery]=useState<DraftRecovery|null>(null);
+  const [recoveryWarning,setRecoveryWarning]=useState(false);
+  const scope:RecoveryScope={groupId,eventId:record.id,eventType:record.event_type,allianceId:record.alliance_id,occurredOn:record.occurred_on};
+  const busy=operationBusy||!!recovery;
   const [ocrPending,setOcrPending]=useState<Record<string,boolean>>({});
   const [reviewDirty,setReviewDirty]=useState(false);
   const reviewScope=JSON.stringify([groupId,record.id,"publication-review"]);
@@ -91,11 +96,11 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   };
   useEffect(()=>{
     let active=true;
-    api.eventEditor(groupId,record.id).then(v=>{if(active){if(initialSessionId&&!v.sessions.some(s=>s.id===initialSessionId)){setError("Linked session no longer exists. Reload the calendar.");return;}apply(v,initialSessionId)}}).catch(e=>{if(active)setError(String(e.message))});
+    api.eventEditor(groupId,record.id).then(v=>{if(active){if(initialSessionId&&!v.sessions.some(s=>s.id===initialSessionId)){setError("Linked session no longer exists. Reload the calendar.");return;}apply(v,initialSessionId);setRecovery(readRecovery(scope))}}).catch(e=>{if(active)setError(String(e.message))});
     return ()=>{active=false};
   },[groupId,record.id,initialSessionId]);
   const singleReviewDirty=single&&!!editor&&(publicationMode!==(editor.previous_publication?.mode??"partial")||expectedRegistered!==(editor.previous_publication?.expected_registered?.toString()??"")||Object.keys(rosterOverrides).length>0);
-  const checkOtherGuards=useNavigationGuard(dirty||!!paste.trim(),busy);
+  const checkOtherGuards=useNavigationGuard(dirty||!!paste.trim()||!!recovery,operationBusy);
   useNavigationGuard(singleReviewDirty,false,reviewScope);
   useEffect(()=>{onEditingChange?.(dirty||busy||pendingOcr||reviewDirty||singleReviewDirty||!!paste.trim()||saveState==="conflict");return ()=>onEditingChange?.(false);},[dirty,busy,pendingOcr,reviewDirty,singleReviewDirty,paste,saveState,onEditingChange]);
   const run=async(action:()=>Promise<void>)=>{
@@ -108,6 +113,22 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     }finally{operation.current=false;setBusy(false)}
   };
   const editable=editor?.status==="draft";
+  // Synchronous tab-local checkpoint after each committed input change; no network write.
+  useLayoutEffect(()=>{
+    if(!editable||!draft||recovery)return;
+    if(dirty||paste.trim()){
+      setRecoveryWarning(!writeRecovery({version:1,scope,savedAt:Date.now(),session:draft,dirty,explicit:[...explicitRows.current],paste,pasteKind,stage:foundryStage}));
+    }else{removeRecovery(scope);setRecoveryWarning(false)}
+  },[groupId,record.id,record.event_type,record.alliance_id,record.occurred_on,editable,draft,dirty,paste,pasteKind,foundryStage,recovery]);
+  const restoreLocal=()=>{
+    if(!recovery||!editor||operationBusy||!recoveryMatches(recovery,scope,editor))return;
+    explicitRows.current=new Set(recovery.explicit);setSelected(recovery.session.id);setDraft(recovery.session);setDirty(recovery.dirty);setPaste(recovery.paste);setPasteKind(recovery.pasteKind);setFoundryStage(recovery.stage);setSaveState(recovery.dirty?"pending":"idle");setSaveError("");setRecovery(null);setMessage("Local draft restored. Review the values before publishing.");
+  };
+  const discardLocal=async()=>{
+    if(!await confirmAction({title:"Discard local recovery?",message:"Remove the locally stored draft without changing server results?",confirmLabel:"Discard local draft",danger:true}))return;
+    if(!removeRecovery(scope)){setError("Could not clear local recovery. Browser storage is unavailable.");return}
+    setRecovery(null);setRecoveryWarning(false);
+  };
   const change=(next:ManualSession)=>{
     if(legionBattle){
       next={...next,rows:next.rows.map(r=>({...r,
@@ -249,7 +270,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   },[draft,dirty,busy,loaded,editable,paste,validation,saveState]);
   const reloadDraft=async()=>{
     if(!await confirmAction({title:"Reload server draft?",message:"Discard local unsaved edits and load the latest stored event? Any screenshots are still only a local preview; check their results against the new draft before importing.",confirmLabel:"Reload draft",danger:true}))return;
-    void run(async()=>{const value=await api.eventEditor(groupId,record.id);apply(value,selected);setMessage("Server draft reloaded.")});
+    void run(async()=>{const value=await api.eventEditor(groupId,record.id);removeRecovery(scope);apply(value,selected);setRecovery(null);setMessage("Server draft reloaded.")});
   };
   const switchSession=(id:string,stage?:"registration"|"results")=>{
     if(busy||operation.current||!editor||paste.trim()||saveState==="conflict")return;
@@ -343,7 +364,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     if(complete?!fullPublicationReady:!partialPublicationReady)throw new Error("Resolve the publication review issues first.");
     const rows=previousComplete?draftSavePayload({...draft,rows:visibleRows},editor?.sessions.find(s=>s.id===draft.id),new Set([...explicitRows.current,...reviewedRoster]),record.event_type).rows:visibleRows;
     const result=await api.publishSingleEvent(groupId,record.id,{session_id:draft.id,revision:draft.revision,mode:publicationMode,rows,...(!complete&&previousComplete?{allow_downgrade:true}:{}),...(complete?{roster:reviewedRoster,...(championship?{expected_registered:Number(expectedRegistered)}:{})}:{})});
-    apply(result,draft.id);onPublished();setMessage("Event published.");
+    removeRecovery(scope);apply(result,draft.id);onPublished();setMessage("Event published.");
   };
   const openLegionBlock=(id:string,stage:"registration"|"results")=>switchSession(id,stage);
   const jumpToLegion=(id:string,stage:"registration"|"results")=>{
@@ -354,9 +375,11 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     <div className="section-header"><div><h2>{calendarMode?"Event data workspace":"Manual results"}</h2><p>Session records, reviewed by an officer. Missing data remains unknown.</p></div></div>
     {error&&<div className="notice notice--error" role="alert">{error}</div>}{message&&<div className="notice notice--success" role="status">{message}</div>}
     {!editor&&!error&&<p className="manual-help">Loading editor…</p>}
+    {editor&&recovery&&<section className="notice notice--error" aria-label="Local draft recovery"><h3>Local draft recovery</h3><p>Unsaved changes from {new Date(recovery.savedAt).toLocaleString()} · {title(recovery.session.session_key)} · revision {recovery.session.revision}.</p><p>{recoveryMatches(recovery,scope,editor)?"Restore your local edits into the editor; normal validation and autosave still apply.":"The server event or session changed. This copy cannot be restored over newer data. Export it and reconcile manually."}</p><div className="manual-controls"><button type="button" className="button button--primary" disabled={operationBusy||!recoveryMatches(recovery,scope,editor)} onClick={restoreLocal}>Restore local draft</button><button type="button" className="button button--secondary" onClick={()=>{try{downloadRecovery(recovery)}catch{setError("Could not export local draft.")}}}>Export local draft</button><button type="button" className="button button--quiet" onClick={()=>void discardLocal()}>Discard local draft</button></div></section>}
+    {recoveryWarning&&<p role="alert" className="manual-help">Local recovery unavailable (storage disabled or draft too large). Save before leaving this page.</p>}
     {editor&&<>
     {editable&&draft&&<div className="draft-save-status" role="status" aria-label="Draft save status"><strong>{saveState==="saving"?"Saving…":saveState==="conflict"?"Conflict — reload required":saveState==="error"?"Save failed":dirty&&validation?"Unsaved — correct invalid values":dirty&&paste.trim()?"Unsaved — finish or clear pasted list":dirty?"Unsaved changes · autosave pending":saveState==="saved"?"Saved":"Draft up to date"}</strong><span>Changes are saved as a draft only.</span></div>}
-    {editable&&draft&&saveState==="conflict"&&<div className="notice notice--error" role="alert"><p>{saveError} Your local edits have not been overwritten.</p><button type="button" className="button button--secondary" disabled={busy} onClick={()=>void reloadDraft()}>Reload server draft</button></div>}
+    {editable&&draft&&saveState==="conflict"&&<div className="notice notice--error" role="alert"><p>{saveError} Your local edits have not been overwritten.</p>{draft&&<button type="button" className="button button--secondary" disabled={busy} onClick={()=>{try{downloadRecovery({version:1,scope,savedAt:Date.now(),session:draft,dirty,explicit:[...explicitRows.current],paste,pasteKind,stage:foundryStage})}catch{setError("Could not export local draft.")}}}>Export conflicting draft</button>}<button type="button" className="button button--secondary" disabled={busy} onClick={()=>void reloadDraft()}>Reload server draft</button></div>}
     {editable&&draft&&saveState==="error"&&<div className="notice notice--error" role="alert"><p>{saveError}</p><button type="button" className="button button--secondary" disabled={busy||!!validation} onClick={()=>void run(async()=>{await persist()})}>Retry save</button></div>}
     {editable&&draft&&dirty&&validation&&<p role="alert" className="manual-help">{validation}</p>}
     {editable&&pendingOcr&&<p role="status" className="manual-help">Publication blocked: import or clear pending screenshots in every evidence block.</p>}
@@ -448,8 +471,8 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     {editable&&!single&&<><div className="manual-controls"><button className="button button--primary" disabled={busy||!loaded||saveState==="conflict"||!!validation||(!dirty&&draft.rows.length===0&&visibleRows.length===0)} onClick={()=>void run(save)}>Save draft</button>{dirty&&<span>Unsaved changes</span>}</div>
     </>}
     </>}
-    {editable&&loaded&&legionBattle&&editor.sessions.length>0&&<AttendanceFinalReview key={reviewScope+":"+reviewEpoch} reviewScope={reviewScope} onReviewDirty={setReviewDirty} event={editor} candidates={candidates} allianceId={record.alliance_id} occurredOn={record.occurred_on} disabled={busy||dirty||pendingOcr||saveState==="conflict"||!loaded||!!paste.trim()} hasUnsavedChanges={dirty||!!paste.trim()} publicationError={finalError} onEditLegion={jumpToLegion} onPublish={payload=>void run(async()=>{if(pendingOcr)throw new Error("Import or clear pending screenshots before publishing.");setFinalError("");try{apply(await api.publishLegionsEvent(groupId,record.id,payload),selected);onPublished();setMessage(payload.mode==="complete"?"Event published with automatic attendance.":"Recorded battle results published.")}catch(e){setFinalError(e instanceof Error?e.message:"Publication failed");throw e}})}/>}
-    {editable&&bear&&loaded&&hosts.length>0&&editor.bear_plan&&<BearCycleReview key={reviewScope+":"+reviewEpoch} reviewScope={reviewScope} onReviewDirty={setReviewDirty} event={editor} candidates={candidates} alliances={hosts} allianceId={record.alliance_id} occurredOn={record.occurred_on} disabled={busy||dirty||pendingOcr||saveState==="conflict"||!loaded||!!paste.trim()} hasUnsavedChanges={dirty||!!paste.trim()} onPublish={payload=>void run(async()=>{if(pendingOcr)throw new Error("Import or clear pending screenshots before publishing.");apply(await api.publishBearEvent(groupId,record.id,payload),selected);onPublished();setMessage(payload.mode==="complete"?"Bear cycle finalized and published.":"Recorded attendance published. Missing attendance remains unknown.")})}/>}
+    {editable&&loaded&&legionBattle&&editor.sessions.length>0&&<AttendanceFinalReview key={reviewScope+":"+reviewEpoch} reviewScope={reviewScope} onReviewDirty={setReviewDirty} event={editor} candidates={candidates} allianceId={record.alliance_id} occurredOn={record.occurred_on} disabled={busy||dirty||pendingOcr||saveState==="conflict"||!loaded||!!paste.trim()} hasUnsavedChanges={dirty||!!paste.trim()} publicationError={finalError} onEditLegion={jumpToLegion} onPublish={payload=>void run(async()=>{if(pendingOcr)throw new Error("Import or clear pending screenshots before publishing.");setFinalError("");try{apply(await api.publishLegionsEvent(groupId,record.id,payload),selected);removeRecovery(scope);onPublished();setMessage(payload.mode==="complete"?"Event published with automatic attendance.":"Recorded battle results published.")}catch(e){setFinalError(e instanceof Error?e.message:"Publication failed");throw e}})}/>}
+    {editable&&bear&&loaded&&hosts.length>0&&editor.bear_plan&&<BearCycleReview key={reviewScope+":"+reviewEpoch} reviewScope={reviewScope} onReviewDirty={setReviewDirty} event={editor} candidates={candidates} alliances={hosts} allianceId={record.alliance_id} occurredOn={record.occurred_on} disabled={busy||dirty||pendingOcr||saveState==="conflict"||!loaded||!!paste.trim()} hasUnsavedChanges={dirty||!!paste.trim()} onPublish={payload=>void run(async()=>{if(pendingOcr)throw new Error("Import or clear pending screenshots before publishing.");apply(await api.publishBearEvent(groupId,record.id,payload),selected);removeRecovery(scope);onPublished();setMessage(payload.mode==="complete"?"Bear cycle finalized and published.":"Recorded attendance published. Missing attendance remains unknown.")})}/>}
 
     </>}
   </section>;

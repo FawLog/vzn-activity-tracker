@@ -470,7 +470,7 @@ def test_chat_report_strict_scope_and_current_members(tmp_path):
     with transaction(path) as db:
         db.execute("INSERT INTO alliance_groups(id,name) VALUES ('g','Synthetic')")
         db.executemany("INSERT INTO alliances(id,group_id,name,tag,state_id,alliance_type) VALUES (?,'g',?,?,'1001',?)",
-                       [("a","VZN","VZN","primary"),("b","Academy","ACA","academy")])
+                       [("a","VZN","VZN","primary"),("b","Academy","ACA","additional")])
         homes={"p":"a","q":"a","r":"a","unknown":None,"visitor":"b"}
         for f,home in homes.items():
             db.execute("INSERT INTO players(fid,nickname) VALUES (?,?)",(f,f))

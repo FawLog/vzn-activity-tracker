@@ -21,6 +21,10 @@ function exceptions(c:Counts|undefined|null){
  return c?[c.unknown?c.unknown+" unknown":"",c.excused?c.excused+" excused":""].filter(Boolean).join(" | "):"";
 }
 function assigned(n:number|null|undefined,complete:boolean|undefined){return n==null?"N/A":String(n)+(complete?"":" recorded")}
+// The saved selected roster is registration in VZN analytics; eligible is the historical primary roster.
+function registered(p:AnalyticsReport["events"][number]["chat_participation"]){
+ return p?.assigned==null||p.eligible===0?"N/A":p.assigned+"/"+p.eligible+(p.assignment_complete?"":" recorded");
+}
 function noShows(c:Counts|undefined){return c&&(c.known+c.excused)>0?String(c.negative)+(c.unknown?" confirmed":""):"N/A"}
 
 export function buildChatReport(report:AnalyticsReport,format:ReportFormat){
@@ -42,7 +46,7 @@ export function buildChatReport(report:AnalyticsReport,format:ReportFormat){
     if(p&&p.registration?.known!==p.eligible)lines.push("Eligible: "+p.eligible);
     if(exceptions(p?.registration))lines.push(exceptions(p?.registration));
    }else{
-    lines.push("Registered: "+(p?.applicants??"N/A"),"Assigned: "+assigned(p?.assigned,p?.assignment_complete),
+    lines.push("Registered: "+registered(p),
       "Attended: "+known(p?.attendance),"No-shows: "+noShows(p?.attendance));
     if(exceptions(p?.attendance))lines.push(exceptions(p?.attendance));
     if(p?.conflicting_legions)lines.push("Conflicting assignments: "+p.conflicting_legions);
@@ -51,7 +55,7 @@ export function buildChatReport(report:AnalyticsReport,format:ReportFormat){
      for(const key of ["legion_1","legion_2"] as const){
       const legion=p?.legions?.find(l=>l.key===key);
       lines.push("Legion "+key.slice(-1)+" - "+(legion?.outcome==="victory"?"Victory":legion?.outcome==="defeat"?"Defeat":"Unknown"),
-       "Assigned: "+assigned(legion?.assigned,legion?.assignment_complete)+" | Attended: "+known(legion?.attendance));
+       "Registered: "+assigned(legion?.assigned,legion?.assignment_complete)+" | Attended: "+known(legion?.attendance));
       if(exceptions(legion?.attendance))lines.push(exceptions(legion?.attendance));
      }
     }

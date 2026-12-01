@@ -30,7 +30,8 @@
 .activity-report-dialog { width:min(600px,calc(100% - 24px)); max-height:calc(100% - 24px); }
 .activity-report-header,.activity-report-part-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .activity-report-dates,.activity-report-formats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; min-width:0; }
-.activity-report-dates label,.activity-report-dates input { min-width:0; max-width:100%; box-sizing:border-box; color-scheme:dark; }
+.activity-report-dates label { min-width:0; grid-template-columns:minmax(0,1fr); }
+.activity-report-dates input { display:block; width:100%; min-width:0; max-width:100%; box-sizing:border-box; color-scheme:dark; }
 .activity-report-presets { display:flex; flex-wrap:wrap; gap:8px; }
 .activity-report-dialog button { min-height:44px; }
 .activity-report-formats [aria-pressed="true"] { border-color:var(--cyan-bright); color:var(--cyan-bright); }
@@ -40,4 +41,4 @@
 .activity-report-part-heading { font-size:12px; color:var(--text-soft); }
 .activity-report-part-heading span { font-variant-numeric:tabular-nums; white-space:nowrap; }
 .activity-report-part .button { width:100%; }
-@media(max-width:360px){.activity-report-dates{grid-template-columns:1fr}}
+@media(max-width:480px){.activity-report-dates{grid-template-columns:minmax(0,1fr)}}

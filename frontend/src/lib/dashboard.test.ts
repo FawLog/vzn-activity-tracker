@@ -36,3 +36,20 @@ it("combines event player counts rather than legion counts and preserves unknown
  expect(participationReport(data).published_events).toBe(2);
  expect(participationReport(data).events.map(e=>e.id)).toEqual(["f","f2"]);
 });
+
+it("keeps Bear player populations separate across dates, not multiplied by traps or cycles",async()=>{
+ const {bearParticipationCycles}=await import("./dashboard");
+ const event=(id:string,date:string,positive:number,eligible:number)=>({
+  id,event_type:"bear_trap",occurred_on:date,recorded_players:eligible,unknown_home_players:0,
+  metrics:{observed_events:eligible,observed_sessions:eligible},session_count:3,activity_cells:{},
+  participation:{eligible,unresolved_home:0,session_count:3,conflicting_legions:0,complete_cycles:1,
+   attendance:{positive,negative:eligible-positive,known:eligible,unknown:0,excused:0,rate:Math.round(positive/eligible*10000)/100}}
+ });
+ const report={events:[event("middle","2026-11-25",48,102),event("latest","2026-11-27",54,102),event("old","2026-11-23",42,101)]} as AnalyticsReport;
+ const cycles=bearParticipationCycles(report);
+ expect(cycles.map(c=>[c.id,c.eligible,c.attendance?.positive,c.traps])).toEqual([["latest",102,54,3],["middle",102,48,3],["old",101,42,3]]);
+ expect(cycles[0].attendance?.rate).toBe(52.94);
+ expect(bearParticipationCycles({events:[]} as unknown as AnalyticsReport)).toEqual([]);
+ const missing={...report.events[0],participation:undefined};
+ expect(bearParticipationCycles({...report,events:[missing]})[0].eligible).toBeNull();
+});

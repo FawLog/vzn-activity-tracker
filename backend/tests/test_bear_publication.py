@@ -201,3 +201,32 @@ def test_three_traps_one_primary_cycle_including_academy_only_attendance(authent
     assert summary["attendance"]["excused"]==2
     assert summary["session_count"]==3
     assert summary["complete_cycles"]==1
+
+
+def test_bear_three_traps_full_cycle_counts_primary_members_once(authenticated_client,settings):
+    c=authenticated_client
+    root,aid,host=fixture(c,settings)
+    event=create_event(c,root,aid)
+    first=create_trap(c,event,"trap_1",aid)
+    save(c,event,first,[row("present",100)])
+    second=create_trap(c,event,"trap_2",aid)
+    save(c,event,second,[row("present",200)])
+    third=create_trap(c,event,"trap_3",host)
+    editor=save(c,event,third,[row("absent",300),row("visitor",999)])
+    # "absent" is a known VZN player who attended ONLY at the academy.
+    # "visitor" belongs to the academy, not VZN.
+    p=payload(editor,mode="complete",expected_keys=["trap_1","trap_2","trap_3"],
+              roster=["present","absent","excused","no-duty"],
+              home_alliances={},excused=[],no_duty=["no-duty"])
+    res=c.post(event+"/publish-bear",json=p)
+    assert res.status_code==200,res.text
+    summary=report(c,root)
+    assert summary["participation"]["eligible"]==4
+    assert summary["participation"]["session_count"]==3
+    assert summary["participation"]["complete_cycles"]==1
+    assert summary["participation"]["attendance"]=={
+        "positive":2,"negative":1,"excused":1,"unknown":0,
+        "known":3,"eligible_unknown":0,"rate":66.67}
+    assert summary["activity_cells"]=={"present":"positive","absent":"positive","excused":"negative","no-duty":"excused"}
+    assert summary["metrics"]["damage"]["total"]=="600"
+    assert c.get(root+f"/alliances/{aid}/events").json()["items"][0]["participant_count"]==2

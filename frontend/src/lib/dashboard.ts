@@ -17,6 +17,14 @@ export function allianceParticipation(report:AnalyticsReport,kind:"bear_trap"|"f
   registration:combineCounts(summaries.map(s=>s.registration)),
   attendance:combineCounts(summaries.map(s=>s.attendance))};
 }
+// Each Bear cycle has its own historical primary-alliance population.
+export function bearParticipationCycles(report:AnalyticsReport){
+ return report.events.filter(e=>e.event_type==="bear_trap").sort((a,b)=>b.occurred_on.localeCompare(a.occurred_on)||b.id.localeCompare(a.id)).map(e=>({
+  id:e.id,date:e.occurred_on,eligible:e.participation?.eligible??null,
+  attendance:e.participation?.attendance,unresolved:e.participation?.unresolved_home??e.unknown_home_players,
+  traps:e.participation?.session_count??e.session_count,complete:e.participation?.complete_cycles===1
+ }));
+}
 export function trend(report:AnalyticsReport,kind:EventKind){return report.events.filter(e=>e.event_type===kind).map(e=>({id:e.id,date:e.occurred_on,value:kind==="alliance_mobilization"?(e.metrics.points?.samples?e.metrics.points.average:null):kind==="alliance_championship"?(e.metrics.registration?.rate??null):(e.participation?.attendance?.rate??null),known:kind==="alliance_mobilization"?(e.metrics.points?.samples??0):kind==="alliance_championship"?(e.metrics.registration?.known??0):(e.participation?.attendance?.known??0)}))}
 export const heatLabels:Record<ActivityCell,string>={positive:"Confirmed positive",negative:"Confirmed negative",excused:"Excused / no duty",unknown:"Unknown / no record",mixed:"Mixed outcomes",recorded:"Score recorded",not_registered:"Not registered / missed",no_show:"Registered / no-show",present_no_show:"Present in one legion / missed another commitment"};
 export const heatMarks:Record<ActivityCell,string>={positive:"+",negative:"−",excused:"E",unknown:"·",mixed:"±",recorded:"R",not_registered:"NR",no_show:"NS",present_no_show:"+!"};

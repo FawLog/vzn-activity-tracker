@@ -8,7 +8,7 @@ export type EventKind=keyof typeof eventNames;
 export const participationKinds=["alliance_championship","bear_trap","foundry","canyon"] as const;
 export type ParticipationKind=typeof participationKinds[number];
 export interface ParticipationSummary {eligible:number;unresolved_home:number;session_count:number;conflicting_legions:number;complete_cycles?:number;registration?:Counts;attendance?:Counts}
-export interface ChatLegion {key:"legion_1"|"legion_2";assigned:number|null;assignment_complete:boolean;attendance:Counts|null;outcome:"victory"|"defeat"|null}
+export interface ChatLegion {key:"legion_1"|"legion_2";assigned:number|null;assignment_complete:boolean;attendance:Counts|null;outcome:"victory"|"defeat"|null;rank?:1|2|3|null}
 export interface ChatParticipation {eligible:number;unresolved_home:number;registration?:Counts;attendance?:Counts;complete?:boolean;applicants?:number|null;assigned?:number|null;assignment_complete?:boolean;conflicting_legions?:number;unassigned_present?:number;legions?:ChatLegion[]}
 export interface ChatOverall {members:number;active_participants:number;all_eligible_events:number}
 export interface ActivitySession {session_id:string;session_key:string;started_at:string;host_alliance_id:string|null;nickname:string;role:string|null;registration_outcome:Outcome;attendance_outcome:Outcome;metrics:Record<string,number>}

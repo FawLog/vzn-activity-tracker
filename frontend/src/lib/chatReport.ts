@@ -54,7 +54,8 @@ export function buildChatReport(report:AnalyticsReport,format:ReportFormat){
     if(format==="detailed"){
      for(const key of ["legion_1","legion_2"] as const){
       const legion=p?.legions?.find(l=>l.key===key);
-      lines.push("Legion "+key.slice(-1)+" - "+(legion?.outcome==="victory"?"Victory":legion?.outcome==="defeat"?"Defeat":"Unknown"),
+      const outcome=kind==="canyon"?(legion?.rank?({1:"1st place",2:"2nd place",3:"3rd place"} as const)[legion.rank]:"Unknown place"):(legion?.outcome==="victory"?"Victory":legion?.outcome==="defeat"?"Defeat":"Unknown");
+      lines.push("Legion "+key.slice(-1)+" - "+outcome,
        "Registered: "+assigned(legion?.assigned,legion?.assignment_complete)+" | Attended: "+known(legion?.attendance));
       if(exceptions(legion?.attendance))lines.push(exceptions(legion?.attendance));
      }

@@ -1,4 +1,5 @@
 """Read-only, evidence-aware analytics over published session records."""
+import json
 from collections import defaultdict, Counter
 from datetime import date
 from ..database import connection
@@ -244,8 +245,24 @@ def participation_summary(event, entries, home_sets, completed, finalized, sessi
     return result
 
 
-def chat_event_summary(event, entries, eligible, sessions):
-    """Only verified event-date primary FIDs; selection is not application."""
+def championship_reviewed_roster(event, sessions, home_sets, baseline):
+    """Complete single-session publication is independent event-date roster evidence."""
+    if len(sessions)!=1 or sessions[0]["session_key"]!="main" or not all(
+        sessions[0][flag] for flag in ("roster_complete","registration_complete")):
+        return None
+    if baseline is not None:
+        if baseline.get("mode")!="complete":
+            return None
+        roster=set(baseline["roster"])
+    else:
+        # Legacy complete publication: the saved confirmed/no-duty rows are
+        # the historical roster, not the current alliance roster.
+        roster={f for f,r in sessions[0]["rows"].items() if r["eligibility"] in ("confirmed","no_duty")}
+    return {f for f in roster if home_sets.get(f,set()) in (set(),{None},{event["alliance_id"]})}
+
+
+def chat_event_summary(event, entries, eligible, sessions, *, reviewed_championship=False):
+    """Only verified event-date primary FIDs or an explicitly reviewed Championship roster."""
     kind=event["event_type"]
     by_fid={e["fid"]:e for e in entries if e["fid"] in eligible}
     outcomes=dict.fromkeys(eligible,"unknown")
@@ -255,9 +272,16 @@ def chat_event_summary(event, entries, eligible, sessions):
         outcomes.update({f:e.get("cycle_attendance","unknown") for f,e in by_fid.items()})
         result.update(attendance=counts(outcomes.values()),complete=bool(event["bear_cycle_complete"]))
     elif kind=="alliance_championship":
-        for f,e in by_fid.items():
-            value=activity_cell(e,kind)
-            outcomes[f]=value if value in OUTCOMES else "unknown"
+        if reviewed_championship:
+            session=sessions[0]
+            for f in eligible:
+                if f in session["rows"]:
+                    outcomes[f]=registration(session["rows"][f],session)
+            result["unresolved_home"]=sum(e["home_alliance_id"] is None and e["fid"] not in eligible for e in entries)
+        else:
+            for f,e in by_fid.items():
+                value=activity_cell(e,kind)
+                outcomes[f]=value if value in OUTCOMES else "unknown"
         result["registration"]=counts(outcomes.values())
     else:
         def assigned_outcome(items):
@@ -301,7 +325,8 @@ def chat_event_summary(event, entries, eligible, sessions):
             legions.append({"key":key,"assigned":len(members) if members or complete else None,
                             "assignment_complete":complete,
                             "attendance":counts(assigned_outcome(items) for items in members),
-                            "outcome":session.get("foundry_details",{}).get("outcome")})
+                            "outcome":session.get("foundry_details",{}).get("outcome"),
+                            "rank":session.get("canyon_rank") if kind=="canyon" else None})
         result["legions"]=legions
     return result,outcomes
 
@@ -380,7 +405,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
         if fid is not None and not db.execute("SELECT 1 FROM player_group_profiles WHERE group_id=? AND player_fid=?", (group_id,fid)).fetchone():
             raise LookupError("Player not found in selected group")
         events = [dict(r) for r in db.execute("""
-            SELECT e.id,e.event_type,e.occurred_on,e.alliance_id,e.bear_cycle_complete,a.name AS alliance_name
+            SELECT e.id,e.event_type,e.occurred_on,e.alliance_id,e.bear_cycle_complete,e.previous_publication_json,a.name AS alliance_name
             FROM events e JOIN alliances a ON a.id=e.alliance_id
             WHERE a.group_id=? AND (? IS NULL OR a.id=? OR e.event_type=\'bear_trap\') AND e.status='published'
               AND e.occurred_on BETWEEN ? AND ?
@@ -388,6 +413,11 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
         """,(group_id,alliance_id,alliance_id,start.isoformat(),end.isoformat()))]
         if managed:
             events = [event for event in events if event["alliance_id"] == alliance_id]
+        publication_baselines={}
+        for event in events:
+            raw_baseline=event.pop("previous_publication_json")
+            if managed and fid is None and event["event_type"]=="alliance_championship" and raw_baseline:
+                publication_baselines[event["id"]]=json.loads(raw_baseline)
         managed_event_ids = {event["id"] for event in events}
         sessions = defaultdict(list)
         for r in db.execute("""
@@ -404,7 +434,13 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
             WHERE a.group_id=? AND (? IS NULL OR a.id=?) AND e.event_type IN ('foundry','canyon') AND e.status='published' AND e.occurred_on BETWEEN ? AND ?""",
             (group_id,alliance_id,alliance_id,start.isoformat(),end.isoformat())):
             if detail["session_id"] in session_by_id:
-                session_by_id[detail["session_id"]]["foundry_details"] = {k: detail[k] for k in ("outcome","own_score","opponent_score","opponent_tag","opponent_name","opponent_state")}
+                session=session_by_id[detail["session_id"]]
+                session["foundry_details"] = {k: detail[k] for k in ("outcome","own_score","opponent_score","opponent_tag","opponent_name","opponent_state")}
+                if detail["canyon_summary_json"]:
+                    canyon=json.loads(detail["canyon_summary_json"])
+                    rank=canyon.get("rank")
+                    if type(rank) is int and rank in (1,2,3) and session["session_key"]=="legion_"+str(canyon.get("legion")):
+                        session["canyon_rank"]=rank
         for r in db.execute("""
             SELECT r.* FROM event_session_roster r JOIN event_sessions s ON s.id=r.session_id
             JOIN events e ON e.id=s.event_id JOIN alliances a ON a.id=e.alliance_id
@@ -493,7 +529,10 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
         chat={}
         if managed and fid is None and kind in ACTIVITY_TYPES:
             eligible=primary_event_fids(event,entries,home_sets,completed[event["id"]],finalized)
-            summary,outcomes=chat_event_summary(event,entries,eligible,ss)
+            reviewed=championship_reviewed_roster(event,ss,home_sets,publication_baselines.get(event["id"])) if kind=="alliance_championship" else None
+            if reviewed is not None:
+                eligible=reviewed
+            summary,outcomes=chat_event_summary(event,entries,eligible,ss,reviewed_championship=reviewed is not None)
             chat={"chat_participation":summary}
             for f in chat_current:
                 if f in eligible:

@@ -495,3 +495,43 @@ def test_chat_report_strict_scope_and_current_members(tmp_path):
     individual=analytics.report(path,"g",None,date(2026,11,25),date(2026,11,28),"p",managed=True)
     assert "chat_overall" not in individual
     assert all("chat_participation" not in e for e in individual["events"])
+
+
+@pytest.mark.parametrize("with_baseline",[True,False])
+def test_chat_championship_reviewed_roster_without_membership_history(tmp_path,with_baseline):
+    import json
+    from app.database import migrate,transaction
+    path=str(tmp_path/"reviewed.sqlite3")
+    migrate(path)
+    with transaction(path) as db:
+        db.execute("INSERT INTO alliance_groups(id,name) VALUES ('g','Synthetic')")
+        db.executemany("INSERT INTO alliances(id,group_id,name,tag,state_id,alliance_type) VALUES (?,'g',?,?,'1001',?)",
+                       [("a","VZN","VZN","primary"),("b","Academy","ACA","additional")])
+        roster=[str(i) for i in range(104)]
+        for f in roster+["visitor"]:
+            db.execute("INSERT INTO players(fid,nickname) VALUES (?,?)",(f,f))
+            db.execute("INSERT INTO player_group_profiles(player_fid,group_id,primary_alliance_id,status,source_type) VALUES (?,'g',?,'active','manual')",(f,"b" if f=="visitor" else "a"))
+        db.execute("INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,source_type) VALUES ('visitor','g','b','2026-01-01','manual')")
+        baseline=json.dumps({"mode":"complete","roster":roster,"expected_registered":89}) if with_baseline else None
+        db.execute("INSERT INTO events(id,event_type,occurred_on,status,alliance_id,previous_publication_json) VALUES ('champ','alliance_championship','2026-11-23','published','a',?)",(baseline,))
+        db.execute("INSERT INTO event_sessions(id,event_id,session_key,started_at,host_alliance_id,roster_complete,registration_complete) VALUES ('sc','champ','main','2026-11-23T00:00Z','a',1,1)")
+        for i,f in enumerate(roster+["visitor"]):
+            reg="registered" if i<89 or f=="visitor" else "not_registered" if i<102 else "excused"
+            db.execute("INSERT INTO event_session_roster(session_id,player_fid,nickname,eligibility,registration) VALUES ('sc',?,?,?,?)",(f,f,"no_duty" if reg=="excused" else "confirmed",reg))
+        db.execute("INSERT INTO events(id,event_type,occurred_on,status,alliance_id) VALUES ('c','canyon','2026-11-24','published','a')")
+        for sid,key in (("l1","legion_1"),("l2","legion_2")):
+            db.execute("INSERT INTO event_sessions(id,event_id,session_key,started_at,host_alliance_id) VALUES (?,'c',?,'2026-11-24T00:00Z','a')",(sid,key))
+        db.execute("INSERT INTO foundry_session_details(session_id,canyon_summary_json) VALUES ('l1',?)",(json.dumps({"rank":2,"legion":1}),))
+    result=analytics.report(path,"g",None,date(2026,11,23),date(2026,11,24),managed=True)
+    by_id={e["id"]:e for e in result["events"]}
+    champ=by_id["champ"]["chat_participation"]
+    assert champ["eligible"]==104
+    assert champ["registration"]==analytics.counts(["positive"]*89+["negative"]*13+["excused"]*2)
+    assert champ["unresolved_home"]==0
+    assert "previous_publication_json" not in by_id["champ"]
+    assert result["chat_overall"]["active_participants"]==89
+    assert [l["rank"] for l in by_id["c"]["chat_participation"]["legions"]]==[2,None]
+    with transaction(path) as db:
+        db.execute("UPDATE event_sessions SET roster_complete=0,registration_complete=0 WHERE id='sc'")
+    partial=analytics.report(path,"g",None,date(2026,11,23),date(2026,11,23),managed=True)["events"][0]["chat_participation"]
+    assert partial["eligible"]==0 and partial["registration"]["known"]==0

@@ -194,6 +194,12 @@ def legion_conflict(entry):
                for s in entry["sessions"])>1
 
 
+def primary_event_fids(event, entries, home_sets, completed, finalized):
+    return {f for f in home_sets.keys() | completed.keys() | {e["fid"] for e in entries}
+            if managed_event_home(event["event_type"],event["alliance_id"],home_sets.get(f,set()),
+                                  completed.get(f),finalized,False,False)[0]==event["alliance_id"]}
+
+
 def participation_summary(event, entries, home_sets, completed, finalized, sessions):
     """Alliance card population: event-date primary home, never trap host.
 
@@ -205,9 +211,7 @@ def participation_summary(event, entries, home_sets, completed, finalized, sessi
     primary=event["alliance_id"]
     kind=event["event_type"]
     by_fid={e["fid"]:e for e in entries}
-    eligible={f for f in home_sets.keys() | completed.keys() | by_fid.keys()
-              if managed_event_home(kind,primary,home_sets.get(f,set()),completed.get(f),
-                                    finalized,False,False)[0]==primary}
+    eligible=primary_event_fids(event,entries,home_sets,completed,finalized)
     result={"eligible":len(eligible),"unresolved_home":sum(e["home_alliance_id"] is None for e in entries),
             "session_count":len(sessions),"conflicting_legions":0}
     if kind=="bear_trap":
@@ -238,6 +242,68 @@ def participation_summary(event, entries, home_sets, completed, finalized, sessi
         result["registration"]=counts(registration_outcomes)
         result["attendance"]=counts(attended)
     return result
+
+
+def chat_event_summary(event, entries, eligible, sessions):
+    """Only verified event-date primary FIDs; selection is not application."""
+    kind=event["event_type"]
+    by_fid={e["fid"]:e for e in entries if e["fid"] in eligible}
+    outcomes=dict.fromkeys(eligible,"unknown")
+    result={"eligible":len(eligible),
+            "unresolved_home":sum(e["home_alliance_id"] is None for e in entries)}
+    if kind=="bear_trap":
+        outcomes.update({f:e.get("cycle_attendance","unknown") for f,e in by_fid.items()})
+        result.update(attendance=counts(outcomes.values()),complete=bool(event["bear_cycle_complete"]))
+    elif kind=="alliance_championship":
+        for f,e in by_fid.items():
+            value=activity_cell(e,kind)
+            outcomes[f]=value if value in OUTCOMES else "unknown"
+        result["registration"]=counts(outcomes.values())
+    else:
+        def assigned_outcome(items):
+            values=[s["attendance_outcome"] for s in items]
+            if "positive" in values:
+                return "positive"
+            if values and all(v=="excused" for v in values):
+                return "excused"
+            if values and all(v in ("negative","excused") for v in values):
+                return "negative"
+            return "unknown"
+
+        assigned={}
+        unassigned_present=0
+        for f,e in by_fid.items():
+            selected=[s for s in e["sessions"] if s["registration"]=="registered"]
+            if selected:
+                assigned[f]=selected
+            value=e.get("cycle_attendance","unknown")
+            outcomes[f]=value if value in OUTCOMES else "unknown"
+            if value=="positive" and not selected:
+                unassigned_present+=1
+        complete_selection={s["session_key"] for s in sessions}=={"legion_1","legion_2"} and all(s["registration_complete"] for s in sessions)
+        result.update(applicants=None,assigned=len(assigned) if assigned or complete_selection else None,
+                      assignment_complete=complete_selection,
+                      attendance=counts(assigned_outcome(items) for items in assigned.values()),
+                      conflicting_legions=sum(legion_conflict(e) for e in by_fid.values()),
+                      unassigned_present=unassigned_present)
+        legions=[]
+        for key in ("legion_1","legion_2"):
+            session=next((s for s in sessions if s["session_key"]==key),None)
+            if session is None:
+                legions.append({"key":key,"assigned":None,"assignment_complete":False,"attendance":None,"outcome":None})
+                continue
+            members=[]
+            for selected in assigned.values():
+                items=[s for s in selected if s["session_key"]==key]
+                if items:
+                    members.append(items)
+            complete=bool(session["registration_complete"])
+            legions.append({"key":key,"assigned":len(members) if members or complete else None,
+                            "assignment_complete":complete,
+                            "attendance":counts(assigned_outcome(items) for items in members),
+                            "outcome":session.get("foundry_details",{}).get("outcome")})
+        result["legions"]=legions
+    return result,outcomes
 
 
 def new_overall_coverage():
@@ -335,7 +401,7 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
         session_by_id={s["id"]:s for v in sessions.values() for s in v}
         for detail in db.execute("""SELECT f.* FROM foundry_session_details f JOIN event_sessions s ON s.id=f.session_id
             JOIN events e ON e.id=s.event_id JOIN alliances a ON a.id=e.alliance_id
-            WHERE a.group_id=? AND (? IS NULL OR a.id=?) AND e.event_type='foundry' AND e.status='published' AND e.occurred_on BETWEEN ? AND ?""",
+            WHERE a.group_id=? AND (? IS NULL OR a.id=?) AND e.event_type IN ('foundry','canyon') AND e.status='published' AND e.occurred_on BETWEEN ? AND ?""",
             (group_id,alliance_id,alliance_id,start.isoformat(),end.isoformat())):
             if detail["session_id"] in session_by_id:
                 session_by_id[detail["session_id"]]["foundry_details"] = {k: detail[k] for k in ("outcome","own_score","opponent_score","opponent_tag","opponent_name","opponent_state")}
@@ -392,6 +458,9 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
     histories=defaultdict(list)
     overall_coverage={f:new_overall_coverage() for f in tracked} if managed else {}
     event_reports=[]
+    chat_current={f for f,p in profiles.items() if p["group_status"]=="active" and p["primary_alliance_id"]==alliance_id} if managed and fid is None else set()
+    chat_active=set()
+    chat_disqualified=set()
     home_day=None
     home_sets={}
     for event in events:
@@ -421,7 +490,24 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
         if managed:
             record_overall_coverage(overall_coverage,event,home_sets,entries,completed[event["id"]],
                                     finalized,contribution_points,battle_complete)
-        event_reports.append({**event,**({"foundry_review_complete":battle_complete,"foundry_battles":[{"session_key":s["session_key"],"started_at":s["started_at"],"alliance_id":event["alliance_id"],**s.get("foundry_details",{})} for s in ss]} if kind=="foundry" else {}),"contribution_points":contribution_points,
+        chat={}
+        if managed and fid is None and kind in ACTIVITY_TYPES:
+            eligible=primary_event_fids(event,entries,home_sets,completed[event["id"]],finalized)
+            summary,outcomes=chat_event_summary(event,entries,eligible,ss)
+            chat={"chat_participation":summary}
+            for f in chat_current:
+                if f in eligible:
+                    value=outcomes[f]
+                    if value=="positive":
+                        chat_active.add(f)
+                    elif value!="excused":
+                        chat_disqualified.add(f)
+                elif managed_event_home(kind,alliance_id,home_sets.get(f,set()),completed[event["id"]].get(f),
+                                        finalized,False,False)[0] is None:
+                    chat_disqualified.add(f)
+            if summary.get("conflicting_legions"):
+                chat_disqualified.update(e["fid"] for e in entries if e["fid"] in eligible and legion_conflict(e))
+        event_reports.append({**event,**chat,**({"foundry_review_complete":battle_complete,"foundry_battles":[{"session_key":s["session_key"],"started_at":s["started_at"],"alliance_id":event["alliance_id"],**s.get("foundry_details",{})} for s in ss]} if kind=="foundry" else {}),"contribution_points":contribution_points,
             "contribution_complete":bool(kind == "alliance_mobilization" and ss and all(s["results_complete"] and s["roster_complete"] for s in ss)),
             "session_count":len(ss),"recorded_players":len(entries),"unknown_home_players":unknown_home,
             "evidence":[{k:s[k] for k in ("session_key","host_alliance_id","roster_complete","registration_complete","attendance_complete","results_complete")} for s in ss],
@@ -437,7 +523,9 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
         players.append({**profiles[f],"metrics":{k:aggregate(by_kind[k],k) for k in TYPES},
                         **({"overall_coverage":overall_coverage[f]} if f in overall_coverage else {}),
                         **({"history":history} if fid is not None else {})})
-    return {"group_id":group_id,"alliance_id":alliance_id,"start":start.isoformat(),"end":end.isoformat(),
+    chat_overall={"chat_overall":{"members":len(chat_current),"active_participants":len(chat_active),
+                                 "all_eligible_events":len(chat_active-chat_disqualified)}} if managed and fid is None else {}
+    return {"group_id":group_id,"alliance_id":alliance_id,"start":start.isoformat(),"end":end.isoformat(),**chat_overall,
             "published_events":len(events),"events":event_reports,"players":players,
             "coverage":{"events_with_sessions":sum(bool(sessions[e["id"]]) for e in events),"events_without_sessions":sum(not sessions[e["id"]] for e in events)},
             "semantics":{"rates":"known positive / (known positive + known negative); unknown and excused excluded","population":"recorded score evidence; personal coverage uses confirmed event-date home, unresolved membership is separate","bear":"one event is one cycle","legacy":"no session evidence means no analytics","metric_total":"decimal string"}}

@@ -433,3 +433,65 @@ def test_bear_legacy_positive_damage_counts_any_host_and_missing_home_not_absenc
     assert summary["attendance"]==analytics.counts(["positive","positive","unknown"])
     assert summary["session_count"]==3
     assert analytics.aggregate(entries,"bear_trap")["damage"]["total"]=="30"
+
+
+@pytest.mark.parametrize("kind",["foundry","canyon"])
+def test_chat_export_selected_not_applicants_and_preserves_excused(kind):
+    def entry(fid, items, outcome="unknown", home="a"):
+        return {"fid":fid,"home_alliance_id":home,"cycle_attendance":outcome,"sessions":[
+            {"session_key":key,"registration":"registered","registration_outcome":"positive","attendance_outcome":value}
+            for key,value in items]}
+    rows=[entry("p",[("legion_1","positive"),("legion_2","negative")],"positive"),
+          entry("q",[("legion_2","excused")],"excused"),
+          entry("r",[("legion_1","negative")],"negative"),
+          entry("s",[("legion_2","unknown")]),
+          entry("visitor",[("legion_1","positive")],"positive","b"),
+          entry("unknown",[("legion_2","positive")],"positive",None)]
+    sessions=[{"session_key":"legion_1","registration_complete":True,"foundry_details":{"outcome":"victory"}},
+              {"session_key":"legion_2","registration_complete":True,"foundry_details":{"outcome":"defeat"}}]
+    result,outcomes=analytics.chat_event_summary({"event_type":kind},rows,{"p","q","r","s","missing"},sessions)
+    assert result["applicants"] is None
+    assert result["assigned"]==4 and result["assignment_complete"]
+    assert result["attendance"]==analytics.counts(["positive","excused","negative","unknown"])
+    assert result["conflicting_legions"]==1 and result["unresolved_home"]==1
+    assert result["legions"][0]["assigned"]==2
+    assert result["legions"][1]["assigned"]==3
+    assert [l["outcome"] for l in result["legions"]]==["victory","defeat"]
+    assert outcomes=={"p":"positive","q":"excused","r":"negative","s":"unknown","missing":"unknown"}
+    missing,_=analytics.chat_event_summary({"event_type":kind},[],{"p"},[])
+    assert missing["assigned"] is None and missing["applicants"] is None
+    assert all(l["outcome"] is None for l in missing["legions"])
+
+
+def test_chat_report_strict_scope_and_current_members(tmp_path):
+    from app.database import migrate,transaction
+    path=str(tmp_path/"chat.sqlite3")
+    migrate(path)
+    with transaction(path) as db:
+        db.execute("INSERT INTO alliance_groups(id,name) VALUES ('g','Synthetic')")
+        db.executemany("INSERT INTO alliances(id,group_id,name,tag,state_id,alliance_type) VALUES (?,'g',?,?,'1001',?)",
+                       [("a","VZN","VZN","primary"),("b","Academy","ACA","academy")])
+        homes={"p":"a","q":"a","r":"a","unknown":None,"visitor":"b"}
+        for f,home in homes.items():
+            db.execute("INSERT INTO players(fid,nickname) VALUES (?,?)",(f,f))
+            db.execute("INSERT INTO player_group_profiles(player_fid,group_id,primary_alliance_id,status,source_type) VALUES (?,'g',?,'active','manual')",(f,home or "a"))
+            if home:
+                db.execute("INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,source_type) VALUES (?,'g',?,'2026-01-01','manual')",(f,home))
+        for eid,kind,day in [("bear","bear_trap","2026-11-25"),("champ","alliance_championship","2026-11-26"),("draft","bear_trap","2026-11-27"),("mob","alliance_mobilization","2026-11-28")]:
+            db.execute("INSERT INTO events(id,event_type,occurred_on,status,alliance_id) VALUES (?,?,?,?,'a')",(eid,kind,day,"draft" if eid=="draft" else "published"))
+        for sid,key,host in [("s1","trap_1","a"),("s2","trap_2","a"),("s3","trap_3","b")]:
+            db.execute("INSERT INTO event_sessions(id,event_id,session_key,started_at,host_alliance_id) VALUES (?,'bear',?,'2026-11-25T18:00Z',?)",(sid,key,host))
+        db.execute("INSERT INTO event_sessions(id,event_id,session_key,started_at,host_alliance_id) VALUES ('sc','champ','main','2026-11-26T18:00Z','a')")
+        for sid,f in [("s1","p"),("s2","p"),("s3","q"),("s3","visitor"),("s3","unknown")]:
+            db.execute("INSERT INTO event_session_roster(session_id,player_fid,nickname,eligibility,registration,attendance) VALUES (?,?,?,'confirmed','unknown','confirmed_present')",(sid,f,f))
+        for f in ("p","visitor","unknown"):
+            db.execute("INSERT INTO event_session_roster(session_id,player_fid,nickname,eligibility,registration,attendance) VALUES ('sc',?,?,'confirmed','registered','unknown')",(f,f))
+    result=analytics.report(path,"g",None,date(2026,11,25),date(2026,11,28),managed=True)
+    by_id={e["id"]:e for e in result["events"]}
+    assert "draft" not in by_id and "chat_participation" not in by_id["mob"]
+    assert by_id["bear"]["chat_participation"]["attendance"]==analytics.counts(["positive","positive","unknown"])
+    assert by_id["champ"]["chat_participation"]["registration"]==analytics.counts(["positive","unknown","unknown"])
+    assert result["chat_overall"]=={"members":4,"active_participants":2,"all_eligible_events":1}
+    individual=analytics.report(path,"g",None,date(2026,11,25),date(2026,11,28),"p",managed=True)
+    assert "chat_overall" not in individual
+    assert all("chat_participation" not in e for e in individual["events"])

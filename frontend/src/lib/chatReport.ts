@@ -13,14 +13,18 @@ export function validReportRange(start:string,end:string,today:string){
  const valid=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
  return valid(start)&&valid(end)&&start<=end&&end<=today&&(Date.parse(end)-Date.parse(start))/86400000<=365;
 }
-function known(c:Counts|undefined|null){
- if(!c||!c.known)return "N/A";
- return c.positive+"/"+c.known+" ("+pct(c.rate)+")";
+// Game-chat ratios intentionally use the whole confirmed roster or selected
+// registration list, unlike known-outcome rates in the analytics dashboards.
+function ratio(n:number|null|undefined,d:number|null|undefined){
+ return n==null||d==null||d<=0?"N/A":n+"/"+d+" ("+pct(100*n/d)+")";
+}
+function participation(c:Counts|undefined|null,total:number|null|undefined){
+ return c?ratio(c.positive,total):"N/A";
 }
 function assigned(n:number|null|undefined,complete:boolean|undefined){return n==null?"N/A":String(n)+(complete?"":" recorded")}
 // The saved selected roster is registration in VZN analytics; eligible is the historical primary roster.
 function registered(p:AnalyticsReport["events"][number]["chat_participation"]){
- return p?.assigned==null||p.eligible===0?"N/A":p.assigned+"/"+p.eligible+" ("+pct(100*p.assigned/p.eligible)+")"+(p.assignment_complete?"":" recorded");
+ return ratio(p?.assigned,p?.eligible)+(p?.assigned!=null&&!!p.eligible&&!p.assignment_complete?" recorded":"");
 }
 
 export function buildChatReport(report:AnalyticsReport,format:ReportFormat){
@@ -34,18 +38,18 @@ export function buildChatReport(report:AnalyticsReport,format:ReportFormat){
    const heading=eventName(kind)+(events.length>1||kind==="bear_trap"?" "+dayLabel(e.occurred_on):"");
    const lines=[heading];
    if(kind==="bear_trap"){
-    lines.push("Attended: "+known(p?.attendance)+(p&&!p.complete?" [partial]":""));
+    lines.push("Attended: "+participation(p?.attendance,p?.eligible)+(p&&!p.complete?" [partial]":""));
    }else if(kind==="alliance_championship"){
-    lines.push("Registered: "+known(p?.registration));
+    lines.push("Registered: "+participation(p?.registration,p?.eligible));
    }else{
     lines.push("Registered: "+registered(p),
-      "Attended: "+known(p?.attendance));
+      "Attended: "+participation(p?.attendance,p?.assigned));
     if(format==="detailed"){
      for(const key of ["legion_1","legion_2"] as const){
       const legion=p?.legions?.find(l=>l.key===key);
       const outcome=kind==="canyon"?(legion?.rank?({1:"1st place",2:"2nd place",3:"3rd place"} as const)[legion.rank]:"Unknown place"):(legion?.outcome==="victory"?"Victory":legion?.outcome==="defeat"?"Defeat":"Unknown");
       lines.push("Legion "+key.slice(-1)+" - "+outcome,
-       "Registered: "+assigned(legion?.assigned,legion?.assignment_complete)+" | Attended: "+known(legion?.attendance));
+       "Registered: "+assigned(legion?.assigned,legion?.assignment_complete)+" | Attended: "+participation(legion?.attendance,legion?.assigned));
      }
     }
    }

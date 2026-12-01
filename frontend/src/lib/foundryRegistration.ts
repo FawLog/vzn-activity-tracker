@@ -2,6 +2,13 @@ import type {ManualSession} from "./types";
 
 type RegistrationSession=Pick<ManualSession,"session_key"|"registration_complete"|"rows">;
 
+// Raw draft evidence: a ranking row (including zero points) or explicit
+// presence must have a reviewed registration in the very same legion.
+export function legionRegistrationConflicts(sessions:Pick<ManualSession,"id"|"session_key"|"rows">[]){
+ return sessions.flatMap(s=>s.rows.filter(r=>r.registration!=="registered"&&(r.metrics.personal_points!==undefined||r.attendance==="confirmed_present"))
+  .map(r=>({sessionId:s.id,sessionKey:s.session_key,fid:r.fid,nickname:r.nickname,registration:r.registration})));
+}
+
 /** Draft preview only; final historical roster and publication remain officer-attested. */
 export function foundryRegistrationPreview(sessions:RegistrationSession[], roster:string[], exceptions:string[]=[]){
  const keys=new Set(sessions.map(s=>s.session_key));

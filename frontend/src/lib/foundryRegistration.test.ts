@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import {foundryRegistrationPreview,registrationCountsMatch,legionEvidenceStatus,legionReview,legionCyclePreview} from "./foundryRegistration";
+import {foundryRegistrationPreview,registrationCountsMatch,legionEvidenceStatus,legionReview,legionCyclePreview,legionRegistrationConflicts} from "./foundryRegistration";
 import type {ManualRow,ManualSession} from "./types";
 const selected=(fid:string):ManualRow=>({fid,nickname:fid,registration:"registered",eligibility:"unknown",role:"main",registered_by:"unknown",attendance:"unknown",metrics:{}});
 const legion=(session_key:string,fids:string[],registration_complete=true)=>({session_key,registration_complete,rows:fids.map(selected)});
@@ -74,4 +74,15 @@ it("blocks complete Foundry review when the observed terminal ranking has missin
  const details={...s.foundry_details,foundry_report:{legion:1,own_tag:"VZN",own_name:"ValiantZenith",own_state:"4284",ranking_size:2,stats:[]}};
  expect(legionReview({...s,foundry_details:details})).toMatchObject({rankingReady:false});
  expect(legionReview({...s,foundry_details:details,rows:[s.rows[0],{...s.rows[1],metrics:{rank:2,personal_points:0}}]})).toMatchObject({rankingReady:true});
+});
+
+it("identifies each unregistered result in its own legion without changing evidence",()=>{
+ const missing={...selected("missing"),registration:"unknown" as const,role:null,metrics:{personal_points:100}};
+ const zero={...selected("zero"),registration:"not_registered" as const,role:null,metrics:{personal_points:0}};
+ const explicit={...selected("explicit"),registration:"excused" as const,role:null,attendance:"confirmed_present" as const};
+ const l1=savedLegion("legion_1",[missing,zero,explicit,selected("ok")],1);
+ const l2=savedLegion("legion_2",[selected("missing")],1);
+ expect(legionRegistrationConflicts([l1,l2]).map(r=>[r.sessionKey,r.fid,r.registration])).toEqual([["legion_1","missing","unknown"],["legion_1","zero","not_registered"],["legion_1","explicit","excused"]]);
+ expect(missing.registration).toBe("unknown");
+ expect(legionRegistrationConflicts([{...l1,rows:[{...missing,registration:"registered",role:"main"}]}])).toEqual([]);
 });

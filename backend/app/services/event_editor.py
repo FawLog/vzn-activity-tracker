@@ -600,6 +600,18 @@ def publish_legions(path,group_id,event_id,payload: LegionPublication):
             WHERE s.event_id=? AND (r.registration='registered' OR r.attendance='confirmed_present' OR m.raw_value>0)
             GROUP BY r.player_fid HAVING COUNT(DISTINCT r.session_id)>1 LIMIT 1""",(event_id,)).fetchone():
             raise ValueError("A player is assigned to or recorded in both legions; reconcile the conflicting records before publishing")
+        # Drafts may hold incomplete OCR evidence. Neither publication mode
+        # may assert battle results for a player missing from that legion's
+        # saved registration list (explicit zero is still a ranking record).
+        missing_registration = db.execute("""SELECT s.session_key,r.player_fid,r.nickname
+            FROM event_session_roster r JOIN event_sessions s ON s.id=r.session_id
+            LEFT JOIN event_session_metrics m ON m.session_id=s.id AND m.player_fid=r.player_fid AND m.metric_key='personal_points'
+            WHERE s.event_id=? AND r.registration<>'registered'
+              AND (m.raw_value IS NOT NULL OR r.attendance='confirmed_present')
+            ORDER BY s.session_key,r.nickname,r.player_fid""",(event_id,)).fetchall()
+        if missing_registration:
+            names = "; ".join(f"{r['session_key']}: {r['nickname']} (FID {r['player_fid']})" for r in missing_registration)
+            raise ValueError("Battle results without registration: "+names+". Check the original registration list and reconcile before publishing")
         if payload.mode=="partial":
             if payload.roster or payload.excused or payload.no_duty or payload.empty_rankings:
                 raise ValueError("Partial publication cannot attest a full roster or empty ranking")

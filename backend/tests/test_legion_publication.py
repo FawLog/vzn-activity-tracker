@@ -134,3 +134,27 @@ def test_duplicate_legion_assignment_requires_reconciliation(authenticated_clien
         assert response.status_code==409,response.text
         assert "both legions" in response.text
         assert c.get(event+"/editor").json()==editor
+
+
+@pytest.mark.parametrize("kind",["foundry","canyon"])
+@pytest.mark.parametrize("points",[100,0])
+def test_results_without_registration_block_both_modes_until_manual_correction(authenticated_client,settings,kind,points):
+    c=authenticated_client
+    root,event,aid,host,l1,l2=setup_battle(c,settings,kind)
+    # OCR results may be imported before registration is corrected.
+    editor=save(c,event,l1,[row("present",points,role=None,registration="unknown")],foundry_details={"main_count":1,"substitute_count":0})
+    for mode in ("partial","complete"):
+        extra={} if mode=="partial" else {"roster":["present"],"empty_rankings":[l2["id"]]}
+        response=c.post(event+"/publish-legions",json=payload(editor,mode=mode,**extra))
+        assert response.status_code==409,response.text
+        assert "legion_1: present (FID present)" in response.text
+        assert c.get(event+"/editor").json()==editor
+    l1=next(s for s in editor["sessions"] if s["id"]==l1["id"])
+    corrected=save(c,event,l1,[row("present",points)],foundry_details={"main_count":1,"substitute_count":0})
+    # Canyon partial publication requires positive points or verified attendance.
+    if kind=="canyon" and points==0:
+        l1=next(s for s in corrected["sessions"] if s["id"]==l1["id"])
+        corrected=save(c,event,l1,[row("present",points)],foundry_details={"main_count":1,"substitute_count":0},attendance_complete=True)
+    response=c.post(event+"/publish-legions",json=payload(corrected))
+    assert response.status_code==200,response.text
+    assert response.json()["sessions"]==corrected["sessions"]

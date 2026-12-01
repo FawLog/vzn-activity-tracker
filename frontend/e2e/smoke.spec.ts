@@ -247,7 +247,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(editor).toHaveValue(/23\.11\.2026 - 30\.11\.2026/);
   await expect(editor).toHaveValue(/Registered: 59\/101 \(58.4%\)\nAttended: 50\/59/);
   await expect(editor).not.toHaveValue(/Assigned:/);
-  await expect(editor).toHaveValue(/Championship\nRegistered: 89\/102 \(87.3%\)\n\n/);
+  await expect(editor).toHaveValue(/Championship\nRegistered: 89\/104 \(85.6%\)\n\n/);
   await expect(editor).not.toHaveValue(/Eligible:|excused|unresolved home|No-shows:|Conflicting assignments:|Unmatched attendance:/);
   const dateGeometry=await reportDialog.locator('.activity-report-dates').evaluate(el=>{
     const grid=el.getBoundingClientRect(),[a,b]=Array.from(el.querySelectorAll('.activity-report-date-field')).map(input=>input.getBoundingClientRect());
@@ -1567,7 +1567,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByRole("group",{name:"Battle evidence blocks"}).getByRole("button")).toHaveCount(4);
   await expect(battlePublication.getByRole("radio",{name:"Publish recorded results",exact:true})).toBeChecked();
   const publishRecorded=battlePublication.getByRole("button",{name:"Publish recorded results",exact:true});
-  await expect(publishRecorded).toBeEnabled();
+  await expect(publishRecorded).toBeDisabled();
+  const registrationConflicts=battlePublication.getByRole("alert",{name:"Battle registration conflicts"});
+  await expect(registrationConflicts).toContainText("Roster Scout (FID e2e-roster-fid) · Legion 1");
   await expect(registrationImport.getByRole("button",{name:"Upload registration screenshots"})).toBeEnabled();
   await registrationImport.locator("input[type=file]").setInputFiles({name:"pending-registration.png",mimeType:"image/png",buffer:raster});
   await expect(publishRecorded).toBeDisabled();
@@ -1577,7 +1579,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByText("Publication blocked: import or clear pending screenshots in every evidence block.",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Legion 1 · Registration",exact:true}).click();
   await registrationImport.getByRole("button",{name:"Clear screenshots",exact:true}).click();
-  await expect(publishRecorded).toBeEnabled();
+  await expect(publishRecorded).toBeDisabled();
   await page.unroute("**/api/v1/ocr/status");
   await battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true}).check();
   // Review choices survive a reload, but require an explicit recovery action.
@@ -1599,7 +1601,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await battlePublication.getByLabel("Find roster player",{exact:true}).fill("e2e-roster-fid");
   const reviewedPlayer=battlePublication.getByLabel("e2e-roster-fid in event roster",{exact:true});
   await reviewedPlayer.uncheck();
-  await battlePublication.getByRole("button",{name:"Legion 1 edit registration",exact:true}).click();
+  await registrationConflicts.getByRole("button",{name:"Review registration",exact:true}).click();
+  await expect(page.getByLabel("Find player",{exact:true})).toHaveValue("e2e-roster-fid");
+  await page.getByLabel("Roster Scout Registered",{exact:true}).check();
   await page.getByLabel("Roster Scout Role",{exact:true}).selectOption("main");
   await page.getByLabel("Combatants in mail",{exact:true}).fill("1");
   await page.getByLabel("Substitutes in mail",{exact:true}).fill("0");
@@ -1607,10 +1611,13 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByText("Draft saved.",{exact:true})).toBeVisible();
   await expect(battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true})).toBeChecked();
   await expect(reviewedPlayer).not.toBeChecked();
+  await expect(registrationConflicts).toHaveCount(0);
   await reviewedPlayer.check();
   await page.getByRole("button",{name:"Add legion",exact:true}).click();
   await page.getByRole("button",{name:"Add Legion 2",exact:true}).click();
   await page.getByRole("button",{name:"Legion 2 · Registration",exact:true}).click();
+  await expect(page.getByLabel("Find player",{exact:true})).toHaveValue("");
+  await expect(page.getByLabel("Legion Reserve Role",{exact:true})).toBeVisible();
   await page.getByLabel("Legion Reserve Role",{exact:true}).selectOption("main");
   await page.getByLabel("Combatants in mail",{exact:true}).fill("1");
   await page.getByLabel("Substitutes in mail",{exact:true}).fill("0");

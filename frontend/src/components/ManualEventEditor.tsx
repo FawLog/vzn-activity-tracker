@@ -97,6 +97,9 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const apply=(value:ManualEvent, preferred?:string, resetReview=true)=>{
     cancelTimer();explicitRows.current.clear();setSaveState("idle");setSaveError("");setFinalError("");setEditor(value);setAddingSession(false);
     const session=value.sessions.find(s=>s.id===preferred) ?? value.sessions[0] ?? null;
+    // A targeted registration search belongs to the selected session only.
+    // apply() also selects newly created sessions, bypassing switchSession().
+    if(value.event_id!==editor?.event_id||session?.id!==draft?.id)setQuery("");
     setSelected(session?.id ?? "");setDraft(session);setDirty(false);setPaste("");
     if(resetReview){setReviewEpoch(v=>v+1);setReviewDirty(false);setPublicationMode(value.previous_publication?.mode??"partial");setRosterOverrides({});setExpectedRegistered(value.previous_publication?.expected_registered?.toString()??"");}
   };

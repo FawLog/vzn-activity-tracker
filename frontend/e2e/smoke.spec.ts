@@ -1616,6 +1616,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByRole("button",{name:"Add legion",exact:true}).click();
   await page.getByRole("button",{name:"Add Legion 2",exact:true}).click();
   await page.getByRole("button",{name:"Legion 2 · Registration",exact:true}).click();
+  await expect(page.getByLabel("Find player",{exact:true})).toHaveValue("");
+  await expect(page.getByLabel("Legion Reserve Role",{exact:true})).toBeVisible();
   await page.getByLabel("Legion Reserve Role",{exact:true}).selectOption("main");
   await page.getByLabel("Combatants in mail",{exact:true}).fill("1");
   await page.getByLabel("Substitutes in mail",{exact:true}).fill("0");

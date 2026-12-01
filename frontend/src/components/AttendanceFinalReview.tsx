@@ -3,9 +3,9 @@ import {useReviewCheckpoint,reviewStorageScope,type LegionReviewDraft} from "../
 import {ReviewRecoveryNotice} from "./ReviewRecoveryNotice";
 import {useNavigationGuard} from "../lib/navigation-guard";
 import type {LegionPublication,ManualEvent,Player} from "../lib/types";
-import {legionCyclePreview,legionReview} from "../lib/foundryRegistration";
+import {legionCyclePreview,legionReview,legionRegistrationConflicts} from "../lib/foundryRegistration";
 
-export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,disabled:parentDisabled,hasUnsavedChanges,publicationError,onEditLegion,onPublish,reviewScope,onReviewDirty}:{event:ManualEvent;candidates:Player[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges?:boolean;publicationError?:string;onEditLegion:(id:string,stage:"registration"|"results")=>void;onPublish:(payload:LegionPublication)=>void;reviewScope:string;onReviewDirty:(dirty:boolean)=>void}){
+export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,disabled:parentDisabled,hasUnsavedChanges,publicationError,onEditLegion,onPublish,reviewScope,onReviewDirty}:{event:ManualEvent;candidates:Player[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges?:boolean;publicationError?:string;onEditLegion:(id:string,stage:"registration"|"results",fid?:string)=>void;onPublish:(payload:LegionPublication)=>void;reviewScope:string;onReviewDirty:(dirty:boolean)=>void}){
  const historical=event.historical_homes??{};
  const conflicts=new Set(event.historical_conflicts??[]);
  const allowed=(fid:string)=>candidates.some(p=>p.fid===fid)&&!conflicts.has(fid)&&(!historical[fid]||historical[fid]===allianceId);
@@ -45,12 +45,13 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
    const keys=assigned.get(r.fid)??new Set<string>();keys.add(session.id);assigned.set(r.fid,keys);
  }
  const duplicateAssignments=[...assigned].filter(([,keys])=>keys.size>1).map(([fid])=>fid);
- const evidenceReady=event.sessions.length===2&&legions.every(l=>l.registrationReady&&l.rankingReady)&&duplicateAssignments.length===0;
+ const registrationConflicts=legionRegistrationConflicts(event.sessions);
+ const evidenceReady=event.sessions.length===2&&legions.every(l=>l.registrationReady&&l.rankingReady)&&duplicateAssignments.length===0&&registrationConflicts.length===0;
  const missingSelected=[...new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered"&&!eligible.has(r.fid)&&!(r.metrics.personal_points>0)).map(r=>r.fid)))];
  const invalidRoster=roster.filter(f=>!allowed(f));
  const invalidExceptions=[...excused,...noDuty].filter(f=>eligible.has(f)&&present.has(f));
  const fullReady=evidenceReady&&roster.length>0&&!missingSelected.length&&!invalidRoster.length&&!invalidExceptions.length;
- const partialReady=duplicateAssignments.length===0&&event.sessions.some(s=>event.event_type==="foundry"?(!!s.foundry_details?.outcome||s.rows.some(r=>r.metrics.personal_points!==undefined)):(s.attendance_complete||s.rows.some(r=>r.metrics.personal_points>0||r.attendance==="confirmed_present")));
+ const partialReady=duplicateAssignments.length===0&&registrationConflicts.length===0&&event.sessions.some(s=>event.event_type==="foundry"?(!!s.foundry_details?.outcome||s.rows.some(r=>r.metrics.personal_points!==undefined)):(s.attendance_complete||s.rows.some(r=>r.metrics.personal_points>0||r.attendance==="confirmed_present")));
  const summary=legionCyclePreview(event.sessions,roster,exceptions,ineligible,allianceId,historical,mode==="complete"&&fullReady,[...conflicts]);
  const previewReady=mode==="complete"&&fullReady;
  const publish=()=>{if(disabled||(mode==="complete"?!fullReady:!partialReady))return;onPublish({mode,...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyConfirmed(l.session.id)).map(l=>l.session!.id)}:{})})};
@@ -60,6 +61,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
    <h3>Review &amp; publish</h3>
    <p>Check both legions and the event-date roster ({occurredOn}). A proposed current roster is not historical proof.</p>
    {duplicateAssignments.length>0&&<p role="alert">Players recorded in both legions: {duplicateAssignments.map(name).join(", ")}. Correct registration and results before publishing.</p>}
+   {registrationConflicts.length>0&&<div className="notice notice--error" role="alert" aria-label="Battle registration conflicts"><p>Publication blocked: verify these players against the original registration screenshots, then correct the registration or battle results.</p>{registrationConflicts.map(issue=><p key={issue.sessionId+":"+issue.fid}>{issue.nickname} (FID {issue.fid}) · {issue.sessionKey.replace("legion_","Legion ")} <button type="button" className="button button--quiet" disabled={disabled} onClick={()=>onEditLegion(issue.sessionId,"registration",issue.fid)}>Review registration</button></p>)}</div>}
    <div className="legion-evidence-list" role="group" aria-label="Legion evidence">{legions.map(l=><div className="legion-evidence-row" key={l.key}>
      <div className="legion-evidence-title"><strong>{l.label}</strong><small>{l.present} positive scores</small></div>
      <div><small>Registration</small><span className={l.registrationReady?"legion-ready":"legion-pending"}>{l.registration}{l.session&&!l.registrationReady?" · Check counts / roles":""}</span>{l.session&&<button type="button" className="button button--quiet" aria-label={l.label+" edit registration"} disabled={disabled} onClick={()=>onEditLegion(l.session!.id,"registration")}>Edit registration</button>}</div>

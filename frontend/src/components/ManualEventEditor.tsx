@@ -12,7 +12,7 @@ import type { FoundryImportInfo } from "../lib/ocrParser";
 import {CanyonSummaryView} from "./CanyonSummaryView";
 import {FoundryReportView} from "./FoundryReportView";
 import {foundryReportReady,mergeFoundryReports} from "../lib/foundryReport";
-import { registrationCountsMatch, legionReview } from "../lib/foundryRegistration";
+import { registrationCountsMatch, legionReview, legionRegistrationConflicts } from "../lib/foundryRegistration";
 import { AttendanceFinalReview } from "./AttendanceFinalReview";
 import { BearCycleReview } from "./BearCycleReview";
 import { bearPresent } from "../lib/bearCycle";
@@ -293,15 +293,15 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     if(!await confirmAction({title:"Reload server draft?",message:"Discard local unsaved edits and load the latest stored event? Any screenshots are still only a local preview; check their results against the new draft before importing.",confirmLabel:"Reload draft",danger:true}))return;
     void run(async()=>{const value=await api.eventEditor(groupId,record.id);removeRecovery(scope);apply(value,selected,value.status!=="draft");setRecovery(null);setMessage("Server draft reloaded. Review retained choices against the current evidence.")});
   };
-  const switchSession=(id:string,stage?:"registration"|"results")=>{
+  const switchSession=(id:string,stage?:"registration"|"results",fid?:string)=>{
     if(busy||operation.current||!editor||paste.trim()||saveState==="conflict")return;
-    if(id===selected){if(stage){setFoundryStage(stage);setPasteKind(stage==="results"?"metrics":"registration")}return}
+    if(id===selected){if(stage){setFoundryStage(stage);setPasteKind(stage==="results"?"metrics":"registration")}if(fid)setQuery(fid);return}
     if(pendingOcr){setError("Import or clear pending screenshots before switching sessions.");return;}
     if(!checkOtherGuards(reviewScope))return;
     const select=(value:ManualEvent)=>{
       const session=value.sessions.find(s=>s.id===id);
       if(!session)throw new Error("Session no longer exists; reload the event.");
-      explicitRows.current.clear();setSelected(id);setDraft(session);setDirty(false);setSaveState("idle");setSaveError("");setQuery("");setAddingSession(false);
+      explicitRows.current.clear();setSelected(id);setDraft(session);setDirty(false);setSaveState("idle");setSaveError("");setQuery(fid??"");setAddingSession(false);
       if(stage){setFoundryStage(stage);setPasteKind(stage==="results"?"metrics":"registration")}
     };
     if(dirty){if(validation||saveState==="error")return;void run(async()=>{const value=await persist();if(value)select(value)})}
@@ -388,8 +388,8 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     clearPublishedReview();apply(result,draft.id);onPublished();setMessage("Event published.");
   };
   const openLegionBlock=(id:string,stage:"registration"|"results")=>switchSession(id,stage);
-  const jumpToLegion=(id:string,stage:"registration"|"results")=>{
-    openLegionBlock(id,stage);
+  const jumpToLegion=(id:string,stage:"registration"|"results",fid?:string)=>{
+    switchSession(id,stage,fid);
     document.getElementById("legion-evidence")?.scrollIntoView({block:"start"});
   };
   return <section className="data-panel data-panel--page manual-editor">
@@ -462,6 +462,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     <div className="manual-controls">{(["main_count","substitute_count"] as const).map(k=><label key={k}>{k==="main_count"?"Combatants in mail":"Substitutes in mail"}<input type="number" min={0} max={k==="main_count"?30:10} step={1} disabled={busy} value={draft.foundry_details?.[k]??""} onChange={e=>change({...draft,registration_complete:false,results_complete:false,attendance_complete:false,foundry_details:{...draft.foundry_details,[k]:e.target.value===""?undefined:Number(e.target.value)}})}/></label>)}</div>
     <p>{visibleRows.filter(r=>r.registration==="registered"&&r.role==="main").length} main · {visibleRows.filter(r=>r.registration==="registered"&&r.role==="substitute").length} substitutes · {visibleRows.filter(r=>r.registration==="registered"&&!r.role).length} unresolved roles</p>
     <p className="manual-help">{draft.registration_complete?"Registration verified.":registrationCountsMatch(visibleRows,draft.foundry_details)?"Counts match. Confirm both legions at final publication.":"Check the mail counts and roles before final publication."}</p></div>
+    {foundryStage==="results"&&legionRegistrationConflicts([draft]).length>0&&<div className="notice notice--error" role="alert"><p>Battle results without registration. Check the original registration screenshots before correcting:</p>{legionRegistrationConflicts([draft]).map(issue=><p key={issue.fid}>{issue.nickname} (FID {issue.fid}) · {title(issue.sessionKey)} <button type="button" className="button button--quiet" disabled={busy||!!paste.trim()||saveState==="conflict"} onClick={()=>jumpToLegion(issue.sessionId,"registration",issue.fid)}>Review registration</button></p>)}</div>}
     <div role="region" aria-label="Battle results import" hidden={foundryStage!=="results"}>{<ScreenshotImport key={draft.id+":results"} groupId={groupId} eventId={record.id} sessionId={draft.id} disabled={busy||!loaded||saveState==="conflict"||!!paste.trim()||dirty||foundryStage!=="results"} onBusy={setBusy} onPendingChange={onOcrPending} eventType={canyon?"canyon_results":"foundry_results"} sessionKey={draft.session_key} players={candidates} onImport={(rows,info)=>importOcr(rows,info,"results")}/>}
     {foundry&&<><p className="manual-help">Battle details in the draft. Recognized values are applied here only after Review &amp; import succeeds.</p><div className="manual-controls"><label>Battle outcome<select value={draft.foundry_details?.outcome??""} disabled={busy} onChange={e=>change({...draft,foundry_details:{...draft.foundry_details,outcome:(e.target.value||undefined) as FoundryImportInfo["outcome"]}})}><option value="">Unknown</option><option value="victory">Victory</option><option value="defeat">Defeat</option></select></label>{(["own_score","opponent_score","opponent_state","opponent_tag","opponent_name"] as const).map(k=><label key={k}>{k.replaceAll("_"," ")}<input type={k.endsWith("_score")?"number":"text"} min={0} value={draft.foundry_details?.[k]??""} disabled={busy} onChange={e=>change({...draft,foundry_details:{...draft.foundry_details,[k]:e.target.value===""?undefined:k.endsWith("_score")?Number(e.target.value):e.target.value}})}/></label>)}</div></>}
     {canyon&&draft.foundry_details?.canyon_summary&&<CanyonSummaryView summary={draft.foundry_details.canyon_summary}/>}

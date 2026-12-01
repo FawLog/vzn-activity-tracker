@@ -190,7 +190,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     body.chat_overall={members:1,active_participants:1,all_eligible_events:0};
     for(const event of body.events){
       if(event.event_type==="bear_trap")event.chat_participation={...event.participation,complete:true};
-      if(event.event_type==="foundry"||event.event_type==="canyon")event.chat_participation={...battle,applicants:null,assigned:59,assignment_complete:true,legions:[{key:"legion_1",assigned:30,assignment_complete:true,attendance:rate(26,4),outcome:"victory"},{key:"legion_2",assigned:29,assignment_complete:true,attendance:rate(24,5),outcome:"defeat"}]};
+      if(event.event_type==="alliance_championship")event.chat_participation={eligible:104,unresolved_home:0,registration:{...rate(89,13),excused:2}};
+      if(event.event_type==="foundry"||event.event_type==="canyon")event.chat_participation={...battle,applicants:null,assigned:59,assignment_complete:true,legions:[{key:"legion_1",assigned:30,assignment_complete:true,attendance:rate(26,4),outcome:"victory",rank:event.event_type==="canyon"?2:null},{key:"legion_2",assigned:29,assignment_complete:true,attendance:rate(24,5),outcome:"defeat",rank:event.event_type==="canyon"?3:null}]};
     }
     await route.fulfill({response,json:body});
   });
@@ -244,15 +245,19 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await from.fill("2026-11-23");
   await to.fill("2026-11-30");
   await expect(editor).toHaveValue(/23\.11\.2026 - 30\.11\.2026/);
-  await expect(editor).toHaveValue(/Registered: 59\/101\nAttended: 50\/59/);
+  await expect(editor).toHaveValue(/Registered: 59\/101 \(58.4%\)\nAttended: 50\/59/);
   await expect(editor).not.toHaveValue(/Assigned:/);
+  await expect(editor).toHaveValue(/Championship\nRegistered: 89\/102 \(87.3%\)\n\n/);
+  await expect(editor).not.toHaveValue(/Eligible:|excused|unresolved home|No-shows:|Conflicting assignments:|Unmatched attendance:/);
   const dateGeometry=await reportDialog.locator('.activity-report-dates').evaluate(el=>{
-    const grid=el.getBoundingClientRect(),[a,b]=Array.from(el.querySelectorAll('input')).map(input=>input.getBoundingClientRect());
-    return {contained:[a,b].every(r=>r.left>=grid.left-1&&r.right<=grid.right+1),separate:a.right<=b.left+1||a.bottom<=b.top+1};
+    const grid=el.getBoundingClientRect(),[a,b]=Array.from(el.querySelectorAll('.activity-report-date-field')).map(input=>input.getBoundingClientRect());
+    return {contained:[a,b].every(r=>r.left>=grid.left-1&&r.right<=grid.right+1),separate:a.right<=b.left+1&&Math.abs(a.top-b.top)<1};
   });
   expect(dateGeometry).toEqual({contained:true,separate:true});
   await reportDialog.getByRole("button",{name:"Detailed",exact:true}).click();
   await expect(editor).toHaveValue(/Legion 1 - Victory/);
+  await expect(editor).toHaveValue(/Legion 1 - 2nd place/);
+  await expect(editor).toHaveValue(/Legion 2 - 3rd place/);
   await editor.fill("A".repeat(512));
   await expect(reportDialog.getByRole("textbox",{name:"Message 1 text",exact:true})).toHaveValue("A".repeat(512));
   await editor.fill("A".repeat(513));

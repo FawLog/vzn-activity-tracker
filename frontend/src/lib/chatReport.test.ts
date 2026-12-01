@@ -7,22 +7,25 @@ const battle={eligible:102,unresolved_home:0,applicants:null,assigned:59,assignm
 const fixture:AnalyticsReport={group_id:"g",alliance_id:"a",start:"2026-11-25",end:"2026-12-01",published_events:5,coverage:{events_with_sessions:5,events_without_sessions:0},chat_overall:{members:102,active_participants:94,all_eligible_events:27},players:[],events:[
  event("b1","bear_trap","2026-11-26",{eligible:102,unresolved_home:0,complete:true,attendance:counts(48,54)}),
  event("b2","bear_trap","2026-11-28",{eligible:101,unresolved_home:0,complete:true,attendance:counts(56,45)}),
- event("f","foundry","2026-11-29",battle),event("c","canyon","2026-11-30",battle),event("m","alliance_mobilization","2026-11-30",undefined)]};
+ event("f","foundry","2026-11-29",battle),event("c","canyon","2026-11-30",{...battle,legions:[{...battle.legions[0],rank:1},{...battle.legions[1],rank:3}]}),event("m","alliance_mobilization","2026-11-30",undefined)]};
 it("uses separate cycle rosters and unique selected registration against historical eligible roster",()=>{
  const text=buildChatReport(fixture,"compact");
  expect(text).toContain("VZN Activity Report | 25.11.2026 - 01.12.2026");
  expect(text).toContain("Attended: 48/102 (47.1%)");
  expect(text).toContain("Attended: 56/101 (55.4%)");
- expect(text).toContain("Registered: 59/102\nAttended: 48/58 (82.8%) known\nNo-shows: 10\n1 excused");
+ expect(text).toContain("Registered: 59/102 (57.8%)\nAttended: 48/58 (82.8%)");
  expect(text).toContain("Members: 102\nActive participants: 94\nAttended all eligible events: 27");
  expect(text).not.toMatch(/Legion|Victory|Mobilization|https|Published events|No confirmed activity|Weekly/);
  expect(text).not.toContain("Assigned:");
  expect(text.match(/Registered: 59\/102/g)).toHaveLength(2);
- expect(buildChatReport(fixture,"detailed")).toContain("Legion 2 - Defeat\nRegistered: 29 | Attended: 22/28");
+ const detailed=buildChatReport(fixture,"detailed");
+ expect(detailed).toContain("Legion 2 - Defeat\nRegistered: 29 | Attended: 22/28");
+ expect(detailed).toContain("Legion 1 - 1st place");
+ expect(detailed).toContain("Legion 2 - 3rd place");
 });
 it("does not substitute unscoped legacy totals, unknown outcomes or no score with zero",()=>{
  const old={...fixture,chat_overall:undefined,events:[event("f","foundry","2026-11-29",undefined)]};
- expect(buildChatReport(old,"compact")).toContain("Registered: N/A\nAttended: N/A\nNo-shows: N/A");
+ expect(buildChatReport(old,"compact")).toContain("Registered: N/A\nAttended: N/A");
  expect(buildChatReport(old,"compact")).toContain("Members: N/A");
  expect(buildChatReport({...fixture,events:[]},"compact")).toContain("No published activity in this period.");
  expect(buildChatReport(fixture,"compact")).toContain("Average Overall Score: N/A");
@@ -48,8 +51,33 @@ it("validates inclusive UTC calendar range including leap days and invalid dates
 
 it("keeps partial selection recorded-only and does not invent a registration count",()=>{
  const report=(p:AnalyticsReport["events"][number]["chat_participation"])=>buildChatReport({...fixture,events:[event("f","foundry","2026-11-29",p)]},"compact");
- expect(report({...battle,eligible:101,assignment_complete:false})).toContain("Registered: 59/101 recorded");
+ expect(report({...battle,eligible:101,assignment_complete:false})).toContain("Registered: 59/101 (58.4%) recorded");
  expect(report({...battle,assigned:null,assignment_complete:false})).toContain("Registered: N/A");
- expect(report({...battle,assigned:0,assignment_complete:true})).toContain("Registered: 0/102");
+ expect(report({...battle,assigned:0,assignment_complete:true})).toContain("Registered: 0/102 (0%)");
  expect(report({...battle,assigned:0,eligible:0})).toContain("Registered: N/A");
+});
+
+it("reports confirmed Championship registration and leaves missing Canyon placement unknown",()=>{
+ const report={...fixture,events:[event("ch","alliance_championship","2026-11-29",{eligible:104,unresolved_home:0,registration:counts(89,13,0,2)}),event("c","canyon","2026-11-30",battle)]};
+ const detailed=buildChatReport(report,"detailed");
+ expect(detailed).toContain("Championship\nRegistered: 89/102 (87.3%)");
+ expect(detailed).toContain("Legion 1 - Unknown place");
+ expect(detailed).not.toContain("Legion 1 - Victory");
+});
+
+it("keeps every event block free of diagnostic lines in both formats",()=>{
+ const report={...fixture,events:[
+  event("b","bear_trap","2026-11-26",{eligible:104,unresolved_home:3,complete:true,attendance:counts(50,52,1,1)}),
+  event("ch","alliance_championship","2026-11-27",{eligible:104,unresolved_home:2,registration:counts(50,52,0,2)}),
+  event("f","foundry","2026-11-29",{...battle,unresolved_home:4,conflicting_legions:1,unassigned_present:1}),
+ ]};
+ const compact=buildChatReport(report,"compact");
+ expect(compact.split("\n\n").slice(1,-1)).toEqual([
+  "Bear Hunt 26.11\nAttended: 50/102 (49%)",
+  "Championship\nRegistered: 50/102 (49%)",
+  "Foundry\nRegistered: 59/102 (57.8%)\nAttended: 48/58 (82.8%)",
+ ]);
+ for(const format of ["compact","detailed"] as const){
+  expect(buildChatReport(report,format)).not.toMatch(/Eligible:|excused|unresolved home|No-shows:|Conflicting assignments:|Unmatched attendance:|\d+ scored/);
+ }
 });

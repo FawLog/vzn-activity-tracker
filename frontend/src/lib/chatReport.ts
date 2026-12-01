@@ -15,17 +15,13 @@ export function validReportRange(start:string,end:string,today:string){
 }
 function known(c:Counts|undefined|null){
  if(!c||!c.known)return "N/A";
- return c.positive+"/"+c.known+" ("+pct(c.rate)+")"+(c.unknown+c.excused>0?" known":"");
-}
-function exceptions(c:Counts|undefined|null){
- return c?[c.unknown?c.unknown+" unknown":"",c.excused?c.excused+" excused":""].filter(Boolean).join(" | "):"";
+ return c.positive+"/"+c.known+" ("+pct(c.rate)+")";
 }
 function assigned(n:number|null|undefined,complete:boolean|undefined){return n==null?"N/A":String(n)+(complete?"":" recorded")}
 // The saved selected roster is registration in VZN analytics; eligible is the historical primary roster.
 function registered(p:AnalyticsReport["events"][number]["chat_participation"]){
- return p?.assigned==null||p.eligible===0?"N/A":p.assigned+"/"+p.eligible+(p.assignment_complete?"":" recorded");
+ return p?.assigned==null||p.eligible===0?"N/A":p.assigned+"/"+p.eligible+" ("+pct(100*p.assigned/p.eligible)+")"+(p.assignment_complete?"":" recorded");
 }
-function noShows(c:Counts|undefined){return c&&(c.known+c.excused)>0?String(c.negative)+(c.unknown?" confirmed":""):"N/A"}
 
 export function buildChatReport(report:AnalyticsReport,format:ReportFormat){
  const blocks=["VZN Activity Report | "+dateLabel(report.start)+" - "+dateLabel(report.end)];
@@ -39,29 +35,20 @@ export function buildChatReport(report:AnalyticsReport,format:ReportFormat){
    const lines=[heading];
    if(kind==="bear_trap"){
     lines.push("Attended: "+known(p?.attendance)+(p&&!p.complete?" [partial]":""));
-    if(p&&p.attendance?.known!==p.eligible)lines.push("Eligible: "+p.eligible);
-    if(exceptions(p?.attendance))lines.push(exceptions(p?.attendance));
    }else if(kind==="alliance_championship"){
     lines.push("Registered: "+known(p?.registration));
-    if(p&&p.registration?.known!==p.eligible)lines.push("Eligible: "+p.eligible);
-    if(exceptions(p?.registration))lines.push(exceptions(p?.registration));
    }else{
     lines.push("Registered: "+registered(p),
-      "Attended: "+known(p?.attendance),"No-shows: "+noShows(p?.attendance));
-    if(exceptions(p?.attendance))lines.push(exceptions(p?.attendance));
-    if(p?.conflicting_legions)lines.push("Conflicting assignments: "+p.conflicting_legions);
-    if(p?.unassigned_present)lines.push("Unmatched attendance: "+p.unassigned_present);
+      "Attended: "+known(p?.attendance));
     if(format==="detailed"){
      for(const key of ["legion_1","legion_2"] as const){
       const legion=p?.legions?.find(l=>l.key===key);
       const outcome=kind==="canyon"?(legion?.rank?({1:"1st place",2:"2nd place",3:"3rd place"} as const)[legion.rank]:"Unknown place"):(legion?.outcome==="victory"?"Victory":legion?.outcome==="defeat"?"Defeat":"Unknown");
       lines.push("Legion "+key.slice(-1)+" - "+outcome,
        "Registered: "+assigned(legion?.assigned,legion?.assignment_complete)+" | Attended: "+known(legion?.attendance));
-      if(exceptions(legion?.attendance))lines.push(exceptions(legion?.attendance));
      }
     }
    }
-   if(p?.unresolved_home)lines.push(p.unresolved_home+" unresolved home excluded");
    blocks.push(lines.join("\n"));
   }
  }
@@ -70,7 +57,7 @@ export function buildChatReport(report:AnalyticsReport,format:ReportFormat){
  const average=scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null;
  blocks.push(["Overall activity","Members: "+(o?.members??"N/A"),"Active participants: "+(o?.active_participants??"N/A"),
   "Attended all eligible events: "+(o?.all_eligible_events??"N/A"),
-  "Average Overall Score: "+pct(average)+(scores.length?" ("+scores.length+" scored)":"")].join("\n"));
+  "Average Overall Score: "+pct(average)].join("\n"));
  return blocks.join("\n\n");
 }
 

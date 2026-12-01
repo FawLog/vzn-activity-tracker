@@ -517,7 +517,7 @@ def test_chat_championship_reviewed_roster_without_membership_history(tmp_path,w
         db.execute("INSERT INTO event_sessions(id,event_id,session_key,started_at,host_alliance_id,roster_complete,registration_complete) VALUES ('sc','champ','main','2026-11-23T00:00Z','a',1,1)")
         for i,f in enumerate(roster+["visitor"]):
             reg="registered" if i<89 or f=="visitor" else "not_registered" if i<102 else "excused"
-            db.execute("INSERT INTO event_session_roster(session_id,player_fid,nickname,eligibility,registration) VALUES ('sc',?,?,?,?)",(f,f,"no_duty" if reg=="excused" else "confirmed",reg))
+            db.execute("INSERT INTO event_session_roster(session_id,player_fid,nickname,eligibility,registration,attendance) VALUES ('sc',?,?,?,?,'unknown')",(f,f,"no_duty" if reg=="excused" else "confirmed",reg))
         db.execute("INSERT INTO events(id,event_type,occurred_on,status,alliance_id) VALUES ('c','canyon','2026-11-24','published','a')")
         for sid,key in (("l1","legion_1"),("l2","legion_2")):
             db.execute("INSERT INTO event_sessions(id,event_id,session_key,started_at,host_alliance_id) VALUES (?,'c',?,'2026-11-24T00:00Z','a')",(sid,key))

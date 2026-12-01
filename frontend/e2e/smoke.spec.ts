@@ -245,9 +245,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await from.fill("2026-11-23");
   await to.fill("2026-11-30");
   await expect(editor).toHaveValue(/23\.11\.2026 - 30\.11\.2026/);
-  await expect(editor).toHaveValue(/Registered: 59\/101\nAttended: 50\/59/);
+  await expect(editor).toHaveValue(/Registered: 59\/101 \(58.4%\)\nAttended: 50\/59/);
   await expect(editor).not.toHaveValue(/Assigned:/);
-  await expect(editor).toHaveValue(/Championship\nRegistered: 89\/102/);
+  await expect(editor).toHaveValue(/Championship\nRegistered: 89\/102 \(87.3%\)\n\n/);
+  await expect(editor).not.toHaveValue(/Eligible:|excused|unresolved home|No-shows:|Conflicting assignments:|Unmatched attendance:/);
   const dateGeometry=await reportDialog.locator('.activity-report-dates').evaluate(el=>{
     const grid=el.getBoundingClientRect(),[a,b]=Array.from(el.querySelectorAll('.activity-report-date-field')).map(input=>input.getBoundingClientRect());
     return {contained:[a,b].every(r=>r.left>=grid.left-1&&r.right<=grid.right+1),separate:a.right<=b.left+1&&Math.abs(a.top-b.top)<1};

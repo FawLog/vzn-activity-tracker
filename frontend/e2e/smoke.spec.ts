@@ -244,7 +244,13 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await from.fill("2026-11-23");
   await to.fill("2026-11-30");
   await expect(editor).toHaveValue(/23\.11\.2026 - 30\.11\.2026/);
-  await expect(editor).toHaveValue(/Registered: N\/A\nAssigned: 59/);
+  await expect(editor).toHaveValue(/Registered: 59\/101\nAttended: 50\/59/);
+  await expect(editor).not.toHaveValue(/Assigned:/);
+  const dateGeometry=await reportDialog.locator('.activity-report-dates').evaluate(el=>{
+    const grid=el.getBoundingClientRect(),[a,b]=Array.from(el.querySelectorAll('input')).map(input=>input.getBoundingClientRect());
+    return {contained:[a,b].every(r=>r.left>=grid.left-1&&r.right<=grid.right+1),separate:a.right<=b.left+1||a.bottom<=b.top+1};
+  });
+  expect(dateGeometry).toEqual({contained:true,separate:true});
   await reportDialog.getByRole("button",{name:"Detailed",exact:true}).click();
   await expect(editor).toHaveValue(/Legion 1 - Victory/);
   await editor.fill("A".repeat(512));

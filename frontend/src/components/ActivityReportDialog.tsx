@@ -44,7 +44,7 @@ export function ActivityReportDialog({groupId,onClose}:{groupId:string;onClose:(
    <div className="activity-report-presets">{[7,30].map(days=><button type="button" className="button button--quiet" key={days} onClick={()=>changeRange(period(days))}>Last {days} days</button>)}</div>
    <div className="activity-report-formats" role="group" aria-label="Report format">{(["compact","detailed"] as const).map(f=><button type="button" className="button button--quiet" key={f} aria-pressed={format===f} onClick={()=>changeFormat(f)}>{f==="compact"?"Compact":"Detailed"}</button>)}</div>
    {!valid?<p role="alert">Choose a valid inclusive period of 1 to 366 days, ending no later than today (UTC).</p>:error?.key===key?<div role="alert"><p>{error.message}</p><button className="button button--quiet" onClick={()=>{setEdited(null);setRetry(n=>n+1)}}>Retry</button></div>:!report?<p role="status">Loading report...</p>:<>
-    <p>English plain text. Registered applications are not recorded separately from legion assignments. Changing dates or format regenerates the text.</p>
+    <p>English plain text. Changing dates or format regenerates the text.</p>
     <label>Edit report<textarea className="activity-report-editor" value={text} onChange={e=>{setEdited(e.target.value);setStatus("")}} rows={8}/></label>
     {edited!==null&&<button type="button" className="button button--quiet" onClick={()=>{setEdited(null);setStatus("")}}>Reset text</button>}
     <p>{parts.length} {parts.length===1?"message":"messages"} · 512 chat units maximum per message. Non-ASCII edits count UTF-8 bytes conservatively.</p>

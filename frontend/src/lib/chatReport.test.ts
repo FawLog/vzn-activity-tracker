@@ -8,19 +8,21 @@ const fixture:AnalyticsReport={group_id:"g",alliance_id:"a",start:"2026-11-25",e
  event("b1","bear_trap","2026-11-26",{eligible:102,unresolved_home:0,complete:true,attendance:counts(48,54)}),
  event("b2","bear_trap","2026-11-28",{eligible:101,unresolved_home:0,complete:true,attendance:counts(56,45)}),
  event("f","foundry","2026-11-29",battle),event("c","canyon","2026-11-30",battle),event("m","alliance_mobilization","2026-11-30",undefined)]};
-it("uses separate cycle rosters and known assigned attendance, never fabricates applicants",()=>{
+it("uses separate cycle rosters and unique selected registration against historical eligible roster",()=>{
  const text=buildChatReport(fixture,"compact");
  expect(text).toContain("VZN Activity Report | 25.11.2026 - 01.12.2026");
  expect(text).toContain("Attended: 48/102 (47.1%)");
  expect(text).toContain("Attended: 56/101 (55.4%)");
- expect(text).toContain("Registered: N/A\nAssigned: 59\nAttended: 48/58 (82.8%) known\nNo-shows: 10\n1 excused");
+ expect(text).toContain("Registered: 59/102\nAttended: 48/58 (82.8%) known\nNo-shows: 10\n1 excused");
  expect(text).toContain("Members: 102\nActive participants: 94\nAttended all eligible events: 27");
  expect(text).not.toMatch(/Legion|Victory|Mobilization|https|Published events|No confirmed activity|Weekly/);
- expect(buildChatReport(fixture,"detailed")).toContain("Legion 2 - Defeat");
+ expect(text).not.toContain("Assigned:");
+ expect(text.match(/Registered: 59\/102/g)).toHaveLength(2);
+ expect(buildChatReport(fixture,"detailed")).toContain("Legion 2 - Defeat\nRegistered: 29 | Attended: 22/28");
 });
 it("does not substitute unscoped legacy totals, unknown outcomes or no score with zero",()=>{
  const old={...fixture,chat_overall:undefined,events:[event("f","foundry","2026-11-29",undefined)]};
- expect(buildChatReport(old,"compact")).toContain("Registered: N/A\nAssigned: N/A\nAttended: N/A\nNo-shows: N/A");
+ expect(buildChatReport(old,"compact")).toContain("Registered: N/A\nAttended: N/A\nNo-shows: N/A");
  expect(buildChatReport(old,"compact")).toContain("Members: N/A");
  expect(buildChatReport({...fixture,events:[]},"compact")).toContain("No published activity in this period.");
  expect(buildChatReport(fixture,"compact")).toContain("Average Overall Score: N/A");
@@ -42,4 +44,12 @@ it("validates inclusive UTC calendar range including leap days and invalid dates
  expect(validReportRange("2024-01-01","2025-01-01","2026-12-01")).toBe(false);
  expect(validReportRange("2026-02-30","2026-03-01","2026-12-01")).toBe(false);
  expect(validReportRange("2026-12-01","2026-12-02","2026-12-01")).toBe(false);
+});
+
+it("keeps partial selection recorded-only and does not invent a registration count",()=>{
+ const report=(p:AnalyticsReport["events"][number]["chat_participation"])=>buildChatReport({...fixture,events:[event("f","foundry","2026-11-29",p)]},"compact");
+ expect(report({...battle,eligible:101,assignment_complete:false})).toContain("Registered: 59/101 recorded");
+ expect(report({...battle,assigned:null,assignment_complete:false})).toContain("Registered: N/A");
+ expect(report({...battle,assigned:0,assignment_complete:true})).toContain("Registered: 0/102");
+ expect(report({...battle,assigned:0,eligible:0})).toContain("Registered: N/A");
 });

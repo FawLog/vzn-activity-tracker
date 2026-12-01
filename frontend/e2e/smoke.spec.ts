@@ -187,6 +187,11 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const battle={eligible:101,unresolved_home:0,session_count:2,conflicting_legions:0,registration:rate(59,42),attendance:rate(50,9)};
     const bear=(id:string,date:string,positive:number,eligible:number)=>({id,event_type:"bear_trap",occurred_on:date,recorded_players:eligible,unknown_home_players:0,metrics:m,session_count:3,participation:{eligible,unresolved_home:0,session_count:3,conflicting_legions:0,complete_cycles:1,attendance:rate(positive,eligible-positive)},activity_cells:{"overview-review":"positive"}});
     body.events=[bear("overview-bear-old","2026-11-23",42,101),bear("overview-bear-middle","2026-11-24",48,102),{id:"overview-champ",event_type:"alliance_championship",occurred_on:"2026-11-25",recorded_players:0,unknown_home_players:0,metrics:blank,session_count:1,activity_cells:{}},...["foundry","canyon","alliance_mobilization"].map(kind=>({id:"overview-"+kind,event_type:kind,occurred_on:"2026-11-26",recorded_players:0,unknown_home_players:0,metrics:blank,session_count:2,participation:kind==="canyon"?{...battle,attendance:{...rate(50,9),excused:1}}:battle,activity_cells:{}})),bear("overview-bear","2026-11-27",54,102)];
+    body.chat_overall={members:1,active_participants:1,all_eligible_events:0};
+    for(const event of body.events){
+      if(event.event_type==="bear_trap")event.chat_participation={...event.participation,complete:true};
+      if(event.event_type==="foundry"||event.event_type==="canyon")event.chat_participation={...battle,applicants:null,assigned:59,assignment_complete:true,legions:[{key:"legion_1",assigned:30,assignment_complete:true,attendance:rate(26,4),outcome:"victory"},{key:"legion_2",assigned:29,assignment_complete:true,attendance:rate(24,5),outcome:"defeat"}]};
+    }
     await route.fulfill({response,json:body});
   });
   await page.route("https://gof-formal-avatar.akamaized.net/overview-review.png",route=>route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1sAAAAASUVORK5CYII=","base64")}));
@@ -227,6 +232,36 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     expect(geometry).toEqual({equal:true,full:true,aligned:true,noOverflow:true});
   }
   await expect(page.getByLabel("Canyon participation")).toContainText("1 excused");
+  const share=page.getByRole("button",{name:"Export activity report",exact:true});
+  await share.click();
+  const reportDialog=page.getByRole("dialog",{name:"Activity report",exact:true});
+  await expect(reportDialog).toBeVisible();
+  const editor=reportDialog.getByRole("textbox",{name:"Edit report"});
+  await expect(editor).toHaveValue(/VZN Activity Report/);
+  const from=reportDialog.getByLabel("From (UTC)"),to=reportDialog.getByLabel("To (UTC)");
+  const end=await to.inputValue(),start=await from.inputValue();
+  expect((Date.parse(end)-Date.parse(start))/86400000).toBe(6);
+  await from.fill("2026-11-23");
+  await to.fill("2026-11-30");
+  await expect(editor).toHaveValue(/23\.11\.2026 - 30\.11\.2026/);
+  await expect(editor).toHaveValue(/Registered: N\/A\nAssigned: 59/);
+  await reportDialog.getByRole("button",{name:"Detailed",exact:true}).click();
+  await expect(editor).toHaveValue(/Legion 1 - Victory/);
+  await editor.fill("A".repeat(512));
+  await expect(reportDialog.getByRole("textbox",{name:"Message 1 text",exact:true})).toHaveValue("A".repeat(512));
+  await editor.fill("A".repeat(513));
+  await expect(reportDialog.getByRole("textbox",{name:/^Message \d+ text$/})).toHaveCount(2);
+  const texts=await reportDialog.getByRole("textbox",{name:/^Message \d+ text$/}).evaluateAll(els=>els.map(el=>(el as HTMLTextAreaElement).value));
+  expect(texts.every(t=>t.length<=512)).toBe(true);
+  await page.evaluate(()=>{Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async(value:string)=>{document.body.dataset.copiedReport=value}}})});
+  await reportDialog.getByRole("button",{name:"Copy message 1",exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>document.body.dataset.copiedReport)).toBe(texts[0]);
+  expect(await reportDialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await reportDialog.getByRole("button",{name:"Reset text",exact:true}).click();
+  await page.screenshot({path:testInfo.outputPath("activity-report-dialog.png")});
+  await page.keyboard.press("Escape");
+  await expect(reportDialog).toHaveCount(0);
+  await expect(share).toBeFocused();
   await expect(eventType.locator('option[value="alliance_mobilization"]')).toHaveCount(0);
   await expect(heatmap.getByRole("columnheader",{name:/Mobilization/})).toHaveCount(0);
   const overviewScout=heatmap.getByRole("button",{name:"Overview Scout",exact:true});

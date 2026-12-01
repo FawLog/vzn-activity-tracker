@@ -1,0 +1,45 @@
+import {expect,it} from "vitest";
+import {buildChatReport,chatLength,splitChatReport,validReportRange} from "./chatReport";
+import type {AnalyticsReport,Counts} from "./analytics";
+const counts=(positive:number,negative:number,unknown=0,excused=0):Counts=>({positive,negative,known:positive+negative,unknown,excused,rate:positive+negative?100*positive/(positive+negative):null});
+const event=(id:string,event_type:string,occurred_on:string,chat_participation:AnalyticsReport["events"][number]["chat_participation"]):AnalyticsReport["events"][number]=>({id,event_type,occurred_on,chat_participation,recorded_players:0,unknown_home_players:0,metrics:{observed_events:0,observed_sessions:0},session_count:3,activity_cells:{}});
+const battle={eligible:102,unresolved_home:0,applicants:null,assigned:59,assignment_complete:true,attendance:counts(48,10,0,1),legions:[{key:"legion_1" as const,assigned:30,assignment_complete:true,attendance:counts(26,4),outcome:"victory" as const},{key:"legion_2" as const,assigned:29,assignment_complete:true,attendance:counts(22,6,0,1),outcome:"defeat" as const}]};
+const fixture:AnalyticsReport={group_id:"g",alliance_id:"a",start:"2026-11-25",end:"2026-12-01",published_events:5,coverage:{events_with_sessions:5,events_without_sessions:0},chat_overall:{members:102,active_participants:94,all_eligible_events:27},players:[],events:[
+ event("b1","bear_trap","2026-11-26",{eligible:102,unresolved_home:0,complete:true,attendance:counts(48,54)}),
+ event("b2","bear_trap","2026-11-28",{eligible:101,unresolved_home:0,complete:true,attendance:counts(56,45)}),
+ event("f","foundry","2026-11-29",battle),event("c","canyon","2026-11-30",battle),event("m","alliance_mobilization","2026-11-30",undefined)]};
+it("uses separate cycle rosters and known assigned attendance, never fabricates applicants",()=>{
+ const text=buildChatReport(fixture,"compact");
+ expect(text).toContain("VZN Activity Report | 25.11.2026 - 01.12.2026");
+ expect(text).toContain("Attended: 48/102 (47.1%)");
+ expect(text).toContain("Attended: 56/101 (55.4%)");
+ expect(text).toContain("Registered: N/A\nAssigned: 59\nAttended: 48/58 (82.8%) known\nNo-shows: 10\n1 excused");
+ expect(text).toContain("Members: 102\nActive participants: 94\nAttended all eligible events: 27");
+ expect(text).not.toMatch(/Legion|Victory|Mobilization|https|Published events|No confirmed activity|Weekly/);
+ expect(buildChatReport(fixture,"detailed")).toContain("Legion 2 - Defeat");
+});
+it("does not substitute unscoped legacy totals, unknown outcomes or no score with zero",()=>{
+ const old={...fixture,chat_overall:undefined,events:[event("f","foundry","2026-11-29",undefined)]};
+ expect(buildChatReport(old,"compact")).toContain("Registered: N/A\nAssigned: N/A\nAttended: N/A\nNo-shows: N/A");
+ expect(buildChatReport(old,"compact")).toContain("Members: N/A");
+ expect(buildChatReport({...fixture,events:[]},"compact")).toContain("No published activity in this period.");
+ expect(buildChatReport(fixture,"compact")).toContain("Average Overall Score: N/A");
+});
+it("counts actual copy payload including numbering, preserves intact event blocks where possible",()=>{
+ expect(splitChatReport("x".repeat(512))).toEqual(["x".repeat(512)]);
+ expect(splitChatReport("  ")).toEqual([]);
+ const a="A".repeat(300),b="B".repeat(300);
+ expect(splitChatReport(a+"\n\n"+b)).toEqual(["(1/2)\n"+a,"(2/2)\n"+b]);
+ const unicode="🐻".repeat(600);
+ const messages=splitChatReport(unicode);
+ expect(messages.every(m=>chatLength(m)<=512)).toBe(true);
+ expect(messages.map(m=>m.replace(/^\(\d+\/\d+\)\n/,"")).join("")).toBe(unicode);
+ const year=Array.from({length:366},(_,i)=>"Event "+i+"\n"+"x".repeat(70)).join("\n\n");
+ expect(splitChatReport(year).every(m=>chatLength(m)<=512)).toBe(true);
+});
+it("validates inclusive UTC calendar range including leap days and invalid dates",()=>{
+ expect(validReportRange("2024-01-01","2024-12-31","2026-12-01")).toBe(true);
+ expect(validReportRange("2024-01-01","2025-01-01","2026-12-01")).toBe(false);
+ expect(validReportRange("2026-02-30","2026-03-01","2026-12-01")).toBe(false);
+ expect(validReportRange("2026-12-01","2026-12-02","2026-12-01")).toBe(false);
+});

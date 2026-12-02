@@ -48,7 +48,7 @@ async function prepare(file: File, limit: number): Promise<Blob> {
   } finally { bitmap.close(); }
 }
 
-function OriginalScreenshot({file,label={t("Original screenshot")}}:{file:File;label?:string}){
+function OriginalScreenshot({file,label=t("Original screenshot")}:{file:File;label?:string}){
   const [open,setOpen]=useState(false);
   const [state,setState]=useState<"loading"|"ready"|"error">("loading");
   const canvas=useRef<HTMLCanvasElement>(null);

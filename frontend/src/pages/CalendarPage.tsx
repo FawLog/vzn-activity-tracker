@@ -7,7 +7,7 @@ import { ScheduleEditor } from "../components/ScheduleEditor";
 import { StateForecastPanel } from "../components/StateForecastPanel";
 import type { RotationForecast } from "../lib/state-rotation";
 import { GameEventCatalog, EventCatalogSummary } from "../components/GameEventCatalog";
-import { gameEventForCalendar,gameEventTitle } from "../lib/game-event-catalog";
+import { gameEventForCalendar } from "../lib/game-event-catalog";
 import type {CycleKind} from "../lib/calendar-cycles";
 import {cycleTypes} from "../lib/calendar-event-options";
 import { CycleEditor, CycleDetails } from "../components/CycleEditor";
@@ -104,7 +104,7 @@ export function CalendarPage(){
     <div className="calendar-compact-nav">
       <div className="calendar-date-row"><button className="icon-button" aria-label={t("Previous period")} disabled={workspaceBlocked||view==="Agenda"&&start<=utcDay(now)} onClick={()=>changeDay(moveCalendar(day,view,-1,now))}><ChevronLeft/></button><h2 className="calendar-period">{view==="Month"?monthLabel(day):formatDate(start)+" – "+formatDate(addDays(end,-1))}</h2><button className="icon-button" aria-label={t("Next period")} disabled={workspaceBlocked} onClick={()=>changeDay(moveCalendar(day,view,1,now))}><ChevronRight/></button><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>changeDay(utcDay())}>{t("Today")}</button></div>
       <div className="calendar-view-row">
-      <div className="calendar-controls" aria-label={t("Calendar view")}>{views.map(mode=><button key={mode} className={"button "+(view===mode?"button--primary":"button--quiet")} aria-pressed={view===mode} disabled={workspaceBlocked} onClick={()=>{if(mode===view||!allowNavigation())return;closeWorkspace();if(mode==="Agenda"){setNow(new Date());setDay(utcDay());}setView(mode);}}>{mode}</button>)}</div>
+      <div className="calendar-controls" aria-label={t("Calendar view")}>{views.map(mode=><button key={mode} className={"button "+(view===mode?"button--primary":"button--quiet")} aria-pressed={view===mode} disabled={workspaceBlocked} onClick={()=>{if(mode===view||!allowNavigation())return;closeWorkspace();if(mode==="Agenda"){setNow(new Date());setDay(utcDay());}setView(mode);}}>{translateLabel(mode)}</button>)}</div>
         <div className="calendar-utility"><button className="icon-button" aria-label={t("Filters")} aria-expanded={filtersOpen} title={t("Filters")} onClick={()=>setFiltersOpen(v=>!v)}><SlidersHorizontal size={18}/>{filterCount>0&&<small>{filterCount}</small>}</button><button className="icon-button" aria-label={t("More calendar options")} aria-expanded={moreOpen} title={t("More calendar options")} onClick={()=>setMoreOpen(v=>!v)}><Ellipsis size={20}/></button></div>
       </div>
       {moreOpen&&<div className="calendar-more"><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>navigate("/events")}>{t("Event history")}</button><button className="button button--quiet" aria-expanded={showCatalog} onClick={()=>{setShowCatalog(v=>!v);setMoreOpen(false);}}>{t("Game event catalog")}</button>{canManage&&<button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(!allowNavigation())return;closeWorkspace();setShowCatalog(false);setMoreOpen(false);setShowForecast(true);}}>State progression &amp; forecast</button>}</div>}

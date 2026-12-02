@@ -1032,5 +1032,22 @@ export const ru = {
   "Not configured": "Не настроено",
   "Ends": "Окончание",
   "today": "сегодня",
-  "{n} messages (few)": "{n} сообщения"
+  "{n} messages (few)": "{n} сообщения",
+  "solo": "Одиночное",
+  "alliance": "Альянс",
+  "state": "Государство",
+  "cross_state": "Межгосударственное",
+  "not_recorded": "Не записано",
+  "not_applicable": "Не применимо",
+  "reviewed": "Проверено",
+  "positive": "Участие",
+  "negative": "Отсутствие",
+  "excused": "Освобождён",
+  "no_show": "Неявка",
+  "not_registered": "Не зарегистрирован",
+  "present_no_show": "Участие и неявка",
+  "mixed": "Смешанный результат",
+  "recorded": "Записано",
+  "Covered": "Достаточно данных",
+  "Provisional": "Предварительно"
 } as const;

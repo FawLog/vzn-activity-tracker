@@ -31,7 +31,7 @@ it("translates pinned reference descriptions for core events, preserving origina
  expect(gameCatalogText("Unreviewed source content","ru")).toBe("Unreviewed source content");
 });
 
-import {displayError} from "./errors";
+import {displayError,displayFeedback} from "./errors";
 it("localizes the server conflict only at the display boundary, retaining original player identity",()=>{
  const raw="Battle results without registration: legion_1: Alice (FID 12345). Check the original registration list and reconcile before publishing";
  expect(displayError(raw,"en")).toBe(raw);
@@ -77,4 +77,16 @@ it("localizes exact server diagnostics without altering raw API values or unknow
  expect(displayError("Unknown API diagnostic: {name}","ru")).toBe("Unknown API diagnostic: {name}");
  expect(t("Disable {username} and revoke all personal sessions?",{username:"VZN_Alice"},"ru")).toBe("Отключить аккаунт VZN_Alice и отозвать все его личные сессии?");
  expect(t("State {state} · Alliance ID {id}",{state:"0420",id:"0012345"},"ru")).toBe("Государство 0420 · ID альянса 0012345");
+});
+
+it("localizes synchronization feedback without altering counts, IDs or unrecognized diagnostics",()=>{
+ const raw="Initial roster import: 100 found, 3 added, 97 updated.";
+ expect(displayFeedback(raw,"ru")).toBe("Первичный импорт состава: найдено 100, добавлено 3, обновлено 97.");
+ expect(displayFeedback(raw,"en")).toBe(raw);
+ expect(displayFeedback("Sync complete: 0 found, 0 added, 0 updated.","ru")).toBe("Синхронизация завершена: найдено 0, добавлено 0, обновлено 0.");
+ expect(displayFeedback("Initial roster import: unknown found, 3 added, 97 updated.","ru")).toBe("Initial roster import: unknown found, 3 added, 97 updated.");
+ expect(displayError("WhiteoutStats returned HTTP 429","ru")).toBe("WhiteoutStats вернул HTTP 429");
+ expect(displayError("Alliance identity mismatch: expected 00123, received 00456","ru")).toBe("Несовпадение ID альянса: ожидался 00123, получен 00456");
+ expect(displayError("Alliance identity mismatch: expected 00123, received 00456","en")).toBe("Alliance identity mismatch: expected 00123, received 00456");
+ expect(t("Archive {alliance}? Historical records will remain.",{alliance:"[VZN] Alpha"},"ru")).toBe("Архивировать [VZN] Alpha? Исторические записи сохранятся.");
 });

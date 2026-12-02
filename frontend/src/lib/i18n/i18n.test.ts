@@ -90,3 +90,12 @@ it("localizes synchronization feedback without altering counts, IDs or unrecogni
  expect(displayError("Alliance identity mismatch: expected 00123, received 00456","en")).toBe("Alliance identity mismatch: expected 00123, received 00456");
  expect(t("Archive {alliance}? Historical records will remain.",{alliance:"[VZN] Alpha"},"ru")).toBe("Архивировать [VZN] Alpha? Исторические записи сохранятся.");
 });
+
+it("localizes analytics evidence labels without changing eligibility counts or raw values",()=>{
+ const values={positive:7,known:10,unknown:3};
+ expect(t("{positive}/{known} known · {unknown} unknown",values,"en")).toBe("7/10 known · 3 unknown");
+ expect(t("{positive}/{known} known · {unknown} unknown",values,"ru")).toBe("7/10 известных · неизвестно: 3");
+ expect(translateLabel("Unresolved historical membership",{},"ru")).toBe("Неустановленное историческое членство");
+ expect(translateLabel("Unrecognized evidence diagnostic",{},"ru")).toBe("Unrecognized evidence diagnostic");
+ expect(t("{event} trend",{event:"[VZN] Alpha"},"ru")).toBe("Динамика: [VZN] Alpha");
+});

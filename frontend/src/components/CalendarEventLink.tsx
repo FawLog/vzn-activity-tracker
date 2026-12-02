@@ -1,4 +1,5 @@
-import {t} from "../lib/i18n";
+import {t,translateLabel,getLocale} from "../lib/i18n";
+import {displayError,displayTrap} from "../lib/i18n/errors";
 import { allowNavigation, useNavigationGuard } from "../lib/navigation-guard";
 import {useEffect,useRef,useState} from "react";
 import {api,type CalendarEventLinkState} from "../lib/api";
@@ -9,6 +10,8 @@ import {CalendarReviewPanel} from "./CalendarReviewPanel";
 import {CalendarEventWorkspace} from "./CalendarEventWorkspace";
 import {CalendarSessionGrouping} from "./CalendarSessionGrouping";
 import {formatDate} from "../lib/format";
+
+const sessionLabel=(key:string)=>{const label=key.replaceAll("_"," ");return getLocale()==="en"?label:displayTrap(translateLabel(label.replace(/^./,c=>c.toUpperCase())))};
 
 export function CalendarEventLink({groupId,row,writable,onRevision,onEditingChange,workspaceBlocked}:{groupId:string;row:CalendarOccurrence;writable:boolean;onRevision:(revision:number)=>void;onEditingChange:(blocked:boolean)=>void;workspaceBlocked:boolean}){
   const [data,setData]=useState<CalendarEventLinkState|null>(null);
@@ -44,15 +47,15 @@ export function CalendarEventLink({groupId,row,writable,onRevision,onEditingChan
   return <section className="calendar-stage-timeline" aria-label={t("Actual event record")}>
     <h3>{t("Event data")}</h3>
     <p>{t("Planning and results remain independent. Linking does not create attendance or change statistics.")}</p>
-    {error&&<p role="alert">{error}</p>}
+    {error&&<p role="alert">{displayError(error)}</p>}
     {!data&&!error&&<p>{t("Loading matching records…")}</p>}
     {data?.eligible&&needsSession&&<CalendarSessionGrouping key={row.id+":"+data.revision} groupId={groupId} row={row} data={data} writable={writable} blocked={workspaceBlocked||busy} onEditingChange={onEditingChange} onSaved={result=>{setData(result);onRevision(result.revision);}}/>}
     {writable&&data?.eligible&&!ready&&row.confidence==="confirmed"&&(row.event_type!=="bear_trap"||!!data.entry_cycle_date)&&(!needsSession||row.precision==="minute")&&<div className="calendar-controls"><button className="button button--primary" disabled={busy||workspaceBlocked} onClick={()=>void start()}>{t("Enter event data")}</button><small>{t("Reuses a matching record or prepares a draft when the identity is clear.")}</small></div>}
-    {data?.linked?<><p>Linked · {data.linked.status} · {formatDate(data.linked.occurred_on)}{data.linked.session_key?" · "+data.linked.session_key.replaceAll("_"," ")+" · "+data.linked.started_at:""}</p><div className="calendar-controls"><button className="button button--primary" disabled={workspaceBlocked} onClick={()=>navigate("/events/"+encodeURIComponent(data.linked!.id))}>{t("Open event history")}</button>{writable&&<button className="button button--quiet" disabled={busy||workspaceBlocked} onClick={()=>void save(null)}>{t("Unlink event")}</button>}</div></>:
-      data?.eligible&&!data.entry_cycle_date?<>{data.items.length?<><label>{t("Matching actual event")}<select value={choice} disabled={busy||!writable} onChange={e=>setChoice(e.target.value)}><option value="">{t("Choose explicitly")}</option>{data.items.map(item=><option key={item.id} value={item.id}>{formatDate(item.occurred_on)} · {item.status} · {item.id.slice(0,12)}</option>)}</select></label>{writable&&<button className="button button--quiet" disabled={!choice||busy} onClick={()=>void save(choice)}>{t("Link selected event")}</button>}</>:<p>{t("No matching event-level record. Check available sessions below. Missing records do not mean the event was missed.")}</p>}{data.truncated&&<p>{t("Only the first 100 matches are shown.")}</p>}</>:data&&!data.eligible?<p>{t("Linking is not supported for this schedule type or phase yet.")}</p>:null}
+    {data?.linked?<><p>{t("Linked")} · {translateLabel(data.linked.status)} · {formatDate(data.linked.occurred_on)}{data.linked.session_key?" · "+sessionLabel(data.linked.session_key)+" · "+data.linked.started_at:""}</p><div className="calendar-controls"><button className="button button--primary" disabled={workspaceBlocked} onClick={()=>navigate("/events/"+encodeURIComponent(data.linked!.id))}>{t("Open event history")}</button>{writable&&<button className="button button--quiet" disabled={busy||workspaceBlocked} onClick={()=>void save(null)}>{t("Unlink event")}</button>}</div></>:
+      data?.eligible&&!data.entry_cycle_date?<>{data.items.length?<><label>{t("Matching actual event")}<select value={choice} disabled={busy||!writable} onChange={e=>setChoice(e.target.value)}><option value="">{t("Choose explicitly")}</option>{data.items.map(item=><option key={item.id} value={item.id}>{formatDate(item.occurred_on)} · {translateLabel(item.status)} · {item.id.slice(0,12)}</option>)}</select></label>{writable&&<button className="button button--quiet" disabled={!choice||busy} onClick={()=>void save(choice)}>{t("Link selected event")}</button>}</>:<p>{t("No matching event-level record. Check available sessions below. Missing records do not mean the event was missed.")}</p>}{data.truncated&&<p>{t("Only the first 100 matches are shown.")}</p>}</>:data&&!data.eligible?<p>{t("Linking is not supported for this schedule type or phase yet.")}</p>:null}
     {data?.eligible&&!data.entry_cycle_date&&!data.linked?.session_id&&["bear_trap","foundry","canyon"].includes(row.event_type)&&<div className="calendar-editor-fields">
       <h4>{t("Specific trap or legion")}</h4>
-      {data.sessions.length?<><label>{t("Matching actual session")}<select disabled={busy||!writable} value={sessionChoice} onChange={e=>setSessionChoice(e.target.value)}><option value="">{t("Choose explicitly")}</option>{data.sessions.map(s=><option key={s.id} value={s.id}>{s.session_key.replaceAll("_"," ")} · {s.started_at} · {s.status} · cycle {s.occurred_on}</option>)}</select></label>
+      {data.sessions.length?<><label>{t("Matching actual session")}<select disabled={busy||!writable} value={sessionChoice} onChange={e=>setSessionChoice(e.target.value)}><option value="">{t("Choose explicitly")}</option>{data.sessions.map(s=><option key={s.id} value={s.id}>{sessionLabel(s.session_key)} · {s.started_at} · {translateLabel(s.status)} · {t("cycle {date}",{date:s.occurred_on})}</option>)}</select></label>
       {writable&&<button className="button button--primary" disabled={busy||!sessionChoice} onClick={()=>{const s=data.sessions.find(x=>x.id===sessionChoice);if(s)void save(s.event_id,s.id);}}>{t("Link selected session")}</button>}</>:<p>{t("No matching unlinked session. Verify host and UTC date/time in Events.")}</p>}
     </div>}
     {data?.review&&<CalendarReviewPanel review={data.review}/>}
@@ -68,5 +71,5 @@ export function EventCalendarLinks({groupId,eventId}:{groupId:string;eventId:str
     api.eventSchedules(groupId,eventId,controller.signal).then(r=>{if(!controller.signal.aborted)setItems(r.items);}).catch(()=>{if(!controller.signal.aborted)setError("Unable to load linked schedules");});
     return ()=>controller.abort();
   },[groupId,eventId]);
-  return <section className="data-panel calendar-stage-timeline" aria-label={t("Linked calendar schedules")}><h3>{t("Linked calendar schedules")}</h3>{error?<p role="alert">{error}</p>:items===null?<p>{t("Loading schedules…")}</p>:items.length?<ul>{items.map(row=><li key={row.id}><button className="button button--quiet" onClick={()=>navigate("/calendar?day="+encodeURIComponent(row.starts_at.slice(0,10))+"&occurrence="+encodeURIComponent(row.id))}>{row.starts_at} · {row.phase||"Schedule"} · {row.confidence}{row.linked_session_id?" · Session linked":""}</button></li>)}</ul>:<p>{t("No linked schedules.")}</p>}</section>;
+  return <section className="data-panel calendar-stage-timeline" aria-label={t("Linked calendar schedules")}><h3>{t("Linked calendar schedules")}</h3>{error?<p role="alert">{displayError(error)}</p>:items===null?<p>{t("Loading schedules…")}</p>:items.length?<ul>{items.map(row=><li key={row.id}><button className="button button--quiet" onClick={()=>navigate("/calendar?day="+encodeURIComponent(row.starts_at.slice(0,10))+"&occurrence="+encodeURIComponent(row.id))}>{row.starts_at} · {row.phase?translateLabel(row.phase):t("Schedule")} · {translateLabel(row.confidence)}{row.linked_session_id?" · "+t("Session linked"):""}</button></li>)}</ul>:<p>{t("No linked schedules.")}</p>}</section>;
 }

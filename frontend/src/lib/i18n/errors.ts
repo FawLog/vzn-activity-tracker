@@ -90,3 +90,11 @@ export function displayUpcomingTiming(message:string,locale:Locale=getLocale()):
  if(minutes)return t("In {minutes}m",{minutes:minutes[1]},locale);
  return translateLabel(message,{},locale);
 }
+
+// Avatar comparison keeps its original diagnostic in state; only the UI is localized.
+export function displayAvatarFeedback(message:string,locale:Locale=getLocale()):string{
+ if(locale==="en")return message;
+ const match=/^(.*) Compared (\d+) of (\d+) roster profiles\.$/.exec(message);
+ if(match)return displayError(match[1],locale)+" "+t("Compared {count} of {total} roster profiles.",{count:match[2],total:match[3]},locale);
+ return displayError(message,locale);
+}

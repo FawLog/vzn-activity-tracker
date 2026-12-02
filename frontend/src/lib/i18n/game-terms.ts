@@ -41,7 +41,12 @@ const ru:Readonly<Record<string,string>>={
   "mia-fortune": "Хижина удачи Мии",
   "armament-competition": "Гонка вооружений",
   "officer-project": "Проект офицера",
-  "flame-and-fang": "Пламя и клыки"
+  "flame-and-fang": "Пламя и клыки",
+  // Community terminology, not client-verified (2026-12-02).
+  // https://endlesswinter.online/ru/guides/lucky-wheel-guide
+  "lucky-wheel": "Колесо удачи",
+  // https://theriagames.com/ru/guide/whiteout-survival-hall-of-chiefs-guide/
+  "hall-of-chief": "Зал вождей"
 };
 const terms:Partial<Record<Locale,Readonly<Record<string,string>>>>={ru};
 export function gameTitle(id:string,original:string,locale:Locale):string{return terms[locale]?.[id]??original}

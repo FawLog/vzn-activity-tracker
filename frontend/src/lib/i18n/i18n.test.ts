@@ -31,7 +31,7 @@ it("translates pinned reference descriptions for core events, preserving origina
  expect(gameCatalogText("Unreviewed source content","ru")).toBe("Unreviewed source content");
 });
 
-import {displayError,displayFeedback,displayReview,displayTrap,displayOcrWarning,displayUpcomingTiming} from "./errors";
+import {displayError,displayFeedback,displayReview,displayTrap,displayOcrWarning,displayUpcomingTiming,displayAvatarFeedback} from "./errors";
 it("localizes the server conflict only at the display boundary, retaining original player identity",()=>{
  const raw="Battle results without registration: legion_1: Alice (FID 12345). Check the original registration list and reconcile before publishing";
  expect(displayError(raw,"en")).toBe(raw);
@@ -130,4 +130,14 @@ it("localizes countdowns without changing schedule values",()=>{
  expect(displayUpcomingTiming("In 1h 0m","ru")).toBe("Через 1 ч 0 мин");
  expect(displayUpcomingTiming("In 5d · time not set","ru")).toBe("Через 5 дн. · время не указано");
  expect(displayUpcomingTiming("Unknown timer","ru")).toBe("Unknown timer");
+});
+
+it("preserves avatar comparison counts and unknown diagnostics",()=>{
+ const raw="Possible image match. Compare both avatars and confirm the player manually. Compared 3 of 10 roster profiles.";
+ expect(displayAvatarFeedback(raw,"en")).toBe(raw);
+ expect(displayAvatarFeedback(raw,"ru")).toBe("Возможное совпадение изображений. Сравните оба аватара и подтвердите игрока вручную. Сравнено профилей состава: 3 из 10.");
+ expect(displayAvatarFeedback("Unrecognized comparison error","ru")).toBe("Unrecognized comparison error");
+ expect(gameTitle("lucky-wheel","Lucky Wheel","ru")).toBe("Колесо удачи");
+ expect(gameSearchTitles("hall-of-chief","Hall of Chief")).toEqual(["Hall of Chief","Зал вождей"]);
+ expect(gameTitle("lucky-wheel","Lucky Wheel","en")).toBe("Lucky Wheel");
 });

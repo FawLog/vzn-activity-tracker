@@ -2068,4 +2068,17 @@ test("portal language switches without discarding input and persists across logi
  await language.selectOption("en");
  await expect(page.getByRole("heading",{name:"Event Calendar",exact:true})).toBeVisible();
  await expect(page.locator("html")).toHaveAttribute("lang","en");
+ // Exercise a live filter outside the login screen, preserving the entered value.
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Open navigation",exact:true}).click();
+ await page.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Rankings",exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Rankings",exact:true})).toBeVisible();
+ await page.getByPlaceholder("Nickname or ID",{exact:true}).fill("keep-ranking-filter");
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Open navigation",exact:true}).click();
+ await language.selectOption("ru");
+ await expect(page.locator("html")).toHaveAttribute("lang","ru");
+ await expect(page.getByRole("heading",{name:"Рейтинги",exact:true})).toBeVisible();
+ await expect(page.locator(".rankings-filter-panel input")).toHaveValue("keep-ranking-filter");
+ await language.selectOption("en");
+ await expect(page.getByRole("heading",{name:"Rankings",exact:true})).toBeVisible();
+ await expect(page.getByPlaceholder("Nickname or ID",{exact:true})).toHaveValue("keep-ranking-filter");
 });

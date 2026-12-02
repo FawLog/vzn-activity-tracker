@@ -2001,5 +2001,27 @@ export const ru = {
   "{date} · Estimated · {count} occurrences · every {days} days": "{date} · оценочно · событий: {count} · интервал {days} дней",
   "Confirmed anchor: {date}": "Подтверждённая исходная дата: {date}",
   "Review {event} forecast": "Проверить прогноз: {event}",
-  "Castle, King of Icefield, Alliance Mobilization/Showdown and local alliance events need separately verified rotation rules. SvS preparation and battle forecasts are separate; verify the full cycle in game.": "Замок, King of Icefield, Мобилизация / Сражение альянсов и местные события альянсов требуют отдельной проверки правил чередования. Прогнозы подготовки и битвы Мощи государств раздельны; проверьте весь цикл в игре."
+  "Castle, King of Icefield, Alliance Mobilization/Showdown and local alliance events need separately verified rotation rules. SvS preparation and battle forecasts are separate; verify the full cycle in game.": "Замок, King of Icefield, Мобилизация / Сражение альянсов и местные события альянсов требуют отдельной проверки правил чередования. Прогнозы подготовки и битвы Мощи государств раздельны; проверьте весь цикл в игре.",
+  // Linked workspaces, review recovery and avatar comparison.
+  "Unable to open event data": "Не удалось открыть данные события",
+  "event data": "данные события",
+  "Avatar crop is incomplete.": "Область аватара неполная.",
+  "Possible image match. Compare both avatars and confirm the player manually.": "Возможное совпадение изображений. Сравните оба аватара и подтвердите игрока вручную.",
+  "No sufficiently distinct image match. Choose the player manually.": "Однозначное совпадение изображений не найдено. Выберите игрока вручную.",
+  "Profile images cannot be compared in this browser (unavailable or cross-origin restricted). Choose manually.": "Изображения профилей нельзя сравнить в этом браузере (недоступны или ограничены политикой разных источников). Выберите вручную.",
+  "Avatar comparison unavailable.": "Сравнение аватаров недоступно.",
+  "Compared {count} of {total} roster profiles.": "Сравнено профилей состава: {count} из {total}.",
+  "Schedule": "Расписание",
+  "Session linked": "Сессия связана",
+  "Unable to save link": "Не удалось сохранить связь",
+  "cycle {date}": "цикл {date}",
+  "Bear cycle": "Цикл охоты",
+  "Confirm and open {session}": "Подтвердить и открыть: {session}",
+  "Open {session}": "Открыть: {session}",
+  "Saved evidence changed. Restore choices only, then review them against current records. Empty-ranking confirmations must be repeated.": "Сохранённые данные изменились. Восстановите только сделанные выборы и сверьте их с текущими записями. Подтверждение пустых рейтингов нужно выполнить повторно.",
+  "Restore the publication review choices saved in this tab.": "Восстановите выборы проверки публикации, сохранённые в этой вкладке.",
+  "Comparing avatar images…": "Сравнение аватаров…",
+  "Find avatar suggestion": "Найти совпадение аватара",
+  "Last day (UTC, optional)": "Последний день (UTC, необязательно)",
+  "Ends (UTC, optional)": "Окончание (UTC, необязательно)"
 } as const;

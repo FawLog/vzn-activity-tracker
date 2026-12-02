@@ -3,7 +3,7 @@ import {calendarEndInput,calendarEndValue,validCalendarEnd,type CalendarOccurren
 
 export function CalendarEndField({value,precision,onChange}:{value:string|null;precision:CalendarOccurrence["precision"];onChange:(value:string|null)=>void}){
   const valid=validCalendarEnd(value,precision);
-  return <label>{precision==="date"?"Last day (UTC, optional)":"Ends (UTC, optional)"}
+  return <label>{t(precision==="date"?"Last day (UTC, optional)":"Ends (UTC, optional)")}
     <input type={precision==="date"?"date":"text"} value={calendarEndInput(value,precision)}
       placeholder={precision==="minute"?"YYYY-MM-DD HH:mm":undefined}
       aria-invalid={!valid} onChange={e=>onChange(calendarEndValue(e.target.value,precision))}/>

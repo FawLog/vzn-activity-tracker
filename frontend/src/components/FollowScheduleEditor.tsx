@@ -1,3 +1,4 @@
+import {t} from "../lib/i18n";
 import {useActionDialog} from "../lib/action-dialog";
 import {useEffect,useRef,useState} from "react";
 import {api} from "../lib/api";
@@ -45,22 +46,22 @@ export function FollowScheduleEditor({eventType,groupId,alliances,preferred,day,
     catch(e){setError(e instanceof Error?e.message:"Unable to stop follow rule");}
     finally{lock.current=false;setBusy(false);}
   }
-  return <section className="data-panel calendar-editor" aria-label="Schedule editor">
-    <h2>Add event</h2><p>{event.name} follows {parent} in the game.</p>
+  return <section className="data-panel calendar-editor" aria-label={t("Schedule editor")}>
+    <h2>{t("Add event")}</h2><p>{event.name} follows {parent} in the game.</p>
     <div className="calendar-editor-fields">
-      <label>Event type<select disabled={busy} value={eventType} onChange={e=>onEvent(e.target.value)}>{creationEventOptions.map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
-      <label>State<select value={stateId} disabled={busy} onChange={e=>{setPlan(null);setStateId(e.target.value);}}>{[...new Set(active.map(a=>a.state_id))].map(s=><option key={s} value={s}>State #{s}</option>)}</select></label>
-      <label>Follow starting from (UTC)<input type="date" value={start} disabled={busy} onChange={e=>{setPlan(null);setStart(e.target.value);}}/></label>
+      <label>{t("Event type")}<select disabled={busy} value={eventType} onChange={e=>onEvent(e.target.value)}>{creationEventOptions.map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
+      <label>{t("State")}<select value={stateId} disabled={busy} onChange={e=>{setPlan(null);setStateId(e.target.value);}}>{[...new Set(active.map(a=>a.state_id))].map(s=><option key={s} value={s}>State #{s}</option>)}</select></label>
+      <label>{t("Follow starting from (UTC)")}<input type="date" value={start} disabled={busy} onChange={e=>{setPlan(null);setStart(e.target.value);}}/></label>
       <strong>Follow {parent} automatically</strong>
       <p>{event.duration}. Dates update with the parent schedule. Future dates are estimated, not game-confirmed.</p>
     </div>
     {plan?<div className="calendar-series-preview">
       {plan.active_rule_id&&<p role="status">Already following since {plan.active_from}.</p>}
-      <h3>Next 60 days</h3>
-      {plan.items.length?<ul>{plan.items.map(r=><li key={r.id}>{r.starts_at} — {calendarEndLabel(r.ends_at,r.precision)} · {r.schedule_status==="cancelled"?"Cancelled":"Estimated"}</li>)}</ul>:<p>No matching state-level parent schedule in this period. Events appear automatically when the parent is scheduled.</p>}
-      {plan.active_rule_id?<button type="button" className="button button--quiet" disabled={busy} onClick={()=>void stop()}>Stop following</button>:<button type="button" className="button button--primary" disabled={busy||!start||!stateId} onClick={()=>void save()}>Save schedule</button>}
-    </div>:!error&&<p>Loading matching parent dates…</p>}
+      <h3>{t("Next 60 days")}</h3>
+      {plan.items.length?<ul>{plan.items.map(r=><li key={r.id}>{r.starts_at} — {calendarEndLabel(r.ends_at,r.precision)} · {r.schedule_status==="cancelled"?"Cancelled":"Estimated"}</li>)}</ul>:<p>{t("No matching state-level parent schedule in this period. Events appear automatically when the parent is scheduled.")}</p>}
+      {plan.active_rule_id?<button type="button" className="button button--quiet" disabled={busy} onClick={()=>void stop()}>{t("Stop following")}</button>:<button type="button" className="button button--primary" disabled={busy||!start||!stateId} onClick={()=>void save()}>{t("Save schedule")}</button>}
+    </div>:!error&&<p>{t("Loading matching parent dates…")}</p>}
     {error&&<p role="alert">{error}</p>}
-    <div className="calendar-controls"><button type="button" className="button button--quiet" disabled={busy||!!plan?.active_rule_id} onClick={onManual}>Set independent dates</button><button type="button" className="button button--quiet" disabled={busy} onClick={()=>{if(allowNavigation())onClose();}}>Close editor</button></div>
+    <div className="calendar-controls"><button type="button" className="button button--quiet" disabled={busy||!!plan?.active_rule_id} onClick={onManual}>{t("Set independent dates")}</button><button type="button" className="button button--quiet" disabled={busy} onClick={()=>{if(allowNavigation())onClose();}}>{t("Close editor")}</button></div>
   </section>;
 }

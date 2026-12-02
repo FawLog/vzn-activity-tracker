@@ -2,6 +2,7 @@ import {beforeAll,expect,it} from "vitest";
 import {gameEvents,catalogVersion} from "../game-event-catalog";
 import {catalogCoverage} from "./catalog-coverage";
 import {gameRewardName} from "./game-items";
+import {gameCatalogText} from "./game-catalog-text";
 import {loadLocale} from "./index";
 beforeAll(async()=>{await loadLocale("ru")});
 
@@ -25,9 +26,9 @@ it("inventories unique source variants across the pinned catalog without mutatio
  const original=JSON.stringify(gameEvents);
  const audit=catalogCoverage(gameEvents,"ru");
  expect(audit.summary.event.total).toBe(65);
- expect(audit.summary.event.translated).toBeGreaterThanOrEqual(28);
- expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(93);
- expect(audit.summary.text.translated).toBeGreaterThanOrEqual(299);
+ expect(audit.summary.event.translated).toBeGreaterThanOrEqual(29);
+ expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(120);
+ expect(audit.summary.text.translated).toBeGreaterThanOrEqual(482);
  expect(audit.missing.length).toBeGreaterThan(0);
  expect(audit.entries.some(t=>t.kind==="reward"&&t.id==="meat"&&t.source==="100K Meat (Secured)")).toBe(true);
  expect(new Set(audit.entries.map(t=>JSON.stringify([t.kind,t.id??"",t.source]))).size).toBe(audit.entries.length);
@@ -35,4 +36,15 @@ it("inventories unique source variants across the pinned catalog without mutatio
  expect(JSON.stringify(gameEvents)).toBe(original);
  console.info("Catalog i18n coverage "+catalogVersion+" "+JSON.stringify(audit.summary));
  if((globalThis as typeof globalThis & {process?:{env?:Record<string,string|undefined>}}).process?.env?.VZN_I18N_AUDIT==="1")console.info(JSON.stringify(audit.missing,null,2));
+});
+
+it("preserves exact catalog thresholds, time and reward variants in Russian",()=>{
+ expect(gameCatalogText("Tier 69","ru")).toBe("Уровень 69");
+ expect(gameCatalogText("Difficulty 31","ru")).toBe("Сложность 31");
+ expect(gameCatalogText("Alliance points 44,000,000","ru")).toBe("Очки альянса: 44 000 000");
+ expect(gameCatalogText("Personal points 187,500","ru")).toBe("Личные очки: 187 500");
+ expect(gameCatalogText("Personal points 187,500","en")).toBe("Personal points 187,500");
+ expect(gameCatalogText("Personal points 187,501","ru")).toBe("Personal points 187,501");
+ expect(gameRewardName({itemId:"ressources-supply-chest",name:"10K Secured Resource Supply Chest"},"ru")).toBe("Сундук на 10 тыс. защищённых ресурсов");
+ expect(gameRewardName({itemId:"ressources-supply-chest",name:"10K Resource Supply Chest"},"ru")).toBe("Сундук припасов на 10 тыс. ресурсов");
 });

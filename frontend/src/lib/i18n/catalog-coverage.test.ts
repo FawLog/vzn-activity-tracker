@@ -31,12 +31,12 @@ it("inventories unique source variants across the pinned catalog without mutatio
  for(const term of audit.missing)console.info("Catalog i18n missing "+JSON.stringify({kind:term.kind,id:term.id,source:term.source,events:term.events}));
  if((globalThis as typeof globalThis & {process?:{env?:Record<string,string|undefined>}}).process?.env?.VZN_I18N_AUDIT==="1")console.info(JSON.stringify(audit.missing,null,2));
  expect(audit.summary.event.total).toBe(65);
- expect(audit.summary.event.translated).toBeGreaterThanOrEqual(39);
+ expect(audit.summary.event.translated).toBeGreaterThanOrEqual(52);
  expect(audit.summary.reward.translated).toBe(302);
  expect(audit.summary.text.translated).toBe(1730);
  expect(audit.missing.filter(term=>term.kind!=="event"),"untranslated catalog reference text or reward variant").toEqual([]);
- // Unverified event names remain canonical English until terminology review.
- expect(audit.summary.event.translated).toBeGreaterThanOrEqual(39);
+ // Titles without a matched reference remain canonical English until terminology review.
+ expect(audit.summary.event.translated).toBeGreaterThanOrEqual(52);
  expect(audit.entries.some(t=>t.kind==="reward"&&t.id==="meat"&&t.source==="100K Meat (Secured)")).toBe(true);
  expect(new Set(audit.entries.map(t=>JSON.stringify([t.kind,t.id??"",t.source]))).size).toBe(audit.entries.length);
  expect(catalogCoverage(gameEvents,"en").missing).toEqual([]);

@@ -1,6 +1,6 @@
 import {afterEach,beforeAll,expect,it} from "vitest";
 import {chooseLocale,getLocale,setLocale,loadLocale,localePack,t,translateLabel,plural,LOCALE_KEY} from "./index";
-import {gameTitle,gameSearchTitles} from "./game-terms";
+import {gameTitle,gameSearchTitles,gameTitleStatus,hasGameTitle} from "./game-terms";
 import {ru} from "./ru";
 beforeAll(async()=>{await loadLocale("ru")});
 afterEach(async()=>{await setLocale("en");localStorage.removeItem(LOCALE_KEY)});
@@ -62,7 +62,9 @@ it("covers every pinned event description in Russian without altering the Englis
 
 it("does not confuse different event IDs with similar enigma themes",()=>{
  expect(gameTitle("frosty-fortune-skin-event","Frosty Fortune","ru")).toBe("Морозное сокровище");
- expect(gameTitle("vault-of-enigma","Vault of Enigma","ru")).toBe("Vault of Enigma");
+ expect(gameTitle("vault-of-enigma","Vault of Enigma","ru")).toBe("Хранилище энигмы");
+ expect(gameTitleStatus("vault-of-enigma","ru")).toBe("community");
+ expect(gameTitle("vault-of-enigma","Vault of Enigma","en")).toBe("Vault of Enigma");
  expect(gameTitle("vision-of-dawn","Vision of Dawn","ru")).toBe("Блики зари");
 });
 
@@ -158,3 +160,19 @@ it("translates exact calendar, publication and OCR API validation messages witho
 });
 
 it("keeps the original and community title searchable",()=>{expect(gameSearchTitles("brothers-in-arms","Brothers in Arms")).toEqual(["Brothers in Arms","Братья по оружию"]);expect(gameTitle("brothers-in-arms","Brothers in Arms","en")).toBe("Brothers in Arms")});
+
+it("keeps matched community translations separate from reference and original names",()=>{
+ for(const [id,original,translated] of [["defeat-nearby-beasts","Defeat Nearby Beasts","Усмирение зверей"],["tundra-star","Tundra Star","Звезда тундры"],["vault-of-enigma","Vault of Enigma","Хранилище энигмы"],["working-overtime-2","Working Overtime","Сверхурочная работа"],["war-preparation","War Preparation","Подготовка к войне"],["stand-of-arms","Stand of Arms","Полная экипировка"],["grow-your-heroes","Grow Your Heroes","Взращивание героев"],["power-up","Power Up","Усиление"],["journey-of-light","Journey of Light","Путь света"],["develop-new-tech","Develop New Tech","Развитие технологий"],["develop-new-tech-2","Develop New Tech (2)","Развитие технологий (2)"],["crystal-reactivation-2","Crystal Reactivation","Реактивация кристаллов"],["heros-mission","Hero's Mission","Миссия героя"]]){
+  expect(gameTitle(id,original,"ru")).toBe(translated);
+  expect(gameTitle(id,original,"en")).toBe(original);
+  expect(gameSearchTitles(id,original)).toEqual([original,translated]);
+  expect(gameTitleStatus(id,"ru")).toBe("community");
+  expect(gameTitleStatus(id,"en")).toBe("original");
+ }
+ expect(gameTitleStatus("foundry-battle","ru")).toBe("reference");
+ expect(gameTitleStatus("beast-whisperer","ru")).toBe("original");
+ expect(gameTitle("beast-whisperer","Beast Whisperer","ru")).toBe("Beast Whisperer");
+ expect(hasGameTitle("toString","ru")).toBe(false);
+ expect(gameTitle("toString","Unknown title","ru")).toBe("Unknown title");
+ expect(gameSearchTitles("toString","Unknown title")).toEqual(["Unknown title"]);
+});

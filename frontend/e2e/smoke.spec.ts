@@ -1935,6 +1935,30 @@ test("draft autosave is revision checked, recoverable and never publishes",async
     await expect(points).toHaveValue("75");
     await expect(page.getByRole("button",{name:"Publish event",exact:true})).toBeDisabled();
     await expect(page.getByRole("button",{name:"Save draft",exact:true})).toBeDisabled();
+    // Switching the language while a real revision conflict is open must preserve local edits,
+    // the conflict itself, disabled publication, and the original persisted revision.
+    const mobile=testInfo.project.name.startsWith("mobile");
+    const language=page.locator(".language-switcher select");
+    if(mobile)await page.getByRole("button",{name:"Open navigation",exact:true}).click();
+    await language.selectOption("ru");
+    await expect(page.locator("html")).toHaveAttribute("lang","ru");
+    if(mobile)await page.getByRole("button",{name:"Закрыть меню",exact:true}).first().click();
+    await expect(page.getByLabel("Roster Scout Очки",{exact:true})).toHaveValue("75");
+    await expect(page.getByRole("status",{name:"Статус сохранения черновика"})).toContainText("Конфликт — требуется перезагрузка");
+    await expect(page.getByRole("button",{name:"Опубликовать событие",exact:true})).toBeDisabled();
+    await expect(page.getByRole("button",{name:"Сохранить черновик",exact:true})).toBeDisabled();
+    await page.screenshot({path:testInfo.outputPath("ru-autosave-conflict.png")});
+    const afterSwitch=await (await page.request.get(eroot+"/editor")).json();
+    expect(afterSwitch.status).toBe("draft");
+    expect(afterSwitch.sessions[0].revision).toBe(saved.sessions[0].revision+1);
+    expect(afterSwitch.sessions[0].rows[0].metrics.points).toBe(150);
+    if(mobile)await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
+    await language.selectOption("en");
+    await expect(page.locator("html")).toHaveAttribute("lang","en");
+    if(mobile)await page.getByRole("button",{name:"Close navigation",exact:true}).first().click();
+    await expect(points).toHaveValue("75");
+    await expect(status).toContainText("Conflict");
+
     await page.screenshot({path:testInfo.outputPath("autosave-conflict.png")});
     const actual=await (await page.request.get(eroot+"/editor")).json();
     expect(actual.sessions[0].rows[0].metrics.points).toBe(150);
@@ -2057,6 +2081,8 @@ test("portal language switches without discarding input and persists across logi
  await page.getByLabel("Имя пользователя (личный аккаунт)").fill("");
  await page.getByRole("button",{name:"Войти",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Оперативный обзор",exact:true})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+ await page.screenshot({path:testInfo.outputPath("ru-overview-viewport.png")});
  if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
  await expect(page.getByRole("navigation",{name:"Основное меню"})).toContainText("Календарь");
  await page.getByRole("navigation",{name:"Основное меню"}).getByRole("button",{name:"Календарь",exact:true}).click();
@@ -2064,6 +2090,25 @@ test("portal language switches without discarding input and persists across logi
  await page.reload();
  await expect(page.locator("html")).toHaveAttribute("lang","ru");
  await expect(page.getByRole("heading",{name:"Календарь событий",exact:true})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+ await page.screenshot({path:testInfo.outputPath("ru-calendar-viewport.png")});
+ await page.getByRole("button",{name:"Каталог игровых событий",exact:true}).click();
+ const catalog=page.getByRole("region",{name:"Каталог игровых событий"});
+ await catalog.getByLabel("Найти игровое событие").fill("Усмирение зверей");
+ const matched=catalog.getByRole("button",{name:/Усмирение зверей/});
+ await expect(matched).toHaveCount(1);
+ await matched.click();
+ await expect(catalog).toContainText("Название из справочника сообщества");
+ await expect(catalog).toContainText("Defeat Nearby Beasts");
+ await page.screenshot({path:testInfo.outputPath("ru-catalog-viewport.png")});
+ await catalog.getByLabel("Найти игровое событие").fill("Defeat Nearby Beasts");
+ await expect(matched).toHaveCount(1);
+ await catalog.getByLabel("Найти игровое событие").fill("Beast Whisperer");
+ const original=catalog.getByRole("button",{name:/Beast Whisperer/});
+ await original.click();
+ await expect(original.locator("strong")).toHaveAttribute("lang","en");
+ await expect(catalog).toContainText("Русское название не подтверждено");
+ await catalog.getByRole("button",{name:"Закрыть каталог",exact:true}).click();
  if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
  await language.selectOption("en");
  await expect(page.getByRole("heading",{name:"Event Calendar",exact:true})).toBeVisible();
@@ -2078,6 +2123,10 @@ test("portal language switches without discarding input and persists across logi
  await expect(page.locator("html")).toHaveAttribute("lang","ru");
  await expect(page.getByRole("heading",{name:"Рейтинги",exact:true})).toBeVisible();
  await expect(page.locator(".rankings-filter-panel input")).toHaveValue("keep-ranking-filter");
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Закрыть меню",exact:true}).first().click();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+ await page.screenshot({path:testInfo.outputPath("ru-rankings-viewport.png")});
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
  await language.selectOption("en");
  await expect(page.getByRole("heading",{name:"Rankings",exact:true})).toBeVisible();
  await expect(page.getByPlaceholder("Nickname or ID",{exact:true})).toHaveValue("keep-ranking-filter");

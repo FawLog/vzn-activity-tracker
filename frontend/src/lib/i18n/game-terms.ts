@@ -48,9 +48,41 @@ const ru:Readonly<Record<string,string>>={
   // https://theriagames.com/ru/guide/whiteout-survival-hall-of-chiefs-guide/
   "hall-of-chief": "Зал вождей",
   // https://endlesswinter.online/ru/guides (also used in belaya-mgla-sova58.github.io/cheats.html)
-  "brothers-in-arms": "Братья по оружию"
+  "brothers-in-arms": "Братья по оружию",
+  // Community guides, matched by event mechanics against whiteout-survival-data 0.11.0.
+  // These are reference translations, not verified in the Russian game client.
+  // https://belayamgla.ru/sobytie-usmirenie-zverej/
+  "defeat-nearby-beasts": "Усмирение зверей",
+  // https://belayamgla.ru/sobytie-zvezda-tundry/
+  "tundra-star": "Звезда тундры",
+  // https://belayamgla.ru/sobytie-hranilishhe-enigmy/
+  "vault-of-enigma": "Хранилище энигмы",
+  // https://belayamgla.ru/sobytie-sverhurochnaya-rabota/
+  "working-overtime-2": "Сверхурочная работа",
+  // https://belayamgla.ru/sobytie-podgotovka-k-vojne/
+  "war-preparation": "Подготовка к войне",
+  // https://belayamgla.ru/sobytie-polnaya-ekipirovka/
+  "stand-of-arms": "Полная экипировка",
+  // https://belayamgla.ru/sobytie-vzrashhivanie-geroev/
+  "grow-your-heroes": "Взращивание героев",
+  // https://belayamgla.ru/
+  "power-up": "Усиление",
+  // https://belayamgla.ru/sobytie-put-sveta/
+  "journey-of-light": "Путь света",
+  // https://belayamgla.ru/sobytie-razvitie-tehnologij/
+  "develop-new-tech": "Развитие технологий",
+  // https://belayamgla.ru/sobytie-razvitie-tehnologij/
+  "develop-new-tech-2": "Развитие технологий (2)",
+  // https://theriagames.com/ru/guide/whiteout-survival-crystal-reactivation-guide/
+  "crystal-reactivation-2": "Реактивация кристаллов",
+  // https://theriagames.com/ru/guide/whiteout-survival-heros-mission-guide/
+  "heros-mission": "Миссия героя"
 };
 const terms:Partial<Record<Locale,Readonly<Record<string,string>>>>={ru};
-export function gameTitle(id:string,original:string,locale:Locale):string{return terms[locale]?.[id]??original}
-export function gameSearchTitles(id:string,original:string):string[]{return [original,...Object.values(terms).map(dictionary=>dictionary[id]).filter((value):value is string=>!!value)]}
-export function hasGameTitle(id:string,locale:Locale):boolean{return locale==="en"||!!terms[locale]?.[id]}
+// Keep confidence separate from localized wording. Community names must not be presented as client-verified.
+const communityRu=new Set<string>(["ginas-revenge","king-of-icefield","hall-of-heroes","mia-fortune","armament-competition","officer-project","flame-and-fang","lucky-wheel","hall-of-chief","brothers-in-arms","defeat-nearby-beasts","tundra-star","vault-of-enigma","working-overtime-2","war-preparation","stand-of-arms","grow-your-heroes","power-up","journey-of-light","develop-new-tech","develop-new-tech-2","crystal-reactivation-2","heros-mission"]);
+function lookup(dictionary:Readonly<Record<string,string>>|undefined,id:string):string|undefined{return dictionary&&Object.hasOwn(dictionary,id)?dictionary[id]:undefined}
+export function gameTitle(id:string,original:string,locale:Locale):string{return lookup(terms[locale],id)??original}
+export function gameSearchTitles(id:string,original:string):string[]{return [original,...Object.values(terms).map(dictionary=>lookup(dictionary,id)).filter((value):value is string=>!!value)]}
+export function hasGameTitle(id:string,locale:Locale):boolean{return locale==="en"||!!lookup(terms[locale],id)}
+export function gameTitleStatus(id:string,locale:Locale):"original"|"community"|"reference"{if(locale==="en"||!hasGameTitle(id,locale))return "original";return locale==="ru"&&communityRu.has(id)?"community":"reference"}

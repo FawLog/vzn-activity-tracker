@@ -2242,5 +2242,8 @@ export const ru = {
   "An active primary alliance is required": "Требуется активный основной альянс",
   "Unknown managed roster filter": "Неизвестный фильтр управляемого состава",
   "Date range must be between 1 and 366 days": "Диапазон дат должен составлять от 1 до 366 дней",
-  "Group was not persisted": "Группа не сохранена"
+  "Group was not persisted": "Группа не сохранена",
+  // Game title provenance and fallback.
+  "Community title; check the name in the game client. English: {name}.": "Название из справочника сообщества; сверьте его с игровым клиентом. Английское название: {name}.",
+  "Russian title not verified; the original English name is retained.": "Русское название не подтверждено; сохранено исходное английское название."
 } as const;

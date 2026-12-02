@@ -1,6 +1,7 @@
 import {getLocale,translateLabel} from "../lib/i18n";
 import {t} from "../lib/i18n";
 import {gameCatalogText} from "../lib/i18n/game-catalog-text";
+import {gameTitleStatus} from "../lib/i18n/game-terms";
 import { EventRewards } from "./EventRewards";
 import { useState } from "react";
 import { catalogVersion, gameEvents, gameEventTitle, eventRepeatLabel, searchGameEvents, type GameEventSummary } from "../lib/game-event-catalog";
@@ -11,12 +12,14 @@ function ReferenceText({source}:{source:string}){
 }
 
 export function EventCatalogSummary({event}:{event:GameEventSummary}){
+  const locale=getLocale(),titleStatus=gameTitleStatus(event.id,locale);
   return <div className="game-catalog-summary">
     <p><ReferenceText source={event.description}/></p>
-    {getLocale()==="ru"&&<small>{t("Some reference data is available only in English.")}</small>}
+    {locale==="ru"&&titleStatus==="community"&&<small>{t("Community title; check the name in the game client. English: {name}.",{name:event.name})}</small>}
+    {locale==="ru"&&titleStatus==="original"&&<small>{t("Russian title not verified; the original English name is retained.")}</small>}
     <p><strong>{t("Game reference:")}</strong> {event.frequency?<ReferenceText source={event.frequency}/>:t("Frequency unavailable")} · {event.duration?<ReferenceText source={event.duration}/>:t("Duration unavailable")}</p>
     <p>{eventRepeatLabel(event)}. {t("Not a confirmed state schedule.")}</p>
-    {!!event.schedule?.runs?.length&&<ul>{event.schedule.runs.map((run,i)=><li key={i}>{run.label?translateLabel(run.label)+": ":""}{run.length} {translateLabel(run.unit)}{run.startWeekday?" · "+translateLabel(run.startWeekday):""}{run.startTimeUtc?" · "+run.startTimeUtc+" UTC":""}</li>)}</ul>}
+    {!!event.schedule?.runs?.length&&<ul>{event.schedule.runs.map((run,i)=><li key={i}>{run.label?gameCatalogText(run.label,locale)+": ":""}{run.length} {translateLabel(run.unit)}{run.startWeekday?" · "+translateLabel(run.startWeekday):""}{run.startTimeUtc?" · "+run.startTimeUtc+" UTC":""}</li>)}</ul>}
     {!!event.requirements?.length&&<details><summary>{t("Participation requirements")}</summary><ul>{event.requirements.map((requirement,i)=><li key={i}><ReferenceText source={requirement}/></li>)}</ul></details>}
     {!!event.phases?.length&&<details><summary>{t("Game phases")}</summary><ul>{event.phases.map((phase,i)=><li key={i}><strong><ReferenceText source={phase.name}/></strong>: <ReferenceText source={phase.description}/></li>)}</ul></details>}
     {!!event.stages.length&&<details><summary>{t("Scoring stage names")}</summary><ol>{event.stages.map((stage,i)=><li key={stage.id+"-"+i}>{stage.id}: {stage.name?<ReferenceText source={stage.name}/>:t("Stage name unavailable")}</li>)}</ol></details>}
@@ -43,7 +46,7 @@ export function GameEventCatalog({onClose}:{onClose:()=>void}){
     <div className="game-catalog-list">{items.map(event=><div key={event.id} className="game-catalog-item">
       <button className="game-catalog-row" aria-expanded={selected===event.id} onClick={()=>setSelected(selected===event.id?null:event.id)}>
         {event.icon&&<img src={event.icon} width={32} height={32} alt="" loading="lazy"/>}
-        <span><strong>{gameEventTitle(event)}</strong><small>{translateLabel(event.category)} · {eventRepeatLabel(event)}</small></span>
+        <span><strong lang={getLocale()==="ru"&&gameTitleStatus(event.id,"ru")==="original"?"en":getLocale()}>{gameEventTitle(event)}</strong><small>{translateLabel(event.category)} · {eventRepeatLabel(event)}</small></span>
       </button>
       {selected===event.id&&<EventCatalogSummary event={event}/>}
     </div>)}</div>

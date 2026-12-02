@@ -2287,5 +2287,10 @@ export const ru = {
   "Edit scheduled event": "Редактировать событие",
   "Hide advanced settings": "Скрыть дополнительные настройки",
   "Advanced settings": "Дополнительные настройки",
-  "Save changes": "Сохранить изменения"
+  "Save changes": "Сохранить изменения",
+  // Membership decision display controls.
+  "Officer-confirmed · automatic home changes paused": "Подтверждено офицером · автоматическая смена домашнего альянса приостановлена",
+  "Automatic observation policy": "Автоматическое определение по наблюдениям",
+  "No confirmed observation": "Нет подтверждённых наблюдений",
+  "Confirm membership decision": "Подтвердить решение о членстве"
 } as const;

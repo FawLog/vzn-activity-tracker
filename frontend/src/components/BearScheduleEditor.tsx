@@ -72,7 +72,7 @@ export function BearScheduleEditor({groupId,alliances,preferred,day,onClose,onSa
         <label className="calendar-checkbox"><input disabled={busy} type="checkbox" checked={reviewed===fingerprint} onChange={e=>setReviewed(e.target.checked?fingerprint:"")}/>{t("I reviewed the trap times and repeat interval")}</label>
       </div>:<p>{validation}</p>}
       {error&&<p role="alert">{displayError(error)}</p>}
-      <div className="calendar-controls"><button className="button button--primary" disabled={busy||!plan||reviewed!==fingerprint} type="submit">{busy?"Saving…":"Save schedule"}</button><button type="button" className="button button--quiet" disabled={busy} onClick={()=>{if(allowNavigation())onClose();}}>{t("Close editor")}</button></div>
+      <div className="calendar-controls"><button className="button button--primary" disabled={busy||!plan||reviewed!==fingerprint} type="submit">{t(busy?"Saving…":"Save schedule")}</button><button type="button" className="button button--quiet" disabled={busy} onClick={()=>{if(allowNavigation())onClose();}}>{t("Close editor")}</button></div>
     </form>
   </section>;
 }

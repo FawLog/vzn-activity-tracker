@@ -2133,11 +2133,31 @@ test("portal language switches without discarding input and persists across logi
  await expect(original.locator("strong")).toHaveAttribute("lang","en");
  await expect(catalog).toContainText("Русское название не подтверждено");
  await catalog.getByRole("button",{name:"Закрыть каталог",exact:true}).click();
+ // The schedule editor must preserve canonical choices and unsaved form data
+ // through the same language switch, not just static catalog filters.
+ await page.getByRole("button",{name:"Добавить событие",exact:true}).click();
+ const schedule=page.locator(".calendar-editor").filter({has:page.getByRole("button",{name:"Закрыть редактор",exact:true})});
+ await expect(schedule.getByRole("button",{name:"Сохранить расписание",exact:true})).toBeDisabled();
+ await schedule.getByRole("button",{name:"Дополнительно: одна ловушка",exact:true}).click();
+ await schedule.getByRole("button",{name:"Дополнительные настройки",exact:true}).click();
+ await schedule.getByLabel("Стадия (необязательно)",{exact:true}).fill("keep-schedule-phase");
+ const originalType=await schedule.getByLabel("Тип события",{exact:true}).inputValue();
+ await expect(schedule.getByRole("heading",{name:"Добавить событие",exact:true})).toBeVisible();
+ await expect(schedule.getByRole("button",{name:"Скрыть дополнительные настройки",exact:true})).toBeVisible();
+ await page.screenshot({path:testInfo.outputPath("ru-schedule-viewport.png"),animations:"disabled"});
  if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
  await language.selectOption("en");
  await expect(page.getByRole("heading",{name:"Event Calendar",exact:true})).toBeVisible();
  await expect(page.locator("html")).toHaveAttribute("lang","en");
- // The mobile sidebar remains open after switching to English above.
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Close navigation",exact:true}).first().click();
+ await expect(schedule.getByLabel("Phase (optional)",{exact:true})).toHaveValue("keep-schedule-phase");
+ await expect(schedule.getByLabel("Event type",{exact:true})).toHaveValue(originalType);
+ await expect(schedule.getByRole("button",{name:"Hide advanced settings",exact:true})).toBeVisible();
+ // Restore the original input before closing. Do not write a calendar record.
+ await schedule.getByLabel("Phase (optional)",{exact:true}).fill("");
+ await schedule.getByRole("button",{name:"Close editor",exact:true}).click();
+ await expect(schedule).toHaveCount(0);
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Open navigation",exact:true}).click();
  // Exercise a live filter outside the login screen, preserving the entered value.
  await page.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Rankings",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Rankings",exact:true})).toBeVisible();

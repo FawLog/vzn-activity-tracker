@@ -209,3 +209,7 @@ it("preserves source names and confidence for the additional community terms",()
  }
  for(const key of ["Edit scheduled event","Hide advanced settings","Advanced settings","Save schedule","points"] as const){expect(t(key,{},"ru")).not.toBe(key);expect(t(key,{},"en")).toBe(key)}
 });
+
+it("preserves membership policy and decision display messages across locales",()=>{
+ for(const [en,ru] of [["Officer-confirmed · automatic home changes paused","Подтверждено офицером · автоматическая смена домашнего альянса приостановлена"],["Automatic observation policy","Автоматическое определение по наблюдениям"],["No confirmed observation","Нет подтверждённых наблюдений"],["Confirm membership decision","Подтвердить решение о членстве"]]){expect(translateLabel(en,{},"ru")).toBe(ru);expect(translateLabel(en,{},"en")).toBe(en)}
+});

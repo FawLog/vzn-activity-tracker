@@ -1,5 +1,5 @@
 import {LanguageSwitcher} from "../components/LanguageSwitcher";
-import {t} from "../lib/i18n";
+import {t,translateLabel} from "../lib/i18n";
 import { ArrowLeft, Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Brand } from "../components/Brand";
@@ -63,9 +63,9 @@ export function LoginPage() {
               {visible ? <EyeOff /> : <Eye />}
             </button>
           </div>
-          {error && <div id="login-error" className="form-message form-message--error" role="alert">{error}</div>}
+          {error && <div id="login-error" className="form-message form-message--error" role="alert">{translateLabel(error)}</div>}
           <button className="button button--primary button--large" type="submit" disabled={submitting}>
-            {submitting ? t("Signing in…") : "Sign in"}
+            {submitting ? t("Signing in…") : t("Sign in")}
           </button>
         </form>
         <button className="back-link" onClick={() => navigate("/")}><ArrowLeft size={16} />{t("Return to overview")}</button>

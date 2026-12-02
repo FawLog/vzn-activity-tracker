@@ -1,3 +1,5 @@
+import {creationEventLabel} from "../lib/calendar-event-options";
+import {translateLabel} from "../lib/i18n";
 import {t} from "../lib/i18n";
 import {useRef,useState,type FormEvent} from "react";
 import {Plus,Trash2} from "lucide-react";
@@ -47,7 +49,7 @@ export function BearScheduleEditor({groupId,alliances,preferred,day,onClose,onSa
     <form onSubmit={save}>
       <fieldset disabled={busy} className="calendar-editor-fields">
         <label>{t("Event type")}<select value="bear:batch" onChange={e=>onEvent(e.target.value)}>
-          {creationEventOptions.map(([v,name])=><option key={v} value={v}>{name}</option>)}
+          {creationEventOptions.map(([v,name])=><option key={v} value={v}>{creationEventLabel(v,name)}</option>)}
         </select></label>
         <button type="button" className="button button--quiet" onClick={()=>onEvent("bear_trap")}>{t("Advanced: single trap")}</button>
         <label>{t("First cycle date (UTC)")}<input required type="date" min={utcDay()} max="2099-12-31" value={date} onChange={e=>setDate(e.target.value)}/></label>

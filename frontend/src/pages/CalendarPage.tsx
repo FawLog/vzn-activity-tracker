@@ -1,4 +1,4 @@
-import {t} from "../lib/i18n";
+import {t,getLocale,translateLabel} from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 import { allowNavigation } from "../lib/navigation-guard";
 import { useEffect, useState } from "react";
@@ -7,7 +7,7 @@ import { ScheduleEditor } from "../components/ScheduleEditor";
 import { StateForecastPanel } from "../components/StateForecastPanel";
 import type { RotationForecast } from "../lib/state-rotation";
 import { GameEventCatalog, EventCatalogSummary } from "../components/GameEventCatalog";
-import { gameEventForCalendar } from "../lib/game-event-catalog";
+import { gameEventForCalendar,gameEventTitle } from "../lib/game-event-catalog";
 import type {CycleKind} from "../lib/calendar-cycles";
 import {cycleTypes} from "../lib/calendar-event-options";
 import { CycleEditor, CycleDetails } from "../components/CycleEditor";
@@ -27,8 +27,8 @@ import { eventLabel, formatDate } from "../lib/format";
 import { useGroupContext } from "../lib/group-context";
 
 const views:CalendarView[]=["Agenda","Week","Month"];
-const weekday=(day:string)=>new Intl.DateTimeFormat("en",{weekday:"short",timeZone:"UTC"}).format(new Date(day+"T00:00:00Z"));
-const monthLabel=(day:string)=>new Intl.DateTimeFormat("en",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(day+"T00:00:00Z"));
+const weekday=(day:string)=>new Intl.DateTimeFormat(getLocale(),{weekday:"short",timeZone:"UTC"}).format(new Date(day+"T00:00:00Z"));
+const monthLabel=(day:string)=>new Intl.DateTimeFormat(getLocale(),{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(day+"T00:00:00Z"));
 
 export function CalendarPage(){
   const {canEdit,canManage}=useAuth();
@@ -81,8 +81,8 @@ export function CalendarPage(){
     (scope==="all"||(scope==="state"?row.scope==="state":row.scope==="alliance")) &&
     (recordFilter==="all"||(recordFilter==="unlinked"?!row.review:row.review?.publication===recordFilter)));
   const agenda=view==="Agenda"?agendaGroups(visible,start,end,now):[];
-  const owner=(row:CalendarOccurrence)=>row.scope==="state"?"State #"+row.state_id:(alliances.find(a=>a.id===row.alliance_id)?.tag??"Alliance")+" · #"+row.state_id;
-  const status=(row:CalendarOccurrence)=>row.schedule_status==="cancelled"?"Cancelled":row.confidence==="confirmed"?"Confirmed":"Estimated";
+  const owner=(row:CalendarOccurrence)=>row.scope==="state"?t("State #")+row.state_id:(alliances.find(a=>a.id===row.alliance_id)?.tag??"Alliance")+" · #"+row.state_id;
+  const status=(row:CalendarOccurrence)=>row.schedule_status==="cancelled"?t("Cancelled"):row.confidence==="confirmed"?t("Confirmed"):t("Estimated");
   const closeWorkspace=()=>{setShowForecast(false);setDetail(null);setEditor(null);setCycleEditor(null);setPendingOccurrence(null);};
   const changeDay=(next:string)=>{if(next===day||workspaceBlocked||!allowNavigation())return;closeWorkspace();setDay(next);};
   if(!groupId)return <div className="page calendar-page"><EmptyState title={t("No active group")} description={t("Select a group to view its schedule.")}/></div>;
@@ -97,8 +97,8 @@ export function CalendarPage(){
   const filterCount=Number(scope!=="all")+Number(recordFilter!=="all")+Number(showCancelled);
   const saved=(next?:string)=>{setCycleEditor(null);setEditor(null);setDetail(null);if(next){setDay(next);if(view==="Agenda"&&next<utcDay())setView("Week");}setScope("all");setRecordFilter("all");setRetry(n=>n+1);};
   const openRow=(row:CalendarOccurrence)=>{if(selected?.id===row.id)return;if(allowNavigation()){closeWorkspace();setDetail({groupId,row});}};
-  const eventName=(row:CalendarOccurrence)=>row.event_type.startsWith("game:")?gameEventForCalendar(row.event_type)?.name??eventLabel(row.event_type):eventLabel(row.event_type);
-  const agendaHeading=(date:string)=>date===utcDay(now)?"Today":date===addDays(utcDay(now),1)?"Tomorrow":weekday(date)+" "+formatDate(date);
+  const eventName=(row:CalendarOccurrence)=>eventLabel(row.event_type);
+  const agendaHeading=(date:string)=>date===utcDay(now)?t("Today"):date===addDays(utcDay(now),1)?t("Tomorrow"):weekday(date)+" "+formatDate(date);
   return <div className="page calendar-page">
     <header className="calendar-top"><div><h1>{t("Event Calendar")}</h1><p>{selectedGroup.name} · UTC</p></div>{writable&&<button className="button button--primary" disabled={workspaceBlocked} onClick={()=>{if((editing&&!editing.row)||!allowNavigation())return;closeWorkspace();setEditor({groupId,row:null});}}><Plus size={16}/>{t("Add event")}</button>}</header>
     <div className="calendar-compact-nav">
@@ -139,7 +139,7 @@ export function CalendarPage(){
           {group.items.map(row=>{
             const dayNumber=group.day===utcDay(now)?eventDay(row,group.day):null;
             const stage=group.day===utcDay(now)?stagesOn(row,group.day).map(s=>s.name).join(" / "):"";
-            const summary=[row.phase,dayNumber,stage?stage+" (est.)":null,agendaTime(row,group.day)].filter(Boolean).join(" · ");
+            const summary=[translateLabel(row.phase),dayNumber,stage?stage+" (est.)":null,agendaTime(row,group.day)].filter(Boolean).join(" · ");
             return <button key={row.id} className={"calendar-entry calendar-entry--"+(row.schedule_status==="cancelled"?"cancelled":row.confidence)} title={status(row)} data-selected={selected?.id===row.id||undefined} disabled={workspaceBlocked} onClick={()=>openRow(row)}>
               <EventIcon eventType={row.event_type}/><span className="calendar-entry-copy"><strong>{eventName(row)}</strong>{summary&&<small>{summary}</small>}<small className="calendar-entry-status">{status(row)}</small></span>
             </button>;
@@ -150,14 +150,14 @@ export function CalendarPage(){
         return <section key={date} className={"calendar-day"+(view==="Month"&&date.slice(0,7)!==day.slice(0,7)?" calendar-day--outside":"")+(date===utcDay()?" calendar-day--today":"")} aria-label={formatDate(date)}>
           <h3>{view==="Month"?Number(date.slice(8)):weekday(date)+" "+formatDate(date)}</h3>
           {events.map(row=><button key={row.id} className={"calendar-entry calendar-entry--"+(row.schedule_status==="cancelled"?"cancelled":row.confidence)} title={status(row)} data-selected={selected?.id===row.id||undefined} disabled={workspaceBlocked} onClick={()=>{if(selected?.id===row.id)return;if(allowNavigation()){closeWorkspace();setDetail({groupId,row});}}}>
-            <EventIcon eventType={row.event_type}/><span className="calendar-entry-copy"><strong>{(gameEventForCalendar(row.event_type)?.name&&row.event_type.startsWith("game:")?gameEventForCalendar(row.event_type)?.name:eventLabel(row.event_type))}</strong>{row.phase&&<span>{row.phase}{row.cycle_id?" · Linked":""}</span>}{row.follow_rule_id&&<small>Follows {row.follow_parent_label}</small>}{eventDay(row,date)&&<small className="calendar-day-number">{eventDay(row,date)}</small>}{stagesOn(row,date).map(stage=><small className="calendar-stage-label" key={stage.id}>{stage.name} · Est.</small>)}<small>{calendarTime(row,date)}</small><small>{owner(row)}</small><small className="calendar-entry-status">{status(row)}</small>{row.entry_cycle_date&&<small>Cycle {row.entry_cycle_date} · {row.entry_session_key?.replaceAll("_"," ")}</small>}{row.review&&<small>Record: {row.review.publication} · {row.review.scope}</small>}</span>
+            <EventIcon eventType={row.event_type}/><span className="calendar-entry-copy"><strong>{eventLabel(row.event_type)}</strong>{row.phase&&<span>{translateLabel(row.phase)}{row.cycle_id?" · "+t("Linked"):""}</span>}{row.follow_rule_id&&<small>{t("Follows")} {row.follow_parent_label}</small>}{eventDay(row,date)&&<small className="calendar-day-number">{eventDay(row,date)}</small>}{stagesOn(row,date).map(stage=><small className="calendar-stage-label" key={stage.id}>{translateLabel(stage.name??"")} · {t("Est.")}</small>)}<small>{calendarTime(row,date)}</small><small>{owner(row)}</small><small className="calendar-entry-status">{status(row)}</small>{row.entry_cycle_date&&<small>{t("Cycle")} {row.entry_cycle_date} · {row.entry_session_key?.replaceAll("_"," ")}</small>}{row.review&&<small>Record: {row.review.publication} · {row.review.scope}</small>}</span>
           </button>)}
           {!events.length&&view!=="Month"&&<small className="calendar-empty">{t("No scheduled events")}</small>}
         </section>;
       })}</div>}
     </section>)}
     {selected&&!sharedCard&&<section className="data-panel calendar-detail" aria-label={t("Schedule details")}>
-      <div className="calendar-controls"><EventIcon eventType={selected.event_type}/><h2>{svsCycle?"State of Power (SvS)":(selected.event_type.startsWith("game:")?reference?.name??eventLabel(selected.event_type):eventLabel(selected.event_type))}</h2><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(allowNavigation())setDetail(null);}}>{t("Close details")}</button></div>
+      <div className="calendar-controls"><EventIcon eventType={selected.event_type}/><h2>{svsCycle?t("State of Power (SvS)"):eventLabel(selected.event_type)}</h2><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(allowNavigation())setDetail(null);}}>{t("Close details")}</button></div>
       <p>{owner(selected)} · {status(selected)}{selected.phase?" · "+selected.phase:""}</p>
       <p>{formatDate(selected.starts_at)}{selected.precision==="minute"?" · "+calendarTime(selected,selected.starts_at.slice(0,10)):""}{selected.ends_at?" — until "+calendarEndLabel(selected.ends_at,selected.precision):""}</p>
       {canEdit&&selected.follow_rule_id?<FollowScheduleDetails key={selected.id} groupId={groupId} row={selected} writable={writable&&!workspaceBlocked} onStopped={()=>saved()}/>:writable&&<div className="calendar-controls"><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(!allowNavigation())return;setCycleEditor(null);setEditor({groupId,row:selected});setDetail(null);}}>{t("Edit schedule")}</button></div>}

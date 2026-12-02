@@ -1,3 +1,5 @@
+import {creationEventLabel} from "../lib/calendar-event-options";
+import {translateLabel} from "../lib/i18n";
 import {t} from "../lib/i18n";
 import {useActionDialog} from "../lib/action-dialog";
 import {useEffect,useRef,useState} from "react";
@@ -49,7 +51,7 @@ export function FollowScheduleEditor({eventType,groupId,alliances,preferred,day,
   return <section className="data-panel calendar-editor" aria-label={t("Schedule editor")}>
     <h2>{t("Add event")}</h2><p>{event.name} follows {parent} in the game.</p>
     <div className="calendar-editor-fields">
-      <label>{t("Event type")}<select disabled={busy} value={eventType} onChange={e=>onEvent(e.target.value)}>{creationEventOptions.map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
+      <label>{t("Event type")}<select disabled={busy} value={eventType} onChange={e=>onEvent(e.target.value)}>{creationEventOptions.map(([v,label])=><option key={v} value={v}>{creationEventLabel(v,label)}</option>)}</select></label>
       <label>{t("State")}<select value={stateId} disabled={busy} onChange={e=>{setPlan(null);setStateId(e.target.value);}}>{[...new Set(active.map(a=>a.state_id))].map(s=><option key={s} value={s}>State #{s}</option>)}</select></label>
       <label>{t("Follow starting from (UTC)")}<input type="date" value={start} disabled={busy} onChange={e=>{setPlan(null);setStart(e.target.value);}}/></label>
       <strong>Follow {parent} automatically</strong>

@@ -1,22 +1,29 @@
 import {getLocale,translateLabel} from "../lib/i18n";
 import {t} from "../lib/i18n";
+import {gameCatalogText} from "../lib/i18n/game-catalog-text";
 import { EventRewards } from "./EventRewards";
 import { useState } from "react";
 import { catalogVersion, gameEvents, gameEventTitle, eventRepeatLabel, searchGameEvents, type GameEventSummary } from "../lib/game-event-catalog";
 
+function ReferenceText({source}:{source:string}){
+  const locale=getLocale();const translated=gameCatalogText(source,locale);
+  return <span lang={locale==="ru"&&translated===source?"en":locale}>{translated}</span>;
+}
+
 export function EventCatalogSummary({event}:{event:GameEventSummary}){
   return <div className="game-catalog-summary">
-    <p>{getLocale()==="ru"&&<strong>{t("Source reference (English)")}: </strong>}{event.description}</p>
-    <p><strong>{t("Game reference:")}</strong> {translateLabel(event.frequency??"Frequency unavailable")} · {translateLabel(event.duration??"Duration unavailable")}</p>
-    <p>{eventRepeatLabel(event)}. Not a confirmed state schedule.</p>
+    <p><ReferenceText source={event.description}/></p>
+    {getLocale()==="ru"&&<small>{t("Some reference data is available only in English.")}</small>}
+    <p><strong>{t("Game reference:")}</strong> {event.frequency?<ReferenceText source={event.frequency}/>:t("Frequency unavailable")} · {event.duration?<ReferenceText source={event.duration}/>:t("Duration unavailable")}</p>
+    <p>{eventRepeatLabel(event)}. {t("Not a confirmed state schedule.")}</p>
     {!!event.schedule?.runs?.length&&<ul>{event.schedule.runs.map((run,i)=><li key={i}>{run.label?translateLabel(run.label)+": ":""}{run.length} {run.unit}{run.startWeekday?" · "+run.startWeekday:""}{run.startTimeUtc?" · "+run.startTimeUtc+" UTC":""}</li>)}</ul>}
-    {!!event.requirements?.length&&<details><summary>{t("Participation requirements")}</summary><ul>{event.requirements.map((requirement,i)=><li key={i}>{requirement}</li>)}</ul></details>}
-    {!!event.phases?.length&&<details><summary>{t("Game phases")}</summary><ul>{event.phases.map((phase,i)=><li key={i}><strong>{translateLabel(phase.name)}:</strong> {phase.description}</li>)}</ul></details>}
-    {!!event.stages.length&&<details><summary>{t("Scoring stage names")}</summary><ol>{event.stages.map((stage,i)=><li key={stage.id+"-"+i}>{stage.id}: {stage.name??"Stage name unavailable"}</li>)}</ol></details>}
-    {(event.dayCount>0||event.missionCount>0||event.hasVariants)&&<p>Reference data available: {[event.dayCount?event.dayCount+" scoring stages":null,event.missionCount?event.missionCount+" missions":null,event.hasVariants?"event variants":null].filter(Boolean).join(" · ")}. See tasks and rewards below.</p>}
+    {!!event.requirements?.length&&<details><summary>{t("Participation requirements")}</summary><ul>{event.requirements.map((requirement,i)=><li key={i}><ReferenceText source={requirement}/></li>)}</ul></details>}
+    {!!event.phases?.length&&<details><summary>{t("Game phases")}</summary><ul>{event.phases.map((phase,i)=><li key={i}><strong><ReferenceText source={phase.name}/></strong>: <ReferenceText source={phase.description}/></li>)}</ul></details>}
+    {!!event.stages.length&&<details><summary>{t("Scoring stage names")}</summary><ol>{event.stages.map((stage,i)=><li key={stage.id+"-"+i}>{stage.id}: {stage.name?<ReferenceText source={stage.name}/>:t("Stage name unavailable")}</li>)}</ol></details>}
+    {(event.dayCount>0||event.missionCount>0||event.hasVariants)&&<p>{t("Reference data available: {details}. See tasks and rewards below.",{details:[event.dayCount?t("Scoring stages: {n}",{n:event.dayCount}):null,event.missionCount?t("Missions: {n}",{n:event.missionCount}):null,event.hasVariants?t("event variants"):null].filter(Boolean).join(" · ")})}</p>}
     <details><summary>{t("Tasks and rewards")}</summary><EventRewards key={event.id} event={event}/></details>
-    {event.scheduleOverride&&<p><a href={event.scheduleOverride.source} target="_blank" rel="noreferrer">{t("Schedule supplement")}</a> · checked {event.scheduleOverride.checkedOn}. {event.scheduleOverride.note}</p>}
-    <small>Source: whiteout-survival-data {catalogVersion}. Verify against the in-game event.</small>
+    {event.scheduleOverride&&<p><a href={event.scheduleOverride.source} target="_blank" rel="noreferrer">{t("Schedule supplement")}</a> · {t("checked {date}.",{date:event.scheduleOverride.checkedOn})} <ReferenceText source={event.scheduleOverride.note}/></p>}
+    <small>{t("Source: whiteout-survival-data {version}. Verify against the in-game event.",{version:catalogVersion})}</small>
   </div>;
 }
 export function GameEventCatalog({onClose}:{onClose:()=>void}){
@@ -32,7 +39,7 @@ export function GameEventCatalog({onClose}:{onClose:()=>void}){
       <label>{t("Find game event")}<input value={query} onChange={e=>{setQuery(e.target.value);setSelected(null);}} placeholder={t("Search events")}/></label>
       <label>{t("Event category")}<select value={category} onChange={e=>{setCategory(e.target.value);setSelected(null);}}><option value="all">{t("All categories")}</option>{categories.map(c=><option key={c} value={c}>{translateLabel(c)}</option>)}</select></label>
     </div>
-    <p>{items.length} of {gameEvents.length} events · {gameEvents.filter(e=>e.schedule).length} with schedule data</p>
+    <p>{t("{shown} of {total} events · {scheduled} with schedule data",{shown:items.length,total:gameEvents.length,scheduled:gameEvents.filter(e=>e.schedule).length})}</p>
     <div className="game-catalog-list">{items.map(event=><div key={event.id} className="game-catalog-item">
       <button className="game-catalog-row" aria-expanded={selected===event.id} onClick={()=>setSelected(selected===event.id?null:event.id)}>
         {event.icon&&<img src={event.icon} width={32} height={32} alt="" loading="lazy"/>}

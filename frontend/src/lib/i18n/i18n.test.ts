@@ -22,3 +22,10 @@ it("keeps all interpolation placeholders in both languages",()=>{
  for(const [key,value] of Object.entries(ru)){expect(value.trim().length).toBeGreaterThan(0);expect(value.match(/\{\w+\}/g)?.sort()??[]).toEqual(key.match(/\{\w+\}/g)?.sort()??[])}
  expect([1,2,5,21].map(n=>plural(n,{one:"игрок",few:"игрока",many:"игроков",other:"игрока"},"ru"))).toEqual(["игрок","игрока","игроков","игрок"]);
 });
+
+import {gameCatalogText} from "./game-catalog-text";
+import {gameEvents} from "../game-event-catalog";
+it("translates pinned reference descriptions for core events, preserving original English",()=>{
+ for(const id of ["alliance-championship","alliance-mobilization","alliance-showdown","bear-hunt","canyon-clash","crazy-joe","foundry-battle","svs-state-of-power"]){const event=gameEvents.find(e=>e.id===id)!;expect(gameCatalogText(event.description,"en")).toBe(event.description);expect(gameCatalogText(event.description,"ru")).not.toBe(event.description);}
+ expect(gameCatalogText("Unreviewed source content","ru")).toBe("Unreviewed source content");
+});

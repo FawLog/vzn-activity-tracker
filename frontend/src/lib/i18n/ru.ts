@@ -1049,5 +1049,13 @@ export const ru = {
   "mixed": "Смешанный результат",
   "recorded": "Записано",
   "Covered": "Достаточно данных",
-  "Provisional": "Предварительно"
+  "Provisional": "Предварительно",
+  "Reference data available: {details}. See tasks and rewards below.": "Доступны справочные данные: {details}. Задания и награды — ниже.",
+  "Scoring stages: {n}": "Этапы набора очков: {n}",
+  "Missions: {n}": "Задания: {n}",
+  "event variants": "варианты события",
+  "checked {date}.": "проверено {date}.",
+  "Source: whiteout-survival-data {version}. Verify against the in-game event.": "Источник: whiteout-survival-data {version}. Сверяйте с событием в игре.",
+  "{shown} of {total} events · {scheduled} with schedule data": "События: {shown} из {total} · с данными расписания: {scheduled}",
+  "Some reference data is available only in English.": "Часть справочных данных доступна только на английском."
 } as const;

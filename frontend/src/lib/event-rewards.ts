@@ -1,3 +1,4 @@
+import {getLocale,t} from "./i18n";
 // Keep original action units, reward pack counts and source notes. No inferred zeros.
 export interface Reward {name:string;amount?:number;note?:string;itemId?:string;decorationId?:string}
 export interface Scoring {action:string;points?:number;itemId?:string;itemIds?:string[];note?:string}
@@ -15,7 +16,7 @@ export interface EventDetailsData {
   damageRewards?:{minDamage:number;maxDamage?:number;rewards?:Reward[]}[];
   versions?:{name:string;note?:string;missions?:Mission[];tiers?:Tier[];days?:StageData[]}[];
 }
-export const numberLabel=(n:number|undefined)=>typeof n==="number"&&Number.isFinite(n)?n.toLocaleString("en-US"):"Not available";
+export const numberLabel=(n:number|undefined)=>typeof n==="number"&&Number.isFinite(n)?n.toLocaleString(getLocale()==="en"?"en-US":getLocale()):t("Not available");
 export function scoringDays(data:EventDetailsData,eventType?:string,phase?:string):StageData[]{
   const rows=data.days??[];
   if(eventType==="svs_preparation")return rows.filter(d=>/^[1-5]$/.test(String(d.day)));

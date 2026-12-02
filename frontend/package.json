@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "i18n:audit": "vitest run src/lib/i18n/catalog-coverage.test.ts --reporter=verbose"
   },
   "dependencies": {
     "lucide-react": "1.79.0",

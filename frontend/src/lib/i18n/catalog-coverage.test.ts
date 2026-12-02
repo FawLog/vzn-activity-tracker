@@ -1,0 +1,33 @@
+import {expect,it} from "vitest";
+import {gameEvents,catalogVersion} from "../game-event-catalog";
+import {catalogCoverage} from "./catalog-coverage";
+import {gameRewardName} from "./game-items";
+
+it("translates by ID and accepted wording without losing pack variants or changing source data",()=>{
+ const reward={itemId:"essence-stones",name:"Essence Stone",amount:5};
+ expect(gameRewardName(reward,"ru")).toBe("Камни эссенции");
+ expect(gameRewardName(reward,"en")).toBe(reward.name);
+ expect(reward).toEqual({itemId:"essence-stones",name:"Essence Stone",amount:5});
+ expect(gameRewardName({itemId:"meat",name:"100K Meat (Secured)"},"ru")).toBe("100 тыс. мяса (защищённые)");
+ expect(gameRewardName({itemId:"meat",name:"Meat (10k)"},"ru")).toBe("10 тыс. мяса");
+ expect(gameRewardName({itemId:"meat",name:"Unknown special Meat pack"},"ru")).toBe("Unknown special Meat pack");
+ expect(gameRewardName({itemId:"mythic-general-hero-shard",name:"Hero of the Season Shard"},"ru")).toBe("Hero of the Season Shard");
+ expect(gameRewardName({itemId:"lv-3-custom-resource-chest",name:"Lv. 3 Custom Secured Resource Chest"},"ru")).toBe("Lv. 3 Custom Secured Resource Chest");
+ expect(gameRewardName({itemId:"speedup-research-5m",name:"5-minute research speedup"},"ru")).toBe("Ускорение исследований (5 мин.)");
+ expect(gameRewardName({itemId:"speedup-research-5m",name:"1h Research Speedup"},"ru")).toBe("1h Research Speedup");
+});
+it("inventories unique source variants across the pinned catalog without mutation",()=>{
+ const original=JSON.stringify(gameEvents);
+ const audit=catalogCoverage(gameEvents,"ru");
+ expect(audit.summary.event.total).toBe(65);
+ expect(audit.summary.event.translated).toBeGreaterThanOrEqual(28);
+ expect(audit.summary.reward.translated).toBeGreaterThan(30);
+ expect(audit.summary.text.translated).toBeGreaterThan(80);
+ expect(audit.missing.length).toBeGreaterThan(0);
+ expect(audit.entries.some(t=>t.kind==="reward"&&t.id==="meat"&&t.source==="100K Meat (Secured)")).toBe(true);
+ expect(new Set(audit.entries.map(t=>JSON.stringify([t.kind,t.id??"",t.source]))).size).toBe(audit.entries.length);
+ expect(catalogCoverage(gameEvents,"en").missing).toEqual([]);
+ expect(JSON.stringify(gameEvents)).toBe(original);
+ console.info("Catalog i18n coverage "+catalogVersion+" "+JSON.stringify(audit.summary));
+ if(process.env.VZN_I18N_AUDIT==="1")console.info(JSON.stringify(audit.missing,null,2));
+});

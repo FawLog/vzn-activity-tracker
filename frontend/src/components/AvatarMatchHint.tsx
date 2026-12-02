@@ -1,3 +1,4 @@
+import {t} from "../lib/i18n";
 import {useEffect,useRef,useState} from "react";
 import type {AvatarRegion} from "../lib/ocrParser";
 import type {Player} from "../lib/types";
@@ -47,8 +48,8 @@ export function AvatarMatchHint({region,image,players,onChoose}:{region:AvatarRe
  const candidate=players.find(p=>p.fid===hint);
  return <div className="ocr-avatar-hint">
   <button type="button" className="button button--quiet" disabled={state==="running"} onClick={()=>void search()}>{state==="running"?"Comparing avatar images…":"Find avatar suggestion"}</button>
-  <canvas ref={canvas} hidden={!cropReady} role="img" aria-label="Screenshot avatar crop"/>
+  <canvas ref={canvas} hidden={!cropReady} role="img" aria-label={t("Screenshot avatar crop")}/>
   {note&&<small role="status">{note}</small>}
-  {candidate&&<div className="ocr-avatar-candidate"><PlayerAvatar url={candidate.avatar_url}/><span>{candidate.nickname??candidate.fid}</span><button type="button" className="button button--secondary" onClick={()=>onChoose(candidate.fid)}>Use suggested player</button></div>}
+  {candidate&&<div className="ocr-avatar-candidate"><PlayerAvatar url={candidate.avatar_url}/><span>{candidate.nickname??candidate.fid}</span><button type="button" className="button button--secondary" onClick={()=>onChoose(candidate.fid)}>{t("Use suggested player")}</button></div>}
  </div>;
 }

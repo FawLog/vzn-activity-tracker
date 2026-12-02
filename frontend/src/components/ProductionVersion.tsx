@@ -1,3 +1,4 @@
+import {t} from "../lib/i18n";
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { versionState, validSha, type RepositoryVersion } from "../lib/version";
@@ -45,11 +46,11 @@ export function ProductionVersion(){
   const checked=remote?.checked_at?new Date(remote.checked_at):null;
   return <span className="production-version">
     <span>GitHub <code title={remote?.sha}>{remote?.sha.slice(0,7)??"—"}</code></span>
-    <span>Production <code title={server??undefined}>{server?.slice(0,7)??"—"}</code></span>
-    {build&&<span title={build}>UI <code>{build.slice(0,7)}</code></span>}
+    <span>{t("Production")} <code title={server??undefined}>{server?.slice(0,7)??"—"}</code></span>
+    {build&&<span title={build}>{t("UI")} <code>{build.slice(0,7)}</code></span>}
     <span className={"version-"+state.kind} aria-live="polite" title={checked&&!Number.isNaN(checked.getTime())?"GitHub checked "+checked.toLocaleString():undefined}>{state.label}</span>
-    {build&&server&&build!==server&&<button type="button" onClick={()=>window.location.reload()}>Reload page</button>}
-    <button className="version-refresh" type="button" aria-label="Refresh version status" title="Refresh version status" disabled={loading} onClick={()=>setRevision(n=>n+1)}><RefreshCw size={16} aria-hidden="true" className={loading?"version-spinning":undefined}/></button>
+    {build&&server&&build!==server&&<button type="button" onClick={()=>window.location.reload()}>{t("Reload page")}</button>}
+    <button className="version-refresh" type="button" aria-label={t("Refresh version status")} title={t("Refresh version status")} disabled={loading} onClick={()=>setRevision(n=>n+1)}><RefreshCw size={16} aria-hidden="true" className={loading?"version-spinning":undefined}/></button>
     <a href={repo+"/actions/workflows/ci.yml?query=branch%3Amain"} target="_blank" rel="noopener noreferrer">CI ↗</a>
   </span>;
 }

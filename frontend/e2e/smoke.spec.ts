@@ -1947,7 +1947,15 @@ test("draft autosave is revision checked, recoverable and never publishes",async
     await expect(page.getByRole("status",{name:"Статус сохранения черновика"})).toContainText("Конфликт — требуется перезагрузка");
     await expect(page.getByRole("button",{name:"Опубликовать событие",exact:true})).toBeDisabled();
     await expect(page.getByRole("button",{name:"Сохранить черновик",exact:true})).toBeDisabled();
-    await page.screenshot({path:testInfo.outputPath("ru-autosave-conflict.png")});
+    await expect(page.getByRole("columnheader",{name:"Выполнено",exact:true})).toBeVisible();
+    await expect(page.getByLabel("Roster Scout Выполнено",{exact:true})).toBeVisible();
+    await expect(page.getByRole("columnheader",{name:"Completed",exact:true})).toHaveCount(0);
+    if(mobile){
+      await expect(page.locator(".sidebar--open")).toHaveCount(0);
+      await expect(page.locator(".sidebar-scrim")).toHaveCount(0);
+    }
+    await page.getByRole("status",{name:"Статус сохранения черновика"}).scrollIntoViewIfNeeded();
+    await page.screenshot({path:testInfo.outputPath("ru-autosave-conflict.png"),animations:"disabled"});
     const afterSwitch=await (await page.request.get(eroot+"/editor")).json();
     expect(afterSwitch.status).toBe("draft");
     expect(afterSwitch.sessions[0].revision).toBe(saved.sessions[0].revision+1);
@@ -2104,7 +2112,9 @@ test("portal language switches without discarding input and persists across logi
  await expect(page.locator("html")).toHaveAttribute("lang","ru");
  await expect(page.getByRole("heading",{name:"Календарь событий",exact:true})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
- await page.screenshot({path:testInfo.outputPath("ru-calendar-viewport.png")});
+ await page.getByRole("button",{name:"Неделя",exact:true}).click();
+ await expect(page.locator(".calendar-weekdays span")).toHaveText(["Пн","Вт","Ср","Чт","Пт","Сб","Вс"]);
+ await page.screenshot({path:testInfo.outputPath("ru-calendar-viewport.png"),animations:"disabled"});
  await page.getByRole("button",{name:"Дополнительные параметры календаря",exact:true}).click();
  await page.getByRole("button",{name:"Каталог игровых событий",exact:true}).click();
  const catalog=page.getByRole("region",{name:"Каталог игровых событий"});
@@ -2139,7 +2149,8 @@ test("portal language switches without discarding input and persists across logi
  await expect(page.locator(".rankings-filter-panel input")).toHaveValue("keep-ranking-filter");
  if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Закрыть меню",exact:true}).first().click();
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
- await page.screenshot({path:testInfo.outputPath("ru-rankings-viewport.png")});
+ await expect(page.locator(".sidebar--open")).toHaveCount(0);
+ await page.screenshot({path:testInfo.outputPath("ru-rankings-viewport.png"),animations:"disabled"});
  if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
  await language.selectOption("en");
  await expect(page.getByRole("heading",{name:"Rankings",exact:true})).toBeVisible();

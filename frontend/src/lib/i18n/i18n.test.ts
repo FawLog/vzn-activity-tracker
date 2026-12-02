@@ -195,3 +195,7 @@ it("keeps the forecast action and region labels consistent without changing Engl
  expect(t("State progression & forecast",{},"ru")).toBe(t("State progression and forecast",{},"ru"));
  expect(t("State progression & forecast",{},"en")).toBe("State progression & forecast");
 });
+
+it("translates compact weekday and recorded participation labels found during visual QA",()=>{
+ for(const [en,ru] of [["Mon","Пн"],["Tue","Вт"],["Wed","Ср"],["Thu","Чт"],["Fri","Пт"],["Sat","Сб"],["Sun","Вс"],["Completed","Выполнено"],["Accepted","Принято"],["Attended","Участвовали"],["Scored","С результатами"]]){expect(translateLabel(en,{},"ru")).toBe(ru);expect(translateLabel(en,{},"en")).toBe(en)}
+});

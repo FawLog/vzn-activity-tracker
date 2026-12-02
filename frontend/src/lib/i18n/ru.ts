@@ -2270,5 +2270,17 @@ export const ru = {
   "Stop following the parent event? Past and already-started dates remain visible.": "Остановить следование родительскому событию? Прошедшие и уже начавшиеся события останутся видимыми.",
   "parent event": "родительское событие",
   "Unable to load schedule": "Не удалось загрузить расписание",
-  "{count} more in calendar": "Ещё событий в календаре: {count}"
+  "{count} more in calendar": "Ещё событий в календаре: {count}",
+  // Labels found during visual QA of Russian browser evidence.
+  "Mon": "Пн",
+  "Tue": "Вт",
+  "Wed": "Ср",
+  "Thu": "Чт",
+  "Fri": "Пт",
+  "Sat": "Сб",
+  "Sun": "Вс",
+  "Completed": "Выполнено",
+  "Accepted": "Принято",
+  "Attended": "Участвовали",
+  "Scored": "С результатами"
 } as const;

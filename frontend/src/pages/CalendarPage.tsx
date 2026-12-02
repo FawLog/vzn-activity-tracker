@@ -133,7 +133,7 @@ export function CalendarPage(){
     {!sharedCard&&!error&&items&&view!=="Agenda"&&<p className="calendar-scroll-hint">{t("Scroll sideways to view the full {view}.",{view:getLocale()==="en"?view.toLowerCase():translateLabel(view)})}</p>}
     {!sharedCard&&(error?<ErrorState message={error} action={<button className="button button--quiet" onClick={()=>setRetry(n=>n+1)}>{t("Retry")}</button>}/>:!items?<LoadingState label={t("Loading schedule")}/>:
     <section className={"data-panel calendar-schedule calendar-schedule--"+view.toLowerCase()} aria-label={t("{view} schedule",{view:translateLabel(view)})} tabIndex={view==="Agenda"?undefined:0}>
-      {view!=="Agenda"&&<div className="calendar-weekdays" aria-hidden="true">{["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(d=><span key={d}>{d}</span>)}</div>}
+      {view!=="Agenda"&&<div className="calendar-weekdays" aria-hidden="true">{(["Mon","Tue","Wed","Thu","Fri","Sat","Sun"] as const).map(d=><span key={d}>{t(d)}</span>)}</div>}
       {view==="Agenda"?<div className="calendar-days">
         {agenda.length?agenda.map(group=><section key={group.day} className={"calendar-day"+(group.day===utcDay(now)?" calendar-day--today":"")} aria-label={agendaHeading(group.day)}>
           <h3>{agendaHeading(group.day)}{group.day===utcDay(now)||group.day===addDays(utcDay(now),1)?" · "+formatDate(group.day):""}</h3>

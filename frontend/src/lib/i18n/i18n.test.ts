@@ -190,3 +190,8 @@ it("preserves observation units, calendar identities, and English version status
  expect(translateLabel("CI failed",{},"ru")).toBe("Проверки CI не пройдены");
  expect(translateLabel("CI failed",{},"en")).toBe("CI failed");
 });
+
+it("keeps the forecast action and region labels consistent without changing English wording",()=>{
+ expect(t("State progression & forecast",{},"ru")).toBe(t("State progression and forecast",{},"ru"));
+ expect(t("State progression & forecast",{},"en")).toBe("State progression & forecast");
+});

@@ -1998,12 +1998,25 @@ test("named officer and analyst sign in with scoped permissions",async({page,bro
   await expect(page.getByRole("heading",{name:"Officer accounts",exact:true})).toBeVisible();
   await expect(page.getByLabel("Personal username")).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
-  await page.getByLabel("Personal username").fill(username);
-  await page.getByLabel("Account group").selectOption(group.id);
-  await page.getByLabel("Temporary password").fill(accountPassword);
-  const created=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/admin/accounts"));
-  await page.getByRole("button",{name:"Create account",exact:true}).click();
-  const result=await created;
+  // Wait for the actual group and account data before filling controlled fields.
+  await expect(page.getByLabel("Account group").locator("option").filter({hasText:group.name})).toHaveCount(1);
+  await expect(page.getByLabel("Personal accounts").or(page.getByText("No personal accounts yet.",{exact:true}))).toBeVisible();
+  const accountForm=page.locator("form").filter({has:page.getByRole("button",{name:"Create account",exact:true})});
+  const usernameInput=accountForm.getByLabel("Personal username");
+  const passwordInput=accountForm.getByLabel("Temporary password");
+  const groupInput=accountForm.getByLabel("Account group");
+  await usernameInput.fill(username);
+  await groupInput.selectOption(group.id);
+  await passwordInput.fill(accountPassword);
+  await expect(usernameInput).toHaveValue(username);
+  await expect(groupInput).toHaveValue(group.id);
+  await expect(passwordInput).toHaveValue(accountPassword);
+  // Report native validation failure instead of silently waiting for a request that never fires.
+  expect(await accountForm.evaluate((form:HTMLFormElement)=>Array.from(form.elements).filter((el):el is HTMLInputElement|HTMLSelectElement=>el instanceof HTMLInputElement||el instanceof HTMLSelectElement).filter(el=>!el.validity.valid).map(el=>({type:el.type,message:el.validationMessage})))).toEqual([]);
+  const [result]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/admin/accounts")),
+    accountForm.getByRole("button",{name:"Create account",exact:true}).click()
+  ]);
   expect(result.status(),await result.text()).toBe(201);
   const account=await result.json();
   const context=await browser.newContext({baseURL:testInfo.project.use.baseURL,viewport:page.viewportSize()??undefined});
@@ -2092,6 +2105,7 @@ test("portal language switches without discarding input and persists across logi
  await expect(page.getByRole("heading",{name:"Календарь событий",exact:true})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
  await page.screenshot({path:testInfo.outputPath("ru-calendar-viewport.png")});
+ await page.getByRole("button",{name:"Дополнительные параметры календаря",exact:true}).click();
  await page.getByRole("button",{name:"Каталог игровых событий",exact:true}).click();
  const catalog=page.getByRole("region",{name:"Каталог игровых событий"});
  await catalog.getByLabel("Найти игровое событие").fill("Усмирение зверей");

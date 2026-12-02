@@ -976,6 +976,7 @@ export const ru = {
   "Rotation suggestions · next 60 days": "Предложения по ротации · следующие 60 дней",
   "Uses confirmed state-level dates from the last 90 days. Existing upcoming or cancelled schedules take priority. No entries are created without review.": "Используются подтверждённые даты государства за последние 90 дней. Существующие будущие и отменённые события имеют приоритет. Записи не создаются без проверки.",
   "State progression and forecast": "Развитие государства и прогноз",
+  "State progression & forecast": "Развитие государства и прогноз",
   "Forecast state": "Государство для прогноза",
   "Use suggested player": "Использовать предложенного игрока",
   "Screenshot avatar crop": "Фрагмент скриншота с аватаром",

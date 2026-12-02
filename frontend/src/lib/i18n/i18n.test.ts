@@ -54,3 +54,8 @@ it("uses reviewed descriptive translations for the next group of pinned event su
   const event=gameEvents.find(e=>e.id===id)!;expect(gameCatalogText(event.description,"en")).toBe(event.description);expect(gameCatalogText(event.description,"ru"),id).not.toBe(event.description);
  }
 });
+
+it("covers every pinned event description in Russian without altering the English source",()=>{
+ expect(gameEvents).toHaveLength(65);
+ for(const event of gameEvents){expect(gameCatalogText(event.description,"en"),event.id).toBe(event.description);expect(gameCatalogText(event.description,"ru"),event.id).not.toBe(event.description)}
+});

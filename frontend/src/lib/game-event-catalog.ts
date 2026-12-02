@@ -1,3 +1,4 @@
+import {gameCatalogText} from "./i18n/game-catalog-text";
 import {getLocale,translateLabel,plural,type Locale} from "./i18n";
 import {gameTitle,gameSearchTitles} from "./i18n/game-terms";
 import type { EventDetailsData } from "./event-rewards";
@@ -65,9 +66,9 @@ export function repeatLabel(rule?:RepeatRule):string{
 export const extraCalendarEvents=gameEvents.filter(e=>!Object.values(calendarIds).includes(e.id));
 
 export function eventRepeatLabel(event:GameEventSummary):string{
-  if(event.scheduleDependency)return translateLabel("Follows")+" "+translateLabel(event.scheduleDependency.label)+(event.schedule?.repeat?" · "+repeatLabel(event.schedule.repeat):"");
+  if(event.scheduleDependency)return translateLabel("Follows")+" "+gameCatalogText(event.scheduleDependency.label,getLocale())+(event.schedule?.repeat?" · "+repeatLabel(event.schedule.repeat):"");
   if(event.schedule?.repeat)return repeatLabel(event.schedule.repeat);
-  if(event.frequency)return translateLabel(event.frequency);
+  if(event.frequency)return gameCatalogText(event.frequency,getLocale());
   return translateLabel("Repeat rule unavailable — set manually");
 }
 export function followType(type:string):boolean{

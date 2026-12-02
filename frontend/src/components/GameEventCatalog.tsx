@@ -16,7 +16,7 @@ export function EventCatalogSummary({event}:{event:GameEventSummary}){
     {getLocale()==="ru"&&<small>{t("Some reference data is available only in English.")}</small>}
     <p><strong>{t("Game reference:")}</strong> {event.frequency?<ReferenceText source={event.frequency}/>:t("Frequency unavailable")} · {event.duration?<ReferenceText source={event.duration}/>:t("Duration unavailable")}</p>
     <p>{eventRepeatLabel(event)}. {t("Not a confirmed state schedule.")}</p>
-    {!!event.schedule?.runs?.length&&<ul>{event.schedule.runs.map((run,i)=><li key={i}>{run.label?translateLabel(run.label)+": ":""}{run.length} {run.unit}{run.startWeekday?" · "+run.startWeekday:""}{run.startTimeUtc?" · "+run.startTimeUtc+" UTC":""}</li>)}</ul>}
+    {!!event.schedule?.runs?.length&&<ul>{event.schedule.runs.map((run,i)=><li key={i}>{run.label?translateLabel(run.label)+": ":""}{run.length} {translateLabel(run.unit)}{run.startWeekday?" · "+translateLabel(run.startWeekday):""}{run.startTimeUtc?" · "+run.startTimeUtc+" UTC":""}</li>)}</ul>}
     {!!event.requirements?.length&&<details><summary>{t("Participation requirements")}</summary><ul>{event.requirements.map((requirement,i)=><li key={i}><ReferenceText source={requirement}/></li>)}</ul></details>}
     {!!event.phases?.length&&<details><summary>{t("Game phases")}</summary><ul>{event.phases.map((phase,i)=><li key={i}><strong><ReferenceText source={phase.name}/></strong>: <ReferenceText source={phase.description}/></li>)}</ul></details>}
     {!!event.stages.length&&<details><summary>{t("Scoring stage names")}</summary><ol>{event.stages.map((stage,i)=><li key={stage.id+"-"+i}>{stage.id}: {stage.name?<ReferenceText source={stage.name}/>:t("Stage name unavailable")}</li>)}</ol></details>}

@@ -23,8 +23,8 @@ it("inventories unique source variants across the pinned catalog without mutatio
  const audit=catalogCoverage(gameEvents,"ru");
  expect(audit.summary.event.total).toBe(65);
  expect(audit.summary.event.translated).toBeGreaterThanOrEqual(28);
- expect(audit.summary.reward.translated).toBeGreaterThan(30);
- expect(audit.summary.text.translated).toBeGreaterThan(80);
+ expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(93);
+ expect(audit.summary.text.translated).toBeGreaterThanOrEqual(299);
  expect(audit.missing.length).toBeGreaterThan(0);
  expect(audit.entries.some(t=>t.kind==="reward"&&t.id==="meat"&&t.source==="100K Meat (Secured)")).toBe(true);
  expect(new Set(audit.entries.map(t=>JSON.stringify([t.kind,t.id??"",t.source]))).size).toBe(audit.entries.length);

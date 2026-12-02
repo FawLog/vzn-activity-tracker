@@ -1,5 +1,6 @@
 import {LanguageSwitcher} from "../components/LanguageSwitcher";
-import {t,translateLabel} from "../lib/i18n";
+import {t} from "../lib/i18n";
+import {displayError} from "../lib/i18n/errors";
 import { ArrowLeft, Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Brand } from "../components/Brand";
@@ -63,7 +64,7 @@ export function LoginPage() {
               {visible ? <EyeOff /> : <Eye />}
             </button>
           </div>
-          {error && <div id="login-error" className="form-message form-message--error" role="alert">{translateLabel(error)}</div>}
+          {error && <div id="login-error" className="form-message form-message--error" role="alert">{displayError(error)}</div>}
           <button className="button button--primary button--large" type="submit" disabled={submitting}>
             {submitting ? t("Signing in…") : t("Sign in")}
           </button>

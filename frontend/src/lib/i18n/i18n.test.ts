@@ -65,3 +65,16 @@ it("does not confuse different event IDs with similar enigma themes",()=>{
  expect(gameTitle("vault-of-enigma","Vault of Enigma","ru")).toBe("Vault of Enigma");
  expect(gameTitle("vision-of-dawn","Vision of Dawn","ru")).toBe("Блики зари");
 });
+
+it("localizes exact server diagnostics without altering raw API values or unknown errors",()=>{
+ expect(displayError("Invalid credentials","ru")).toBe("Неверные учётные данные");
+ expect(displayError("Invalid credentials","en")).toBe("Invalid credentials");
+ expect(displayError("Calendar entry changed; reload before saving","ru")).toBe("Запись календаря изменилась; обновите данные перед сохранением");
+ expect(displayError("Reviewed home conflicts with historical membership: 0012345","ru")).toBe("Проверенный домашний альянс противоречит историческому членству: 0012345");
+ expect(displayError("Reviewed home conflicts with historical membership: 0012345","en")).toBe("Reviewed home conflicts with historical membership: 0012345");
+ expect(displayError("Reviewed home conflicts with historical membership: ","ru")).toBe("Reviewed home conflicts with historical membership: ");
+ expect(displayError("Resolve missing planned Bear forecasts before finalizing: trap_1, trap_2","ru")).toContain("trap_1, trap_2");
+ expect(displayError("Unknown API diagnostic: {name}","ru")).toBe("Unknown API diagnostic: {name}");
+ expect(t("Disable {username} and revoke all personal sessions?",{username:"VZN_Alice"},"ru")).toBe("Отключить аккаунт VZN_Alice и отозвать все его личные сессии?");
+ expect(t("State {state} · Alliance ID {id}",{state:"0420",id:"0012345"},"ru")).toBe("Государство 0420 · ID альянса 0012345");
+});

@@ -2,7 +2,7 @@ import {afterEach,beforeAll,expect,it} from "vitest";
 import {chooseLocale,getLocale,setLocale,loadLocale,localePack,t,translateLabel,plural,LOCALE_KEY} from "./index";
 import {gameTitle,gameSearchTitles} from "./game-terms";
 import {ru} from "./ru";
-beforeAll(()=>loadLocale("ru"));
+beforeAll(async()=>{await loadLocale("ru")});
 afterEach(async()=>{await setLocale("en");localStorage.removeItem(LOCALE_KEY)});
 it("prefers explicit supported locale, then browser preferences, otherwise English",()=>{
  expect(chooseLocale("en",["ru-RU"])).toBe("en");
@@ -47,4 +47,10 @@ it("deduplicates locale pack loading and keeps the selected locale independent o
  expect(getLocale()).toBe(original);
  const first=setLocale("ru"),last=setLocale("en");
  await Promise.all([first,last]);expect(getLocale()).toBe("en");expect(localStorage.getItem(LOCALE_KEY)).toBe("en");
+});
+
+it("uses reviewed descriptive translations for the next group of pinned event summaries",()=>{
+ for(const id of ["armament-competition","beast-whisperer","brothers-in-arms","city-development","crystal-reactivation-2","deadshot","defeat-nearby-beasts","develop-new-tech-2","develop-new-tech","dreamscape-memory","fishing-tournament","flame-and-fang","frostdragon-tyrant","frostfire-mine","frosty-fortune-skin-event","ginas-revenge","grow-your-heroes","hall-of-chief","hall-of-heroes","hero-rally","heros-mission","home-beyond","icefire-warhymn-league","journey-of-light"] ){
+  const event=gameEvents.find(e=>e.id===id)!;expect(gameCatalogText(event.description,"en")).toBe(event.description);expect(gameCatalogText(event.description,"ru"),id).not.toBe(event.description);
+ }
 });

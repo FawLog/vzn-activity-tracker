@@ -3,7 +3,7 @@ import {gameEvents,catalogVersion} from "../game-event-catalog";
 import {catalogCoverage} from "./catalog-coverage";
 import {gameRewardName} from "./game-items";
 import {loadLocale} from "./index";
-beforeAll(()=>loadLocale("ru"));
+beforeAll(async()=>{await loadLocale("ru")});
 
 it("translates by ID and accepted wording without losing pack variants or changing source data",()=>{
  const reward={itemId:"essence-stones",name:"Essence Stone",amount:5};

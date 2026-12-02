@@ -2038,15 +2038,19 @@ test("named officer and analyst sign in with scoped permissions",async({page,bro
 test("portal language switches without discarding input and persists across login and reload",async({page},testInfo)=>{
  const password=process.env.E2E_ADMIN_PASSWORD;
  if(!password)throw new Error("E2E admin password required");
+ const languageChunks:string[]=[];
+ page.on("request",request=>{if(/\/assets\/ru-pack-[^/]+\.js(?:\?|$)/.test(request.url()))languageChunks.push(request.url())});
  await page.goto("/login");
  const language=page.locator(".language-switcher select");
  await language.selectOption("en");
  const username=page.getByLabel("Username (personal account)");
  await username.fill("keep-my-input");
+ expect(languageChunks).toEqual([]);
  await page.getByLabel("Password",{exact:true}).fill(password);
  await language.selectOption("ru");
  await expect(page.getByRole("heading",{name:"Войти",exact:true})).toBeVisible();
  await expect(page.locator("html")).toHaveAttribute("lang","ru");
+ expect(languageChunks.length).toBeGreaterThan(0);
  await expect(page.getByLabel("Имя пользователя (личный аккаунт)")).toHaveValue("keep-my-input");
  await expect(page.getByLabel("Пароль",{exact:true})).toHaveValue(password);
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);

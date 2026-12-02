@@ -1,7 +1,7 @@
 import type {Locale} from "./index";
 // Official Russian Help Center terms, checked 2026-12-02:
 // https://centurygames.helpshift.com/hc/ru/64-whiteout-survival/
-// Remaining names need client verification. Do not claim guessed translations.
+// Reference and community wording below; provisional names are owner-approved, not client-verified.
 const ru:Readonly<Record<string,string>>={
   "foundry-battle": "Битва за литейную",
   "canyon-clash": "Битва в каньоне",
@@ -86,13 +86,25 @@ const ru:Readonly<Record<string,string>>={
   // https://theriagames.com/ru/guide/whiteout-survival-symphony-of-change-guide/
   "symphony-of-change": "Симфония перемен",
   // https://theriagames.com/ru/guide/whiteout-survival-tundra-games-guide/
-  "tundra-games": "Игры тундры"
+  "tundra-games": "Игры тундры",
+  // Hero Rally confirmed in the Russian client by the portal owner, 2026-12-03.
+  "hero-rally": "Героический рейд",
+  // Owner-approved provisional translations, 2026-12-03; may be corrected later.
+  "city-development": "Развитие города",
+  "plan-your-city": "Планирование города",
+  "return-to-tundra": "Возвращение в тундру",
+  "romance-season": "Сезон романтики",
+  "shining-city-pack": "Набор «Сияющий город»",
+  "silver-shell-events": "События серебряных ракушек",
+  "trial-event": "Испытание",
+  "trusted-chief": "Надёжный вождь"
 };
 const terms:Partial<Record<Locale,Readonly<Record<string,string>>>>={ru};
 // Keep confidence separate from localized wording. Community names must not be presented as client-verified.
 const communityRu=new Set<string>(["ginas-revenge","king-of-icefield","hall-of-heroes","mia-fortune","armament-competition","officer-project","flame-and-fang","lucky-wheel","hall-of-chief","brothers-in-arms","defeat-nearby-beasts","tundra-star","vault-of-enigma","working-overtime-2","war-preparation","stand-of-arms","grow-your-heroes","power-up","journey-of-light","develop-new-tech","develop-new-tech-2","crystal-reactivation-2","heros-mission","beast-whisperer","home-beyond","symphony-of-change","tundra-games"]);
+const provisionalRu=new Set<string>(["city-development","plan-your-city","return-to-tundra","romance-season","shining-city-pack","silver-shell-events","trial-event","trusted-chief"]);
 function lookup(dictionary:Readonly<Record<string,string>>|undefined,id:string):string|undefined{return dictionary&&Object.hasOwn(dictionary,id)?dictionary[id]:undefined}
 export function gameTitle(id:string,original:string,locale:Locale):string{return lookup(terms[locale],id)??original}
 export function gameSearchTitles(id:string,original:string):string[]{return [original,...Object.values(terms).map(dictionary=>lookup(dictionary,id)).filter((value):value is string=>!!value)]}
 export function hasGameTitle(id:string,locale:Locale):boolean{return locale==="en"||!!lookup(terms[locale],id)}
-export function gameTitleStatus(id:string,locale:Locale):"original"|"community"|"reference"{if(locale==="en"||!hasGameTitle(id,locale))return "original";return locale==="ru"&&communityRu.has(id)?"community":"reference"}
+export function gameTitleStatus(id:string,locale:Locale):"original"|"community"|"reference"|"provisional"{if(locale==="en"||!hasGameTitle(id,locale))return "original";return locale==="ru"&&provisionalRu.has(id)?"provisional":locale==="ru"&&communityRu.has(id)?"community":"reference"}

@@ -16,6 +16,7 @@ export function EventCatalogSummary({event}:{event:GameEventSummary}){
   return <div className="game-catalog-summary">
     <p><ReferenceText source={event.description}/></p>
     {locale==="ru"&&titleStatus==="community"&&<small>{t("Community title; check the name in the game client. English: {name}.",{name:event.name})}</small>}
+    {locale==="ru"&&titleStatus==="provisional"&&<small>{t("Provisional title approved for the portal; check the name in the game client. English: {name}.",{name:event.name})}</small>}
     {locale==="ru"&&titleStatus==="original"&&<small>{t("Russian title not verified; the original English name is retained.")}</small>}
     <p><strong>{t("Game reference:")}</strong> {event.frequency?<ReferenceText source={event.frequency}/>:t("Frequency unavailable")} · {event.duration?<ReferenceText source={event.duration}/>:t("Duration unavailable")}</p>
     <p>{eventRepeatLabel(event)}. {t("Not a confirmed state schedule.")}</p>

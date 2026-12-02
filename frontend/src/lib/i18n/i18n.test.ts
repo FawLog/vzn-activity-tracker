@@ -170,8 +170,8 @@ it("keeps matched community translations separate from reference and original na
   expect(gameTitleStatus(id,"en")).toBe("original");
  }
  expect(gameTitleStatus("foundry-battle","ru")).toBe("reference");
- expect(gameTitleStatus("city-development","ru")).toBe("original");
- expect(gameTitle("city-development","City Development","ru")).toBe("City Development");
+ expect(gameTitleStatus("unknown","ru")).toBe("original");
+ expect(gameTitle("unknown","Original","ru")).toBe("Original");
  expect(hasGameTitle("toString","ru")).toBe(false);
  expect(gameTitle("toString","Unknown title","ru")).toBe("Unknown title");
  expect(gameSearchTitles("toString","Unknown title")).toEqual(["Unknown title"]);
@@ -222,4 +222,15 @@ it("localizes schedule reference diagnostics without changing source time or unc
  expect(displayScheduleWarning("Anchor is earlier than the reference unlock day 55. Verify availability in game.","ru")).toContain("55");
  expect(displayScheduleWarning("Choose a local time slot: 02:00, 13:00 UTC. The schedule represents one selected slot.","ru")).toContain("02:00, 13:00 UTC");
  expect(displayScheduleWarning("Unknown reference warning","ru")).toBe("Unknown reference warning");
+});
+
+it("uses owner-confirmed Hero Rally and distinguishes provisional event names",()=>{
+ for(const [id,original,translated] of [["city-development","City Development","Развитие города"],["hero-rally","Hero Rally","Героический рейд"],["plan-your-city","Plan Your City","Планирование города"],["return-to-tundra","Return to Tundra","Возвращение в тундру"],["romance-season","Romance Season","Сезон романтики"],["shining-city-pack","Shining City Pack","Набор «Сияющий город»"],["silver-shell-events","Silver Shell Events","События серебряных ракушек"],["trial-event","Trial Event","Испытание"],["trusted-chief","Trusted Chief","Надёжный вождь"]]){
+  expect(gameEvents.find(e=>e.id===id)?.name).toBe(original);
+  expect(gameTitle(id,original,"ru")).toBe(translated);
+  expect(gameTitle(id,original,"en")).toBe(original);
+  expect(gameSearchTitles(id,original)).toEqual([original,translated]);
+  expect(gameTitleStatus(id,"ru")).toBe(id==="hero-rally"?"reference":"provisional");
+  expect(gameTitleStatus(id,"en")).toBe("original");
+ }
 });

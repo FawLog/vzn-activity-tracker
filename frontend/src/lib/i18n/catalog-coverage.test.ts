@@ -31,12 +31,12 @@ it("inventories unique source variants across the pinned catalog without mutatio
  for(const term of audit.missing)console.info("Catalog i18n missing "+JSON.stringify({kind:term.kind,id:term.id,source:term.source,events:term.events}));
  if((globalThis as typeof globalThis & {process?:{env?:Record<string,string|undefined>}}).process?.env?.VZN_I18N_AUDIT==="1")console.info(JSON.stringify(audit.missing,null,2));
  expect(audit.summary.event.total).toBe(65);
- expect(audit.summary.event.translated).toBeGreaterThanOrEqual(56);
+ expect(audit.summary.event.translated).toBe(65);
  expect(audit.summary.reward.translated).toBe(302);
  expect(audit.summary.text.translated).toBe(1730);
  expect(audit.missing.filter(term=>term.kind!=="event"),"untranslated catalog reference text or reward variant").toEqual([]);
- // Explicit residual inventory: a title cannot silently regress to English.
- expect(audit.missing.filter(term=>term.kind==="event").map(term=>term.id).sort()).toEqual(["city-development","hero-rally","plan-your-city","return-to-tundra","romance-season","shining-city-pack","silver-shell-events","trial-event","trusted-chief"]);
+ // All pinned display terms must stay localized; unknown future source data still falls back.
+ expect(audit.missing).toEqual([]);
  expect(audit.entries.some(t=>t.kind==="reward"&&t.id==="meat"&&t.source==="100K Meat (Secured)")).toBe(true);
  expect(new Set(audit.entries.map(t=>JSON.stringify([t.kind,t.id??"",t.source]))).size).toBe(audit.entries.length);
  expect(catalogCoverage(gameEvents,"en").missing).toEqual([]);

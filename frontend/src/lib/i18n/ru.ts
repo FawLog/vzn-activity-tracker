@@ -2246,6 +2246,7 @@ export const ru = {
   "Group was not persisted": "Группа не сохранена",
   // Game title provenance and fallback.
   "Community title; check the name in the game client. English: {name}.": "Название из справочника сообщества; сверьте его с игровым клиентом. Английское название: {name}.",
+  "Provisional title approved for the portal; check the name in the game client. English: {name}.": "Предварительное название согласовано для портала; сверьте его с игровым клиентом. Английское название: {name}.",
   "Russian title not verified; the original English name is retained.": "Русское название не подтверждено; сохранено исходное английское название.",
   // Version diagnostics, elapsed times and linked schedule presentation.
   "Checking…": "Проверка…",

@@ -2128,10 +2128,19 @@ test("portal language switches without discarding input and persists across logi
  await catalog.getByLabel("Найти игровое событие").fill("Defeat Nearby Beasts");
  await expect(matched).toHaveCount(1);
  await catalog.getByLabel("Найти игровое событие").fill("City Development");
- const original=catalog.getByRole("button",{name:/City Development/});
- await original.click();
- await expect(original.locator("strong")).toHaveAttribute("lang","en");
- await expect(catalog).toContainText("Русское название не подтверждено");
+ const provisional=catalog.getByRole("button",{name:/Развитие города/});
+ await expect(provisional).toHaveCount(1);
+ await provisional.click();
+ await expect(provisional.locator("strong")).toHaveAttribute("lang","ru");
+ await expect(catalog).toContainText("Предварительное название согласовано для портала");
+ await expect(catalog).toContainText("City Development");
+ await catalog.getByLabel("Найти игровое событие").fill("Героический рейд");
+ const heroRally=catalog.getByRole("button",{name:/Героический рейд/});
+ await expect(heroRally).toHaveCount(1);
+ await heroRally.click();
+ await expect(catalog).not.toContainText("Предварительное название согласовано для портала");
+ await catalog.getByLabel("Найти игровое событие").fill("Hero Rally");
+ await expect(heroRally).toHaveCount(1);
  await catalog.getByRole("button",{name:"Закрыть каталог",exact:true}).click();
  // The schedule editor must preserve canonical choices and unsaved form data
  // through the same language switch, not just static catalog filters.

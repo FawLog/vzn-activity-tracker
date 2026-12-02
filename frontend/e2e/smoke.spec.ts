@@ -2136,7 +2136,8 @@ test("portal language switches without discarding input and persists across logi
  // The schedule editor must preserve canonical choices and unsaved form data
  // through the same language switch, not just static catalog filters.
  await page.getByRole("button",{name:"Добавить событие",exact:true}).click();
- const schedule=page.locator(".calendar-editor").filter({has:page.getByRole("button",{name:"Закрыть редактор",exact:true})});
+ const schedule=page.locator(".calendar-page .calendar-editor");
+ await expect(schedule).toHaveCount(1);
  await expect(schedule.getByRole("button",{name:"Сохранить расписание",exact:true})).toBeDisabled();
  await schedule.getByRole("button",{name:"Дополнительно: одна ловушка",exact:true}).click();
  await schedule.getByRole("button",{name:"Дополнительные настройки",exact:true}).click();

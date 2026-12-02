@@ -1123,5 +1123,7 @@ export const ru = {
   "Battle details in the draft. Recognized values are applied here only after Review & import succeeds.": "Данные битвы в черновике. Распознанные значения применяются только после успешной проверки и импорта.",
   "Battle results without registration: {details}. Check the original registration list and reconcile before publishing": "Результаты битвы без регистрации: {details}. Сверьте исходный список регистрации и исправьте записи перед публикацией",
   "{shown} of {total} matching active members · {start} — {end} UTC": "Активные участники: {shown} из {total} · {start} — {end} UTC",
-  "Scrollable overall ranking": "Прокручиваемый общий рейтинг"
+  "Scrollable overall ranking": "Прокручиваемый общий рейтинг",
+  "Loading language…": "Загрузка языка…",
+  "Could not load the language. Please try again.": "Не удалось загрузить язык. Попробуйте ещё раз."
 } as const;

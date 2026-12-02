@@ -95,11 +95,11 @@ it("uses all selected Canyon players as the attendance denominator, including un
  expect(buildChatReport({...fixture,events:[event("c","canyon","2026-11-30",{...canyon,attendance:undefined})]},"compact")).toContain("Attended: N/A");
 });
 
-it("does not translate or change the game-chat payload with the portal locale",()=>{
+it("does not translate or change the game-chat payload with the portal locale",async()=>{
  const original=getLocale();
  try{
-  setLocale("en");const english=buildChatReport(fixture,"detailed");
-  setLocale("ru");expect(buildChatReport(fixture,"detailed")).toBe(english);
+  await setLocale("en");const english=buildChatReport(fixture,"detailed");
+  await setLocale("ru");expect(buildChatReport(fixture,"detailed")).toBe(english);
   expect(splitChatReport(english).every(message=>chatLength(message)<=512)).toBe(true);
- }finally{setLocale(original)}
+ }finally{await setLocale(original)}
 });

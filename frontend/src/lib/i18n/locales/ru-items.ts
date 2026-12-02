@@ -1,0 +1,281 @@
+import type {Reward} from "../../event-rewards";
+
+type ItemTerm={name:string;aliases:readonly string[]};
+// Reviewed display translations of pinned v0.11.0 labels, not a game client dump.
+// Sources: https://whiteoutlab.ru/packs/chain_enigma_storage_2026_08_15?shot=3
+// https://wosguru.com/ru/shop/shops/kasias-shop
+// https://wostools.net/ru/alliance-mobilization-calculator
+// Secondary references plus descriptive translation; exact client terminology still requires review.
+const ru:Readonly<Record<string,ItemTerm>>={
+  "essence-stones": {
+    "name": "Камни эссенции",
+    "aliases": [
+      "Essence Stones",
+      "Essence Stone"
+    ]
+  },
+  "alliance-token": {
+    "name": "Жетон альянса",
+    "aliases": [
+      "Alliance Token",
+      "Alliance Tokens"
+    ]
+  },
+  "fire-crystal": {
+    "name": "Кристалл огня",
+    "aliases": [
+      "Fire Crystal"
+    ]
+  },
+  "refined-fire-crystal": {
+    "name": "Очищенный кристалл огня",
+    "aliases": [
+      "Refined Fire Crystal"
+    ]
+  },
+  "fire-crystal-shard": {
+    "name": "Фрагмент кристалла огня",
+    "aliases": [
+      "Fire Crystal Shard"
+    ]
+  },
+  "enhancement-xp-component-10": {
+    "name": "Компонент усиления опыта (10 очков)",
+    "aliases": [
+      "10 Enhancement XP Component"
+    ]
+  },
+  "enhancement-xp-component-100": {
+    "name": "Компонент усиления опыта (100 очков)",
+    "aliases": [
+      "100 Enhancement XP Component"
+    ]
+  },
+  "lucky-hero-gear-chest": {
+    "name": "Ящик удачи со снаряжением героя",
+    "aliases": [
+      "Lucky Hero Gear Chest"
+    ]
+  },
+  "mythic-general-hero-shard": {
+    "name": "Мифический общий фрагмент героя",
+    "aliases": [
+      "Mythic General Hero Shard"
+    ]
+  },
+  "epic-general-hero-shard": {
+    "name": "Эпический общий фрагмент героя",
+    "aliases": [
+      "Epic General Hero Shard"
+    ]
+  },
+  "charm-guide": {
+    "name": "Руководство талисмана",
+    "aliases": [
+      "Charm Guide"
+    ]
+  },
+  "charm-design": {
+    "name": "Чертеж талисмана",
+    "aliases": [
+      "Charm Design"
+    ]
+  },
+  "charm-secrets": {
+    "name": "Секреты талисмана",
+    "aliases": [
+      "Charm Secrets"
+    ]
+  },
+  "design-plans": {
+    "name": "Проектные планы",
+    "aliases": [
+      "Design Plans"
+    ]
+  },
+  "book-of-knowledge": {
+    "name": "Книга знаний",
+    "aliases": [
+      "Book of Knowledge"
+    ]
+  },
+  "common-expert-sigil": {
+    "name": "Обычная печать эксперта",
+    "aliases": [
+      "Common Expert Sigil"
+    ]
+  },
+  "gold-key": {
+    "name": "Золотой ключ",
+    "aliases": [
+      "Gold Key"
+    ]
+  },
+  "platinum-key": {
+    "name": "Платиновый ключ",
+    "aliases": [
+      "Platinum Key"
+    ]
+  },
+  "advanced-teleporter": {
+    "name": "Продвинутый телепорт",
+    "aliases": [
+      "Advanced Teleporter"
+    ]
+  },
+  "championship-badge": {
+    "name": "Значок чемпионата",
+    "aliases": [
+      "Championship Badge"
+    ]
+  },
+  "arsenal-tokens": {
+    "name": "Жетоны арсенала",
+    "aliases": [
+      "Arsenal Tokens"
+    ]
+  },
+  "sunfire-token": {
+    "name": "Жетон замка",
+    "aliases": [
+      "Sunfire Token"
+    ]
+  },
+  "shot-token": {
+    "name": "Жетон выстрела",
+    "aliases": [
+      "Shot Token"
+    ]
+  },
+  "lost-coin": {
+    "name": "Потерянная монета",
+    "aliases": [
+      "Lost Coin"
+    ]
+  },
+  "mythic-expedition-skill-manual": {
+    "name": "Мифическое руководство по навыкам экспедиции",
+    "aliases": [
+      "Mythic Expedition Skill Manual",
+      "Mythic Expedition Manual"
+    ]
+  },
+  "mythic-exploration-skill-manual": {
+    "name": "Мифическое руководство по навыкам исследования",
+    "aliases": [
+      "Mythic Exploration Skill Manual",
+      "Mythic Exploration Manual"
+    ]
+  },
+  "life-essence": {
+    "name": "Эссенция жизни",
+    "aliases": [
+      "Life Essence"
+    ]
+  },
+  "custom-mission-voucher": {
+    "name": "Купон персонального задания",
+    "aliases": [
+      "Custom Mission Voucher"
+    ]
+  },
+  "truck-voucher": {
+    "name": "Купон грузовика",
+    "aliases": [
+      "Truck Voucher"
+    ]
+  },
+  "lucky-chip": {
+    "name": "Фишка удачи",
+    "aliases": [
+      "Lucky Chip"
+    ]
+  },
+  "fiery-heart": {
+    "name": "Огненное сердце",
+    "aliases": [
+      "Fiery Heart"
+    ]
+  },
+  "sail-of-conquest": {
+    "name": "Парус завоевания",
+    "aliases": [
+      "Sail of Conquest"
+    ]
+  },
+  "march-accelerator-i": {
+    "name": "Ускоритель марша I",
+    "aliases": [
+      "March Accelerator I"
+    ]
+  },
+  "march-accelerator-ii": {
+    "name": "Ускоритель марша II",
+    "aliases": [
+      "March Accelerator II"
+    ]
+  },
+  "lv-2-custom-resource-chest": {
+    "name": "Персональный ящик с ресурсами ур. 2",
+    "aliases": [
+      "Lv.2 Custom Resource Chest",
+      "Lv. 2 Custom Resource Chest"
+    ]
+  },
+  "lv-3-custom-resource-chest": {
+    "name": "Персональный ящик с ресурсами ур. 3",
+    "aliases": [
+      "Lv.3 Custom Resource Chest",
+      "Lv. 3 Custom Resource Chest"
+    ]
+  }
+};
+const normalized=(value:string)=>value.trim().toLowerCase();
+const resources:Readonly<Record<string,[string,string,string]>>={
+ meat:["Meat","Мясо","мяса"],wood:["Wood","Древесина","древесины"],
+ coal:["Coal","Уголь","угля"],iron:["Iron","Железо","железа"],
+ gems:["Gems","Алмазы","алмазов"],"hero-xp":["Hero XP","Опыт героя","опыта героя"]
+};
+// Resource IDs in the source are not always pack-specific. Never drop pack size,
+// secured status, or unknown suffixes. Only translate fully matched source labels.
+function resourceLabel(id:string,source:string):string|undefined{
+ const match=/^(meat|wood|coal|iron|gems|hero-xp)(?:-([0-9]+[km]?)(-secured)?)?$/.exec(id);
+ if(!match)return;
+ const [english,name,genitive]=resources[match[1]];
+ const text=source.trim();const secured=/\s*\(Secured\)$/i.test(text);
+ const plain=text.replace(/\s*\(Secured\)$/i,"").trim();
+ const prefix=/^(\d+[kKmM]?)\s+(.+)$/.exec(plain);
+ const suffix=/^(.+?)\s*\((\d+[kKmM]?)\)$/.exec(plain);
+ const size=prefix?.[1]??suffix?.[2];
+ const label=prefix?.[2]??suffix?.[1]??plain;
+ if(normalized(label)!==normalized(english))return;
+ if(match[2]&&normalized(match[2])!==normalized(size??""))return;
+ if(match[3]&&!secured)return;
+ const amount=size?.replace(/k$/i," тыс.").replace(/m$/i," млн");
+ return (amount?amount+" "+genitive:name)+(secured?" (защищённые)":"");
+}
+const speedups:Readonly<Record<string,[string,readonly string[]]>>={
+ general:["Общее ускорение",["General Speedup"]],
+ construction:["Ускорение строительства",["Construction Speedup"]],
+ research:["Ускорение исследований",["Research Speedup"]],
+ troop:["Ускорение обучения войск",["Troop Training Speedup","Training Speedup"]],
+ healing:["Ускорение лечения войск",["Troop Healing Speedup","Healing Speedup"]],
+ learning:["Ускорение изучения навыков",["Learning Speedup"]]
+};
+function speedupLabel(id:string,source:string):string|undefined{
+ const match=/^speedup-(general|construction|research|troop|healing|learning)-(\d+)([mh])$/.exec(id);
+ if(!match)return;
+ const [name,aliases]=speedups[match[1]],n=match[2],unit=match[3];
+ const labels=aliases.flatMap(alias=>[n+unit+" "+alias,n+"-"+(unit==="m"?"minute":"hour")+" "+alias]);
+ if(!labels.some(label=>normalized(label)===normalized(source)))return;
+ return name+" ("+n+(unit==="m"?" мин.":" ч.")+")";
+}
+export function rewardName(reward:Pick<Reward,"name"|"itemId"|"decorationId">):string|undefined{
+ const id=reward.itemId;
+ if(!id)return;
+ if(Object.hasOwn(ru,id)){
+  const term=ru[id];
+  if(term.aliases.some(alias=>normalized(alias)===normalized(reward.name)))return term.name;
+ }
+ return resourceLabel(id,reward.name)??speedupLabel(id,reward.name);
+}

@@ -1,22 +1,23 @@
-import {afterEach,expect,it} from "vitest";
-import {chooseLocale,getLocale,setLocale,t,translateLabel,plural,LOCALE_KEY} from "./index";
+import {afterEach,beforeAll,expect,it} from "vitest";
+import {chooseLocale,getLocale,setLocale,loadLocale,localePack,t,translateLabel,plural,LOCALE_KEY} from "./index";
 import {gameTitle,gameSearchTitles} from "./game-terms";
 import {ru} from "./ru";
-afterEach(()=>{setLocale("en");localStorage.removeItem(LOCALE_KEY)});
+beforeAll(()=>loadLocale("ru"));
+afterEach(async()=>{await setLocale("en");localStorage.removeItem(LOCALE_KEY)});
 it("prefers explicit supported locale, then browser preferences, otherwise English",()=>{
  expect(chooseLocale("en",["ru-RU"])).toBe("en");
  expect(chooseLocale("invalid",["de-DE","ru-RU"])).toBe("ru");
  expect(chooseLocale(null,["de-DE"])).toBe("en");
 });
-it("persists preferences, updates document language and preserves unknown data",()=>{
- setLocale("ru");expect(getLocale()).toBe("ru");expect(localStorage.getItem(LOCALE_KEY)).toBe("ru");
+it("persists preferences, updates document language and preserves unknown data",async()=>{
+ await setLocale("ru");expect(getLocale()).toBe("ru");expect(localStorage.getItem(LOCALE_KEY)).toBe("ru");
  expect(document.documentElement.lang).toBe("ru");expect(t("Overview")).toBe("Обзор");
  expect(translateLabel("VZN-4284")).toBe("VZN-4284");
  expect(t("Message {n} of {total}",{n:2,total:3})).toBe("Сообщение 2 из 3");
  expect(gameTitle("bear-hunt","Bear Hunt","ru")).toBe("Охота на зверя");
  expect(gameTitle("unknown","Original","ru")).toBe("Original");
  expect(gameSearchTitles("canyon-clash","Canyon Clash")).toEqual(["Canyon Clash","Битва в каньоне"]);
- setLocale("en");expect(t("Overview")).toBe("Overview");
+ await setLocale("en");expect(t("Overview")).toBe("Overview");
 });
 it("keeps all interpolation placeholders in both languages",()=>{
  for(const [key,value] of Object.entries(ru)){expect(value.trim().length).toBeGreaterThan(0);expect(value.match(/\{\w+\}/g)?.sort()??[]).toEqual(key.match(/\{\w+\}/g)?.sort()??[])}
@@ -37,4 +38,13 @@ it("localizes the server conflict only at the display boundary, retaining origin
  expect(displayError(raw,"ru")).toContain("Alice (FID 12345)");
  expect(displayError(raw,"ru")).toContain("Результаты битвы без регистрации:");
  expect(displayError("Unrecognized server diagnostic","ru")).toBe("Unrecognized server diagnostic");
+});
+
+it("deduplicates locale pack loading and keeps the selected locale independent of preload",async()=>{
+ const original=getLocale();
+ const [one,two]=await Promise.all([loadLocale("ru"),loadLocale("ru")]);
+ expect(one).toBe(two);expect(localePack("ru")).toBe(one);
+ expect(getLocale()).toBe(original);
+ const first=setLocale("ru"),last=setLocale("en");
+ await Promise.all([first,last]);expect(getLocale()).toBe("en");expect(localStorage.getItem(LOCALE_KEY)).toBe("en");
 });

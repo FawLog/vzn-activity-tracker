@@ -27,8 +27,8 @@ it("inventories unique source variants across the pinned catalog without mutatio
  const audit=catalogCoverage(gameEvents,"ru");
  expect(audit.summary.event.total).toBe(65);
  expect(audit.summary.event.translated).toBeGreaterThanOrEqual(29);
- expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(120);
- expect(audit.summary.text.translated).toBeGreaterThanOrEqual(482);
+ expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(146);
+ expect(audit.summary.text.translated).toBeGreaterThanOrEqual(760);
  expect(audit.missing.length).toBeGreaterThan(0);
  expect(audit.entries.some(t=>t.kind==="reward"&&t.id==="meat"&&t.source==="100K Meat (Secured)")).toBe(true);
  expect(new Set(audit.entries.map(t=>JSON.stringify([t.kind,t.id??"",t.source]))).size).toBe(audit.entries.length);
@@ -47,4 +47,14 @@ it("preserves exact catalog thresholds, time and reward variants in Russian",()=
  expect(gameCatalogText("Personal points 187,501","ru")).toBe("Personal points 187,501");
  expect(gameRewardName({itemId:"ressources-supply-chest",name:"10K Secured Resource Supply Chest"},"ru")).toBe("Сундук на 10 тыс. защищённых ресурсов");
  expect(gameRewardName({itemId:"ressources-supply-chest",name:"10K Resource Supply Chest"},"ru")).toBe("Сундук припасов на 10 тыс. ресурсов");
+});
+
+it("preserves growth event task quantities and source uncertainty",()=>{
+ expect(gameCatalogText("Gather 15,000,000 ressources","ru")).toBe("Собрать 15 000 000 ресурсов");
+ expect(gameCatalogText("Kill or wound 1 Lv. 11 troop","ru")).toBe("Убить или ранить 1 воина ур. 11");
+ expect(gameCatalogText("0.5% chance from a Fire Crystal Chest","ru")).toBe("Вероятность получения из сундука с кристаллами огня: 0,5%");
+ expect(gameCatalogText("General Speedups (140h total)","ru")).toBe("Общие ускорения (всего 140 ч.)");
+ expect(gameCatalogText("Amounts are blurred in the source image","ru")).toBe("Количество на исходном изображении размыто");
+ expect(gameCatalogText("Gather 15,000,000 ressources","en")).toBe("Gather 15,000,000 ressources");
+ expect(gameCatalogText("Gather 16,000,000 ressources","ru")).toBe("Gather 16,000,000 ressources");
 });

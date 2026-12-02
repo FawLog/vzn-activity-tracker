@@ -1,3 +1,4 @@
+import {getLocale,t} from "./i18n";
 export type CalendarView = "Agenda" | "Week" | "Month";
 export type ReviewFlag="reviewed"|"partial"|"not_recorded"|"not_applicable";
 export interface CalendarReview {
@@ -92,19 +93,19 @@ export function agendaGroups(rows:CalendarOccurrence[],start:string,end:string,n
     a.starts_at.localeCompare(b.starts_at)||a.id.localeCompare(b.id);
   return [...byDay.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([day,items])=>({day,items:items.sort(compare)}));
 }
-const agendaDate=(day:string)=>new Intl.DateTimeFormat("en",{month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(day+"T00:00Z"));
+const agendaDate=(day:string)=>new Intl.DateTimeFormat(getLocale(),{month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(day+"T00:00Z"));
 export function agendaTime(row:CalendarOccurrence,day:string):string|null{
   const continued=row.starts_at.slice(0,10)<day;
   const end=row.ends_at?calendarEndInput(row.ends_at,row.precision):null;
   if(row.precision==="date"){
     // Display the last occupied date, never a fake midnight or "Time not set".
-    return end&&(continued||end!==row.starts_at)? "Ends "+(end===day?"today":agendaDate(end)):null;
+    return end&&(continued||end!==row.starts_at)? t("Ends")+" "+(end===day?t("today"):agendaDate(end)):null;
   }
   const start=row.starts_at.slice(11,16)+" UTC";
   if(!end)return continued?null:start;
   const endDay=end.slice(0,10),endClock=end.slice(11);
   const finish=(endDay===day?"":agendaDate(endDay)+" ")+endClock+" UTC";
-  return continued?"Ends "+finish:start+" · Ends "+finish;
+  return continued?t("Ends")+" "+finish:start+" · "+t("Ends")+" "+finish;
 }
 export function occursOn(row:CalendarOccurrence,day:string):boolean {
   const next=addDays(day,1);
@@ -112,8 +113,8 @@ export function occursOn(row:CalendarOccurrence,day:string):boolean {
     (!!row.ends_at && row.ends_at>(row.precision==="date"?day:day+"T00:00Z")));
 }
 export function calendarTime(row:CalendarOccurrence,day:string):string {
-  if(row.precision==="date")return "Time not set";
-  if(row.starts_at.slice(0,10)<day)return "Continues";
+  if(row.precision==="date")return t("Time not set");
+  if(row.starts_at.slice(0,10)<day)return t("Continues");
   return row.starts_at.slice(11,16)+" UTC";
 }
 
@@ -145,7 +146,7 @@ export function calendarEndValue(input:string,precision:CalendarOccurrence["prec
   return canonicalEnd(value,"minute")?value:input;
 }
 export function calendarEndLabel(value:string|null,precision:CalendarOccurrence["precision"]):string{
-  if(!value)return "End time not set";
+  if(!value)return t("End time not set");
   if(!canonicalEnd(value,precision))return value;
   const display=calendarEndInput(value,precision);
   return display+(precision==="date"?" 24:00 UTC":" UTC");

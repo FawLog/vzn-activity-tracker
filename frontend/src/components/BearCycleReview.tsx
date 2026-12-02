@@ -1,3 +1,5 @@
+import {t,translateLabel} from "../lib/i18n";
+import {displayReview,displayTrap} from "../lib/i18n/errors";
 import {useEffect,useRef,useState} from "react";
 import {useReviewCheckpoint,reviewStorageScope,type BearReviewDraft} from "../lib/reviewCheckpoint";
 import {ReviewRecoveryNotice} from "./ReviewRecoveryNotice";
@@ -31,7 +33,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  const expected=adjustExpected?parseExpectedTraps(expectedInput):plan.expected_keys;
  const summary=bearCycleSummary(event,allianceId,homes,roster,excused,noDuty);
  const name=(fid:string)=>candidates.find(p=>p.fid===fid)?.nickname??fid;
- const homeName=(id:string)=>id==='outside-tracked-alliances'?'Outside tracked alliances':alliances.find(a=>a.id===id)?.tag??id;
+ const homeName=(id:string)=>id==='outside-tracked-alliances'?t("Outside tracked alliances"):alliances.find(a=>a.id===id)?.tag??id;
  const ordered=(fids:string[])=>[...fids].sort((a,b)=>name(a).localeCompare(name(b)));
  const relevant=new Set([...present,...(mode==="complete"?roster:[])]);
  const needsReview=ordered([...relevant].filter(f=>!known[f]));
@@ -78,58 +80,58 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  };
  const planRows=[...new Set([...plan.expected_keys,...plan.slots.map(s=>s.key),...event.sessions.map(s=>s.session_key),...(expected??[])])].sort((a,b)=>Number(a.slice(5))-Number(b.slice(5)));
  const rosterRows=ordered([...new Set([...roster,...candidates.filter(p=>query.trim()&&(!known[p.fid]||known[p.fid]===allianceId)&&!conflicts.has(p.fid)&&(!homes[p.fid]||homes[p.fid]===allianceId)&&((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase())).map(p=>p.fid)])]).filter(f=>!query.trim()||(name(f)+" "+f).toLowerCase().includes(query.toLowerCase()));
- return <section className="manual-review bear-cycle-panel" aria-label="Bear cycle review">
+ return <section className="manual-review bear-cycle-panel" aria-label={t("Bear cycle review")}>
   <ReviewRecoveryNotice pending={!!checkpoint.pending} stale={checkpoint.stale} warning={checkpoint.warning} disabled={parentDisabled} dirty={dirty} onRestore={()=>{const v=checkpoint.restore();if(v)applyChoices(v)}} onDiscard={()=>{checkpoint.discard()}} onReset={resetChoices}/>
-  <h3>Bear cycle — review &amp; publish</h3>
-  <p>Cycle date: {occurredOn} UTC. Attendance is counted once across hosts. Damage is summed from recorded traps.</p>
-  <div className="legion-evidence-list" role="group" aria-label="Expected trap sessions">
+  <h3>{t("Bear cycle — review & publish")}</h3>
+  <p>{t("Cycle date: {date} UTC. Attendance is counted once across hosts. Damage is summed from recorded traps.",{date:occurredOn})}</p>
+  <div className="legion-evidence-list" role="group" aria-label={t("Expected trap sessions")}>
    {planRows.map(key=>{
     const slot=plan.slots.find(s=>s.key===key),session=event.sessions.find(s=>s.session_key===key);
     const count=session?.rows.filter(bearPresent).length??0;
-    const label=slot?.schedule_status==="cancelled"?(session?"Cancelled · recorded session conflict":"Cancelled"):plan.missing_forecasts.includes(key)?"Missing forecast":slot&&(!slot.linked||slot.confidence!=="confirmed")?"Confirm / link in Calendar":!session?"Not recorded":count?count+" recorded participants":"No participant evidence";
-    return <div key={key} className="bear-plan-row"><div><strong>{trapLabel(key)}{slot||session?" · "+(slot?.tag??homeName(session?.host_alliance_id??"")):""}</strong><small>{(slot?.starts_at??session?.started_at??"").slice(0,16).replace("T"," ")}{slot||session?" UTC":""}</small></div><span className={count&&(!slot||slot.linked&&slot.schedule_status==="scheduled"&&slot.confidence==="confirmed")?"legion-ready":"legion-pending"}>{label}</span></div>;
+    const label=slot?.schedule_status==="cancelled"?(session?t("Cancelled · recorded session conflict"):t("Cancelled")):plan.missing_forecasts.includes(key)?t("Missing forecast"):slot&&(!slot.linked||slot.confidence!=="confirmed")?t("Confirm / link in Calendar"):!session?t("Not recorded"):count?t("{count} recorded participants",{count}):t("No participant evidence");
+    return <div key={key} className="bear-plan-row"><div><strong>{displayTrap(trapLabel(key))}{slot||session?" · "+(slot?.tag??homeName(session?.host_alliance_id??"")):""}</strong><small>{(slot?.starts_at??session?.started_at??"").slice(0,16).replace("T"," ")}{slot||session?" UTC":""}</small></div><span className={count&&(!slot||slot.linked&&slot.schedule_status==="scheduled"&&slot.confidence==="confirmed")?"legion-ready":"legion-pending"}>{label}</span></div>;
    })}
   </div>
-  <p>{event.sessions.length} recorded sessions · {expected?.length??"?"} expected{plan.slots.length?" · Calendar grouping":" · Historical / unscheduled cycle"}</p>
+  <p>{t("{recorded} recorded sessions · {expected} expected",{recorded:event.sessions.length,expected:expected?.length??"?"})} · {t(plan.slots.length?"Calendar grouping":"Historical / unscheduled cycle")}</p>
   <fieldset disabled={disabled}>
-   <legend>Publication</legend>
-   <label><input type="radio" name="bear-publication" checked={mode==="partial"} onChange={()=>setMode("partial")}/> Publish recorded attendance</label>
-   <p>{previouslyComplete&&mode==="partial"?"This removes the previous complete-cycle claim. ":""}Unknown homes stay excluded. Missing attendance remains unknown, even when some trap results are available.</p>
-   <label><input type="radio" name="bear-publication" checked={mode==="complete"} onChange={()=>setMode("complete")}/> Finalize complete cycle</label>
-   <p>Only complete publication can mark absent players.</p>
+   <legend>{t("Publication")}</legend>
+   <label><input type="radio" name="bear-publication" checked={mode==="partial"} onChange={()=>setMode("partial")}/> {t("Publish recorded attendance")}</label>
+   <p>{previouslyComplete&&mode==="partial"?t("This removes the previous complete-cycle claim. "):""}{t("Unknown homes stay excluded. Missing attendance remains unknown, even when some trap results are available.")}</p>
+   <label><input type="radio" name="bear-publication" checked={mode==="complete"} onChange={()=>setMode("complete")}/> {t("Finalize complete cycle")}</label>
+   <p>{t("Only complete publication can mark absent players.")}</p>
   </fieldset>
-  {mode==="complete"&&!plan.slots.length&&<details><summary>Adjust historical expected traps</summary><label><input type="checkbox" checked={adjustExpected} disabled={disabled} onChange={e=>setAdjustExpected(e.target.checked)}/> Explicitly review the expected trap numbers</label>{adjustExpected&&<label>Expected trap numbers<input value={expectedInput} disabled={disabled} onChange={e=>setExpectedInput(e.target.value)} placeholder="1, 2, 3"/></label>}<p>Both original traps are required unless cancelled explicitly in Calendar. Include all recorded and expected traps.</p></details>}
+  {mode==="complete"&&!plan.slots.length&&<details><summary>{t("Adjust historical expected traps")}</summary><label><input type="checkbox" checked={adjustExpected} disabled={disabled} onChange={e=>setAdjustExpected(e.target.checked)}/> {t("Explicitly review the expected trap numbers")}</label>{adjustExpected&&<label>{t("Expected trap numbers")}<input value={expectedInput} disabled={disabled} onChange={e=>setExpectedInput(e.target.value)} placeholder="1, 2, 3"/></label>}<p>{t("Both original traps are required unless cancelled explicitly in Calendar. Include all recorded and expected traps.")}</p></details>}
   <div className="bear-cycle-summary" role="status">
-   {[[summary.managed.length,"Primary present"],[mode==="complete"?summary.absent.length:summary.eligible.filter(f=>!summary.present.has(f)).length,mode==="complete"?"Would be absent":"Known roster without attendance (unknown)"],[mode==="complete"?summary.exceptions.length:0,"Excused"],[mode==="complete"?summary.ineligible.length:0,"No duty"],[mode==="complete"?summary.unknown.length:summary.unresolved.length,"Unresolved home"],[summary.excluded.length,"Non-primary excluded"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{label}</small></div>)}
+   {[[summary.managed.length,"Primary present"],[mode==="complete"?summary.absent.length:summary.eligible.filter(f=>!summary.present.has(f)).length,mode==="complete"?"Would be absent":"Known roster without attendance (unknown)"],[mode==="complete"?summary.exceptions.length:0,"Excused"],[mode==="complete"?summary.ineligible.length:0,"No duty"],[mode==="complete"?summary.unknown.length:summary.unresolved.length,"Unresolved home"],[summary.excluded.length,"Non-primary excluded"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{translateLabel(String(label))}</small></div>)}
   </div>
   {needsReview.length>0&&<div className="manual-review bear-home-review">
-   <h4>Historical home review ({needsReview.length})</h4>
-   <p>Current alliance and trap host do not establish historical home. Assign only players whose home on {occurredOn} you verified. Conflicting history cannot be overridden here.</p>
+   <h4>{t("Historical home review ({count})",{count:needsReview.length})}</h4>
+   <p>{t("Current alliance and trap host do not establish historical home. Assign only players whose home on {date} you verified. Conflicting history cannot be overridden here.",{date:occurredOn})}</p>
    {assignable.length>0&&<div className="bear-home-actions">
-    <label><input type="checkbox" checked={assignable.length>0&&assignable.every(f=>selected.includes(f))} disabled={disabled} onChange={e=>setSelected(e.target.checked?assignable:[])}/> Select all reviewable players</label>
-    <label>Verified home alliance<select aria-label="Verified home alliance" value={target} disabled={disabled} onChange={e=>setTarget(e.target.value)}><option value="">Unknown / clear</option>{alliances.map(a=><option key={a.id} value={a.id}>{a.tag} · {a.name}{a.status==="archived"?" (archived)":""}</option>)}</select></label>
-    <button type="button" className="button button--secondary" disabled={disabled||!selectedValid.length} onClick={()=>setHome(selectedValid,target)}>Assign selected ({selectedValid.length})</button>
+    <label><input type="checkbox" checked={assignable.length>0&&assignable.every(f=>selected.includes(f))} disabled={disabled} onChange={e=>setSelected(e.target.checked?assignable:[])}/> {t("Select all reviewable players")}</label>
+    <label>{t("Verified home alliance")}<select aria-label={t("Verified home alliance")} value={target} disabled={disabled} onChange={e=>setTarget(e.target.value)}><option value="">{t("Unknown / clear")}</option>{alliances.map(a=><option key={a.id} value={a.id}>{a.tag} · {a.name}{a.status==="archived"?t(" (archived)"):""}</option>)}</select></label>
+    <button type="button" className="button button--secondary" disabled={disabled||!selectedValid.length} onClick={()=>setHome(selectedValid,target)}>{t("Assign selected ({count})",{count:selectedValid.length})}</button>
    </div>}
-   <div className="table-wrap"><table><thead><tr><th>Select</th><th>Player</th><th>Recorded attendance</th><th>Event-date home</th></tr></thead><tbody>
-    {needsReview.map(f=><tr key={f}><td><input type="checkbox" aria-label={"Select "+name(f)+" for home review"} checked={selected.includes(f)} disabled={disabled||conflicts.has(f)} onChange={e=>setSelected(old=>e.target.checked?[...new Set([...old,f])]:old.filter(x=>x!==f))}/></td><td>{name(f)}<small className="table-subline mono">{f}</small></td><td>{present.has(f)?"Present":"Not recorded"}</td><td>{conflicts.has(f)?"Conflicting history":<select aria-label={name(f)+" event-date home"} value={reviewed[f]??""} disabled={disabled} onChange={e=>setHome([f],e.target.value)}><option value="">Unknown</option>{alliances.map(a=><option value={a.id} key={a.id}>{a.tag}</option>)}</select>}</td></tr>)}
+   <div className="table-wrap"><table><thead><tr><th>{t("Select")}</th><th>{t("Player")}</th><th>{t("Recorded attendance")}</th><th>{t("Event-date home")}</th></tr></thead><tbody>
+    {needsReview.map(f=><tr key={f}><td><input type="checkbox" aria-label={t("Select {player} for home review",{player:name(f)})} checked={selected.includes(f)} disabled={disabled||conflicts.has(f)} onChange={e=>setSelected(old=>e.target.checked?[...new Set([...old,f])]:old.filter(x=>x!==f))}/></td><td>{name(f)}<small className="table-subline mono">{f}</small></td><td>{t(present.has(f)?"Present":"Not recorded")}</td><td>{conflicts.has(f)?t("Conflicting history"):<select aria-label={t("{player} event-date home",{player:name(f)})} value={reviewed[f]??""} disabled={disabled} onChange={e=>setHome([f],e.target.value)}><option value="">{t("Unknown")}</option>{alliances.map(a=><option value={a.id} key={a.id}>{a.tag}</option>)}</select>}</td></tr>)}
    </tbody></table></div>
   </div>}
   {mode==="complete"&&<details>
-   <summary>Review event roster &amp; exceptions ({roster.length})</summary>
-   <p>Confirm the actual event-date roster, not today's roster. Remove players who were not eligible for this cycle.</p>
-   <label>Find roster player<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nickname or FID"/></label>
-   <div className="table-wrap"><table><thead><tr><th>Player</th><th>Event roster</th><th>Excused</th><th>No duty</th></tr></thead><tbody>
-    {rosterRows.map(f=><tr key={f}><td>{name(f)}<small className="table-subline">{homes[f]?homeName(homes[f]):"Unknown home"}</small></td><td><input type="checkbox" aria-label={name(f)+" in event roster"} checked={roster.includes(f)} disabled={disabled} onChange={e=>toggleRoster(f,e.target.checked)}/></td><td><input type="checkbox" aria-label={name(f)+" excused"} checked={excused.includes(f)} disabled={disabled||!roster.includes(f)||present.has(f)&&!excused.includes(f)} onChange={e=>{setExcused(old=>e.target.checked?[...new Set([...old,f])]:old.filter(x=>x!==f));setNoDuty(old=>old.filter(x=>x!==f))}}/></td><td><input type="checkbox" aria-label={name(f)+" no duty"} checked={noDuty.includes(f)} disabled={disabled||!roster.includes(f)||present.has(f)&&!noDuty.includes(f)} onChange={e=>{setNoDuty(old=>e.target.checked?[...new Set([...old,f])]:old.filter(x=>x!==f));setExcused(old=>old.filter(x=>x!==f))}}/></td></tr>)}
+   <summary>{t("Review event roster & exceptions ({count})",{count:roster.length})}</summary>
+   <p>{t("Confirm the actual event-date roster, not today's roster. Remove players who were not eligible for this cycle.")}</p>
+   <label>{t("Find roster player")}<input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Nickname or FID")}/></label>
+   <div className="table-wrap"><table><thead><tr><th>{t("Player")}</th><th>{t("Event roster")}</th><th>{t("Excused")}</th><th>{t("No duty")}</th></tr></thead><tbody>
+    {rosterRows.map(f=><tr key={f}><td>{name(f)}<small className="table-subline">{homes[f]?homeName(homes[f]):t("Unknown home")}</small></td><td><input type="checkbox" aria-label={t("{player} in event roster",{player:name(f)})} checked={roster.includes(f)} disabled={disabled} onChange={e=>toggleRoster(f,e.target.checked)}/></td><td><input type="checkbox" aria-label={t("{player} excused",{player:name(f)})} checked={excused.includes(f)} disabled={disabled||!roster.includes(f)||present.has(f)&&!excused.includes(f)} onChange={e=>{setExcused(old=>e.target.checked?[...new Set([...old,f])]:old.filter(x=>x!==f));setNoDuty(old=>old.filter(x=>x!==f))}}/></td><td><input type="checkbox" aria-label={t("{player} no duty",{player:name(f)})} checked={noDuty.includes(f)} disabled={disabled||!roster.includes(f)||present.has(f)&&!noDuty.includes(f)} onChange={e=>{setNoDuty(old=>e.target.checked?[...new Set([...old,f])]:old.filter(x=>x!==f));setExcused(old=>old.filter(x=>x!==f))}}/></td></tr>)}
    </tbody></table></div>
-   <p>Would be absent: {ordered(summary.absent).map(name).join(", ")||"None"}</p>
+   <p>{t("Would be absent: {players}",{players:ordered(summary.absent).map(name).join(", ")||t("None")})}</p>
   </details>}
-  {summary.excluded.length>0&&<details><summary>Non-primary recorded participants ({summary.excluded.length})</summary><p>{ordered(summary.excluded).map(f=>name(f)+" · "+homeName(homes[f])).join(", ")}</p></details>}
-  {rawIssues&&<p role="alert">{rawIssues}</p>}
-  {!!changedHomes.length&&<div role="alert"><p>Historical home evidence changed for {changedHomes.map(name).join(", ")}.</p><button type="button" className="button button--secondary" disabled={disabled} onClick={()=>setReviewed(old=>Object.fromEntries(Object.entries(old).filter(([fid])=>!changedHomes.includes(fid))))}>Clear conflicting home overrides</button></div>}
-  {mode==="complete"&&issues.length>0&&<div className="notice notice--error" role="alert">{issues.map(issue=><p key={issue}>{issue}</p>)}</div>}
-  {!summary.present.size&&<p>Record actual participants before publication.</p>}
-  {hasUnsavedChanges&&<p role="status">Save the selected trap draft before publishing the cycle.</p>}
-  <p>{mode==="complete"?"By confirming, you attest the complete actual trap attendance and the reviewed event-date roster.":"By publishing, you attest the recorded participants and any explicitly reviewed historical homes."}</p>
-  <div className="manual-controls"><button type="button" className="button button--primary" disabled={disabled||!ready} onClick={publish}>{mode==="complete"?"Confirm & publish":"Publish recorded attendance"}</button></div>
+  {summary.excluded.length>0&&<details><summary>{t("Non-primary recorded participants ({count})",{count:summary.excluded.length})}</summary><p>{ordered(summary.excluded).map(f=>name(f)+" · "+homeName(homes[f])).join(", ")}</p></details>}
+  {rawIssues&&<p role="alert">{displayReview(rawIssues)}</p>}
+  {!!changedHomes.length&&<div role="alert"><p>{t("Historical home evidence changed for {players}.",{players:changedHomes.map(name).join(", ")})}</p><button type="button" className="button button--secondary" disabled={disabled} onClick={()=>setReviewed(old=>Object.fromEntries(Object.entries(old).filter(([fid])=>!changedHomes.includes(fid))))}>{t("Clear conflicting home overrides")}</button></div>}
+  {mode==="complete"&&issues.length>0&&<div className="notice notice--error" role="alert">{issues.map(issue=><p key={issue}>{displayReview(issue)}</p>)}</div>}
+  {!summary.present.size&&<p>{t("Record actual participants before publication.")}</p>}
+  {hasUnsavedChanges&&<p role="status">{t("Save the selected trap draft before publishing the cycle.")}</p>}
+  <p>{t(mode==="complete"?"By confirming, you attest the complete actual trap attendance and the reviewed event-date roster.":"By publishing, you attest the recorded participants and any explicitly reviewed historical homes.")}</p>
+  <div className="manual-controls"><button type="button" className="button button--primary" disabled={disabled||!ready} onClick={publish}>{t(mode==="complete"?"Confirm & publish":"Publish recorded attendance")}</button></div>
  </section>;
 }

@@ -1935,6 +1935,38 @@ test("draft autosave is revision checked, recoverable and never publishes",async
     await expect(points).toHaveValue("75");
     await expect(page.getByRole("button",{name:"Publish event",exact:true})).toBeDisabled();
     await expect(page.getByRole("button",{name:"Save draft",exact:true})).toBeDisabled();
+    // Switching the language while a real revision conflict is open must preserve local edits,
+    // the conflict itself, disabled publication, and the original persisted revision.
+    const mobile=testInfo.project.name.startsWith("mobile");
+    const language=page.locator(".language-switcher select");
+    if(mobile)await page.getByRole("button",{name:"Open navigation",exact:true}).click();
+    await language.selectOption("ru");
+    await expect(page.locator("html")).toHaveAttribute("lang","ru");
+    if(mobile)await page.getByRole("button",{name:"Закрыть меню",exact:true}).first().click();
+    await expect(page.getByLabel("Roster Scout Очки",{exact:true})).toHaveValue("75");
+    await expect(page.getByRole("status",{name:"Статус сохранения черновика"})).toContainText("Конфликт — требуется перезагрузка");
+    await expect(page.getByRole("button",{name:"Опубликовать событие",exact:true})).toBeDisabled();
+    await expect(page.getByRole("button",{name:"Сохранить черновик",exact:true})).toBeDisabled();
+    await expect(page.getByRole("columnheader",{name:"Выполнено",exact:true})).toBeVisible();
+    await expect(page.getByLabel("Roster Scout Выполнено",{exact:true})).toBeVisible();
+    await expect(page.getByRole("columnheader",{name:"Completed",exact:true})).toHaveCount(0);
+    if(mobile){
+      await expect(page.locator(".sidebar--open")).toHaveCount(0);
+      await expect(page.locator(".sidebar-scrim")).toHaveCount(0);
+    }
+    await page.getByRole("status",{name:"Статус сохранения черновика"}).scrollIntoViewIfNeeded();
+    await page.screenshot({path:testInfo.outputPath("ru-autosave-conflict.png"),animations:"disabled"});
+    const afterSwitch=await (await page.request.get(eroot+"/editor")).json();
+    expect(afterSwitch.status).toBe("draft");
+    expect(afterSwitch.sessions[0].revision).toBe(saved.sessions[0].revision+1);
+    expect(afterSwitch.sessions[0].rows[0].metrics.points).toBe(150);
+    if(mobile)await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
+    await language.selectOption("en");
+    await expect(page.locator("html")).toHaveAttribute("lang","en");
+    if(mobile)await page.getByRole("button",{name:"Close navigation",exact:true}).first().click();
+    await expect(points).toHaveValue("75");
+    await expect(status).toContainText("Conflict");
+
     await page.screenshot({path:testInfo.outputPath("autosave-conflict.png")});
     const actual=await (await page.request.get(eroot+"/editor")).json();
     expect(actual.sessions[0].rows[0].metrics.points).toBe(150);
@@ -1974,12 +2006,25 @@ test("named officer and analyst sign in with scoped permissions",async({page,bro
   await expect(page.getByRole("heading",{name:"Officer accounts",exact:true})).toBeVisible();
   await expect(page.getByLabel("Personal username")).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
-  await page.getByLabel("Personal username").fill(username);
-  await page.getByLabel("Account group").selectOption(group.id);
-  await page.getByLabel("Temporary password").fill(accountPassword);
-  const created=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/admin/accounts"));
-  await page.getByRole("button",{name:"Create account",exact:true}).click();
-  const result=await created;
+  // Wait for the actual group and account data before filling controlled fields.
+  await expect(page.getByLabel("Account group").locator("option").filter({hasText:group.name})).toHaveCount(1);
+  await expect(page.getByLabel("Personal accounts").or(page.getByText("No personal accounts yet.",{exact:true}))).toBeVisible();
+  const accountForm=page.locator("form").filter({has:page.getByRole("button",{name:"Create account",exact:true})});
+  const usernameInput=accountForm.getByLabel("Personal username");
+  const passwordInput=accountForm.getByLabel("Temporary password");
+  const groupInput=accountForm.getByLabel("Account group");
+  await usernameInput.fill(username);
+  await groupInput.selectOption(group.id);
+  await passwordInput.fill(accountPassword);
+  await expect(usernameInput).toHaveValue(username);
+  await expect(groupInput).toHaveValue(group.id);
+  await expect(passwordInput).toHaveValue(accountPassword);
+  // Report native validation failure instead of silently waiting for a request that never fires.
+  expect(await accountForm.evaluate((form:HTMLFormElement)=>Array.from(form.elements).filter((el):el is HTMLInputElement|HTMLSelectElement=>el instanceof HTMLInputElement||el instanceof HTMLSelectElement).filter(el=>!el.validity.valid).map(el=>({type:el.type,message:el.validationMessage})))).toEqual([]);
+  const [result]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/admin/accounts")),
+    accountForm.getByRole("button",{name:"Create account",exact:true}).click()
+  ]);
   expect(result.status(),await result.text()).toBe(201);
   const account=await result.json();
   const context=await browser.newContext({baseURL:testInfo.project.use.baseURL,viewport:page.viewportSize()??undefined});
@@ -2031,4 +2076,118 @@ test("named officer and analyst sign in with scoped permissions",async({page,bro
     await readContext.close();
     expect((await page.request.post("/api/v1/admin/accounts/"+analystAccount.id+"/disable",{headers:{"X-CSRF-Token":csrf}})).status()).toBe(200);
   }
+});
+
+// Language preference is a UI-only setting. Exercise the real login form and
+// sidebar without touching persisted records or resetting the English tests.
+test("portal language switches without discarding input and persists across login and reload",async({page},testInfo)=>{
+ const password=process.env.E2E_ADMIN_PASSWORD;
+ if(!password)throw new Error("E2E admin password required");
+ const languageChunks:string[]=[];
+ page.on("request",request=>{if(/\/assets\/ru-pack-[^/]+\.js(?:\?|$)/.test(request.url()))languageChunks.push(request.url())});
+ await page.goto("/login");
+ const language=page.locator(".language-switcher select");
+ await language.selectOption("en");
+ const username=page.getByLabel("Username (personal account)");
+ await username.fill("keep-my-input");
+ expect(languageChunks).toEqual([]);
+ await page.getByLabel("Password",{exact:true}).fill(password);
+ await language.selectOption("ru");
+ await expect(page.getByRole("heading",{name:"Войти",exact:true})).toBeVisible();
+ await expect(page.locator("html")).toHaveAttribute("lang","ru");
+ expect(languageChunks.length).toBeGreaterThan(0);
+ await expect(page.getByLabel("Имя пользователя (личный аккаунт)")).toHaveValue("keep-my-input");
+ await expect(page.getByLabel("Пароль",{exact:true})).toHaveValue(password);
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+ await page.getByLabel("Имя пользователя (личный аккаунт)").fill("");
+ await page.getByRole("button",{name:"Войти",exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Оперативный обзор",exact:true})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+ await page.screenshot({path:testInfo.outputPath("ru-overview-viewport.png")});
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
+ await expect(page.getByRole("navigation",{name:"Основное меню"})).toContainText("Календарь");
+ await page.getByRole("navigation",{name:"Основное меню"}).getByRole("button",{name:"Календарь",exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Календарь событий",exact:true})).toBeVisible();
+ await page.reload();
+ await expect(page.locator("html")).toHaveAttribute("lang","ru");
+ await expect(page.getByRole("heading",{name:"Календарь событий",exact:true})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+ await page.getByRole("button",{name:"Неделя",exact:true}).click();
+ await expect(page.locator(".calendar-weekdays span")).toHaveText(["Пн","Вт","Ср","Чт","Пт","Сб","Вс"]);
+ await page.screenshot({path:testInfo.outputPath("ru-calendar-viewport.png"),animations:"disabled"});
+ await page.getByRole("button",{name:"Дополнительные параметры календаря",exact:true}).click();
+ await page.getByRole("button",{name:"Каталог игровых событий",exact:true}).click();
+ const catalog=page.getByRole("region",{name:"Каталог игровых событий"});
+ await catalog.getByLabel("Найти игровое событие").fill("Усмирение зверей");
+ const matched=catalog.getByRole("button",{name:/Усмирение зверей/});
+ await expect(matched).toHaveCount(1);
+ await matched.click();
+ await expect(catalog).toContainText("Название из справочника сообщества");
+ await expect(catalog).toContainText("Defeat Nearby Beasts");
+ await page.screenshot({path:testInfo.outputPath("ru-catalog-viewport.png")});
+ await catalog.getByLabel("Найти игровое событие").fill("Defeat Nearby Beasts");
+ await expect(matched).toHaveCount(1);
+ await catalog.getByLabel("Найти игровое событие").fill("City Development");
+ const provisional=catalog.getByRole("button",{name:/Развитие города/});
+ await expect(provisional).toHaveCount(1);
+ await provisional.click();
+ await expect(provisional.locator("strong")).toHaveAttribute("lang","ru");
+ await expect(catalog).toContainText("Предварительное название согласовано для портала");
+ await expect(catalog).toContainText("City Development");
+ await catalog.getByLabel("Найти игровое событие").fill("Героический рейд");
+ const heroRally=catalog.getByRole("button",{name:/Героический рейд/});
+ await expect(heroRally).toHaveCount(1);
+ await heroRally.click();
+ await expect(catalog).not.toContainText("Предварительное название согласовано для портала");
+ await catalog.getByLabel("Найти игровое событие").fill("Hero Rally");
+ await expect(heroRally).toHaveCount(1);
+ await catalog.getByRole("button",{name:"Закрыть каталог",exact:true}).click();
+ // The schedule editor must preserve canonical choices and unsaved form data
+ // through the same language switch, not just static catalog filters.
+ await page.getByRole("button",{name:"Добавить событие",exact:true}).click();
+ const schedule=page.locator(".calendar-page .calendar-editor");
+ await expect(schedule).toHaveCount(1);
+ await expect(schedule.getByRole("button",{name:"Сохранить расписание",exact:true})).toBeDisabled();
+ await schedule.getByRole("button",{name:"Дополнительно: одна ловушка",exact:true}).click();
+ await schedule.getByRole("button",{name:"Дополнительные настройки",exact:true}).click();
+ await schedule.getByLabel("Стадия (необязательно)",{exact:true}).fill("keep-schedule-phase");
+ const originalType=await schedule.getByRole("combobox",{name:"Тип события",exact:true}).inputValue();
+ expect(originalType).toBe("bear:batch");
+ await expect(schedule.getByRole("heading",{name:"Добавить событие",exact:true})).toBeVisible();
+ await expect(schedule.getByRole("button",{name:"Скрыть дополнительные настройки",exact:true})).toBeVisible();
+ await expect(schedule.getByText("Каждые 47,5 часа · 30 минут",{exact:true})).toBeVisible();
+ await expect(schedule.getByText("47,5 часа — время восстановления, а не выбранное альянсом расписание.",{exact:true})).toBeVisible();
+ await page.screenshot({path:testInfo.outputPath("ru-schedule-viewport.png"),animations:"disabled"});
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
+ await language.selectOption("en");
+ await expect(page.getByRole("heading",{name:"Event Calendar",exact:true})).toBeVisible();
+ await expect(page.locator("html")).toHaveAttribute("lang","en");
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Close navigation",exact:true}).first().click();
+ await expect(schedule.getByLabel("Phase (optional)",{exact:true})).toHaveValue("keep-schedule-phase");
+ await expect(schedule.getByRole("combobox",{name:"Event type",exact:true})).toHaveValue(originalType);
+ await expect(schedule.getByRole("button",{name:"Hide advanced settings",exact:true})).toBeVisible();
+ // Restore the original input before closing. Do not write a calendar record.
+ await schedule.getByLabel("Phase (optional)",{exact:true}).fill("");
+ const discard=(dialog:Dialog)=>{void (dialog.type()==="confirm"?dialog.accept():dialog.dismiss())};
+ page.on("dialog",discard);
+ try{await schedule.getByRole("button",{name:"Close editor",exact:true}).click()}finally{page.off("dialog",discard)}
+ await expect(schedule).toHaveCount(0);
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Open navigation",exact:true}).click();
+ // Exercise a live filter outside the login screen, preserving the entered value.
+ await page.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Rankings",exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Rankings",exact:true})).toBeVisible();
+ await page.getByPlaceholder("Nickname or ID",{exact:true}).fill("keep-ranking-filter");
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Open navigation",exact:true}).click();
+ await language.selectOption("ru");
+ await expect(page.locator("html")).toHaveAttribute("lang","ru");
+ await expect(page.getByRole("heading",{name:"Рейтинги",exact:true})).toBeVisible();
+ await expect(page.locator(".rankings-filter-panel input")).toHaveValue("keep-ranking-filter");
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Закрыть меню",exact:true}).first().click();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+ await expect(page.locator(".sidebar--open")).toHaveCount(0);
+ await page.screenshot({path:testInfo.outputPath("ru-rankings-viewport.png"),animations:"disabled"});
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
+ await language.selectOption("en");
+ await expect(page.getByRole("heading",{name:"Rankings",exact:true})).toBeVisible();
+ await expect(page.getByPlaceholder("Nickname or ID",{exact:true})).toHaveValue("keep-ranking-filter");
 });

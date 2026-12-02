@@ -1,3 +1,4 @@
+import {getLocale,setLocale} from "./i18n";
 import {expect,it} from "vitest";
 import {buildChatReport,chatLength,splitChatReport,validReportRange} from "./chatReport";
 import type {AnalyticsReport,Counts} from "./analytics";
@@ -92,4 +93,13 @@ it("uses all selected Canyon players as the attendance denominator, including un
  const unknown={...canyon,attendance:counts(45,11,1)};
  expect(buildChatReport({...fixture,events:[event("c","canyon","2026-11-30",unknown)]},"compact")).toContain("Attended: 45/57 (78.9%)");
  expect(buildChatReport({...fixture,events:[event("c","canyon","2026-11-30",{...canyon,attendance:undefined})]},"compact")).toContain("Attended: N/A");
+});
+
+it("does not translate or change the game-chat payload with the portal locale",async()=>{
+ const original=getLocale();
+ try{
+  await setLocale("en");const english=buildChatReport(fixture,"detailed");
+  await setLocale("ru");expect(buildChatReport(fixture,"detailed")).toBe(english);
+  expect(splitChatReport(english).every(message=>chatLength(message)<=512)).toBe(true);
+ }finally{await setLocale(original)}
 });

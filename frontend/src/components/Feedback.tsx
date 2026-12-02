@@ -1,3 +1,6 @@
+import {displayError} from "../lib/i18n/errors";
+import {translateLabel} from "../lib/i18n";
+import {t} from "../lib/i18n";
 import { AlertTriangle, Database } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -5,7 +8,7 @@ export function LoadingState({ label = "Loading records" }: { label?: string }) 
   return (
     <div className="loading-state" role="status">
       <span className="loading-state__line" />
-      <span>{label}</span>
+      <span>{translateLabel(label)}</span>
     </div>
   );
 }
@@ -15,8 +18,8 @@ export function ErrorState({ message, action }: { message: string; action?: Reac
     <div className="error-state" role="alert">
       <AlertTriangle size={20} />
       <div>
-        <strong>Unable to load this view</strong>
-        <p>{message}</p>
+        <strong>{t("Unable to load this view")}</strong>
+        <p>{displayError(message)}</p>
         {action}
       </div>
     </div>
@@ -37,8 +40,8 @@ export function EmptyState({
   return (
     <div className={`empty-state${compact ? " empty-state--compact" : ""}`}>
       <Database aria-hidden="true" />
-      <strong>{title}</strong>
-      <p>{description}</p>
+      <strong>{translateLabel(title)}</strong>
+      <p>{translateLabel(description)}</p>
       {action}
     </div>
   );

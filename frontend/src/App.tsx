@@ -1,3 +1,5 @@
+import {useLocale} from "./lib/i18n";
+import {t} from "./lib/i18n";
 import { useEffect, type ReactNode } from "react";
 import { AppShell } from "./components/AppShell";
 import { LoadingState } from "./components/Feedback";
@@ -23,11 +25,12 @@ function Protected({ children, adminOnly=false,ownerOnly=false,personalOnly=fals
   const { authenticated, loading, canEdit,canManage,role } = useAuth();
   const denied=adminOnly&&!canEdit||ownerOnly&&!canManage||personalOnly&&role!=="officer"&&role!=="analyst";
   useEffect(() => { if (!loading && !authenticated) navigate("/login"); else if(!loading&&denied)navigate("/"); }, [authenticated, loading, denied]);
-  if (loading || !authenticated || denied) return <div className="page"><LoadingState label="Verifying access" /></div>;
+  if (loading || !authenticated || denied) return <div className="page"><LoadingState label={t("Verifying access")} /></div>;
   return children;
 }
 
 export default function App() {
+  useLocale(); // Re-render the existing route tree; never key it by language.
   const { path, search } = useLocation();
   const { loading } = useAuth();
   useEffect(() => {
@@ -39,7 +42,7 @@ export default function App() {
     document.addEventListener("click", click);
     return () => document.removeEventListener("click", click);
   }, []);
-  if (loading) return <div className="boot-screen"><LoadingState label="Establishing secure session" /></div>;
+  if (loading) return <div className="boot-screen"><LoadingState label={t("Establishing secure session")} /></div>;
   if (path === "/login") return <LoginPage />;
   let content: ReactNode;
   if (path === "/") content = <Protected><OverviewPage /></Protected>;

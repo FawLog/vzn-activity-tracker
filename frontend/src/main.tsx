@@ -1,3 +1,4 @@
+import {initializeLocale} from "./lib/i18n";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -21,8 +22,8 @@ function SessionWorkspace(){
   return <GroupProvider key={role??"anonymous"}><App/></GroupProvider>;
 }
 
-createRoot(document.getElementById("root")!).render(
+void initializeLocale().then(()=>createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AuthProvider><SessionWorkspace/></AuthProvider>
   </StrictMode>,
-);
+));

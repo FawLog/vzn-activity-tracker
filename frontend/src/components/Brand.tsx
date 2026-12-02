@@ -1,3 +1,4 @@
+import {t} from "../lib/i18n";
 export function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <a className={`brand${compact ? " brand--compact" : ""}`} href="/" data-nav>
@@ -6,8 +7,8 @@ export function Brand({ compact = false }: { compact?: boolean }) {
       </svg>
       <span className="brand__copy">
         <strong>VZN //</strong>
-        <span>Arctic Intelligence</span>
-        {!compact && <small>Alliance Intelligence Platform</small>}
+        <span>{t("Arctic Intelligence")}</span>
+        {!compact && <small>{t("Alliance Intelligence Platform")}</small>}
       </span>
     </a>
   );

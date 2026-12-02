@@ -1,3 +1,6 @@
+import {t,getLocale} from "../lib/i18n";
+import {displayError} from "../lib/i18n/errors";
+import {gameCatalogText} from "../lib/i18n/game-catalog-text";
 import {useActionDialog} from "../lib/action-dialog";
 import {useRef,useState} from "react";
 import {api} from "../lib/api";
@@ -17,7 +20,7 @@ export function FollowScheduleDetails({groupId,row,writable,onStopped}:{groupId:
     catch(e){setError(e instanceof Error?e.message:"Unable to stop following");}
     finally{lock.current=false;setBusy(false);}
   }
-  return <section aria-label="Parent schedule"><p>Follows {row.follow_parent_label}. Change dates in the parent schedule; this event updates automatically.</p>
-    {writable&&row.follow_active&&<button type="button" className="button button--quiet" disabled={busy} onClick={()=>void stop()}>Stop following</button>}
-    {error&&<p role="alert">{error}</p>}</section>;
+  return <section aria-label={t("Parent schedule")}><p>{t("Follows {parent}. Change dates in the parent schedule; this event updates automatically.",{parent:gameCatalogText(row.follow_parent_label??"",getLocale())})}</p>
+    {writable&&row.follow_active&&<button type="button" className="button button--quiet" disabled={busy} onClick={()=>void stop()}>{t("Stop following")}</button>}
+    {error&&<p role="alert">{displayError(error)}</p>}</section>;
 }

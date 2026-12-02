@@ -1,3 +1,6 @@
+import {gameCatalogText} from "./i18n/game-catalog-text";
+import {getLocale,translateLabel,plural,type Locale} from "./i18n";
+import {gameTitle,gameSearchTitles} from "./i18n/game-terms";
 import type { EventDetailsData } from "./event-rewards";
 import { catalog, catalogVersion, stateTimeline } from "virtual:wos-event-catalog";
 
@@ -47,24 +50,26 @@ export function gameEventForCalendar(type:string):GameEventSummary|undefined {
   const id=type.startsWith("game:")?type.slice(5):calendarIds[type];
   return id?byId.get(id):undefined;
 }
+export function gameEventTitle(event:GameEventSummary,locale:Locale=getLocale()):string{return gameTitle(event.id,event.name,locale)}
 export function searchGameEvents(query:string,category:string="all"):GameEventSummary[]{
   const term=query.trim().toLowerCase();
-  return gameEvents.filter(e=>(category==="all"||e.category===category)&&(!term||e.name.toLowerCase().includes(term)||e.id.includes(term)));
+  return gameEvents.filter(e=>(category==="all"||e.category===category)&&(!term||gameSearchTitles(e.id,e.name).some(name=>name.toLowerCase().includes(term))||e.id.includes(term)));
 }
 export function repeatLabel(rule?:RepeatRule):string{
-  if(!rule)return "Repeat rule unavailable";
-  if(rule.kind==="none")return "One-time event";
-  if(rule.kind==="weekly")return "Weekly · "+rule.weekdays.join(", ");
+  if(!rule)return translateLabel("Repeat rule unavailable");
+  if(rule.kind==="none")return translateLabel("One-time event");
+  if(rule.kind==="weekly")return translateLabel("Weekly")+" · "+rule.weekdays.map(day=>getLocale()==="ru"?translateLabel(day[0].toUpperCase()+day.slice(1)):day).join(", ");
+  if(getLocale()==="ru"){const forms={hours:{one:"час",few:"часа",many:"часов",other:"часа"},days:{one:"день",few:"дня",many:"дней",other:"дня"},weeks:{one:"неделю",few:"недели",many:"недель",other:"недели"},months:{one:"месяц",few:"месяца",many:"месяцев",other:"месяца"}};return translateLabel("Every {n} {unit}",{n:rule.every.toLocaleString("ru"),unit:plural(rule.every,forms[rule.unit])})}
   return "Every "+rule.every+" "+(rule.every===1?rule.unit.slice(0,-1):rule.unit);
 }
 
 export const extraCalendarEvents=gameEvents.filter(e=>!Object.values(calendarIds).includes(e.id));
 
 export function eventRepeatLabel(event:GameEventSummary):string{
-  if(event.scheduleDependency)return "Follows "+event.scheduleDependency.label+(event.schedule?.repeat?" · "+repeatLabel(event.schedule.repeat):"");
+  if(event.scheduleDependency)return translateLabel("Follows")+" "+gameCatalogText(event.scheduleDependency.label,getLocale())+(event.schedule?.repeat?" · "+repeatLabel(event.schedule.repeat):"");
   if(event.schedule?.repeat)return repeatLabel(event.schedule.repeat);
-  if(event.frequency)return event.frequency;
-  return "Repeat rule unavailable — set manually";
+  if(event.frequency)return gameCatalogText(event.frequency,getLocale());
+  return translateLabel("Repeat rule unavailable — set manually");
 }
 export function followType(type:string):boolean{
   return gameEventForCalendar(type)?.scheduleDependency?.follow===true;

@@ -1,3 +1,7 @@
+import {displayError} from "../lib/i18n/errors";
+import {creationEventLabel} from "../lib/calendar-event-options";
+import {translateLabel} from "../lib/i18n";
+import {t} from "../lib/i18n";
 import {useRef,useState,type FormEvent} from "react";
 import {Plus,Trash2} from "lucide-react";
 import {api} from "../lib/api";
@@ -40,35 +44,35 @@ export function BearScheduleEditor({groupId,alliances,preferred,day,onClose,onSa
     }catch(e){setError(e instanceof Error?e.message:"Unable to save Bear schedule");}
     finally{lock.current=false;setBusy(false);}
   }
-  return <section className="data-panel calendar-editor" aria-label="Schedule editor">
-    <h2>Bear Trap schedule</h2>
-    <p>Set the first cycle once. All traps share a cycle, and future dates are calculated automatically.</p>
+  return <section className="data-panel calendar-editor" aria-label={t("Schedule editor")}>
+    <h2>{t("Bear Trap schedule")}</h2>
+    <p>{t("Set the first cycle once. All traps share a cycle, and future dates are calculated automatically.")}</p>
     <form onSubmit={save}>
       <fieldset disabled={busy} className="calendar-editor-fields">
-        <label>Event type<select value="bear:batch" onChange={e=>onEvent(e.target.value)}>
-          {creationEventOptions.map(([v,name])=><option key={v} value={v}>{name}</option>)}
+        <label>{t("Event type")}<select aria-label={t("Event type")} value="bear:batch" onChange={e=>onEvent(e.target.value)}>
+          {creationEventOptions.map(([v,name])=><option key={v} value={v}>{creationEventLabel(v,name)}</option>)}
         </select></label>
-        <button type="button" className="button button--quiet" onClick={()=>onEvent("bear_trap")}>Advanced: single trap</button>
-        <label>First cycle date (UTC)<input required type="date" min={utcDay()} max="2099-12-31" value={date} onChange={e=>setDate(e.target.value)}/></label>
-        <label>Repeat every (hours)<input required type="number" min={47.5} max={168} step="any" value={hours} onChange={e=>setHours(Number(e.target.value))}/></label>
+        <button type="button" className="button button--quiet" onClick={()=>onEvent("bear_trap")}>{t("Advanced: single trap")}</button>
+        <label>{t("First cycle date (UTC)")}<input required type="date" min={utcDay()} max="2099-12-31" value={date} onChange={e=>setDate(e.target.value)}/></label>
+        <label>{t("Repeat every (hours)")}<input required type="number" min={47.5} max={168} step="any" value={hours} onChange={e=>setHours(Number(e.target.value))}/></label>
       </fieldset>
       <fieldset className="bear-trap-list" disabled={busy}>
         {slots.map((slot,i)=><div className="bear-trap-slot" key={slot.id}>
-          <div className="bear-trap-heading"><strong>Trap {i+1}</strong>{slots.length>1&&<button type="button" className="icon-button" aria-label={"Remove trap "+(i+1)} onClick={()=>setSlots(old=>old.filter(s=>s.id!==slot.id))}><Trash2 size={16}/></button>}</div>
-          <label>Alliance<select aria-label={"Trap "+(i+1)+" alliance"} value={slot.alliance_id} onChange={e=>patch(slot.id,{alliance_id:e.target.value})}>{active.map(a=><option key={a.id} value={a.id}>{a.tag} · #{a.state_id}</option>)}</select></label>
-          <label>Time (UTC)<input aria-label={"Trap "+(i+1)+" time (UTC)"} required type="time" value={slot.time} onChange={e=>patch(slot.id,{time:e.target.value})}/></label>
-          <label className="calendar-checkbox"><input aria-label={"Trap "+(i+1)+" next day"} type="checkbox" checked={slot.nextDay} onChange={e=>patch(slot.id,{nextDay:e.target.checked})}/>Next UTC day</label>
+          <div className="bear-trap-heading"><strong>{t("Trap {number}",{number:i+1})}</strong>{slots.length>1&&<button type="button" className="icon-button" aria-label={t("Remove trap {number}",{number:i+1})} onClick={()=>setSlots(old=>old.filter(s=>s.id!==slot.id))}><Trash2 size={16}/></button>}</div>
+          <label>{t("Alliance")}<select aria-label={t("Trap {number} alliance",{number:i+1})} value={slot.alliance_id} onChange={e=>patch(slot.id,{alliance_id:e.target.value})}>{active.map(a=><option key={a.id} value={a.id}>{a.tag} · #{a.state_id}</option>)}</select></label>
+          <label>{t("Time (UTC)")}<input aria-label={t("Trap {number} time (UTC)",{number:i+1})} required type="time" value={slot.time} onChange={e=>patch(slot.id,{time:e.target.value})}/></label>
+          <label className="calendar-checkbox"><input aria-label={t("Trap {number} next day",{number:i+1})} type="checkbox" checked={slot.nextDay} onChange={e=>patch(slot.id,{nextDay:e.target.checked})}/>{t("Next UTC day")}</label>
         </div>)}
-        <button type="button" className="button button--quiet" disabled={slots.length>=30} onClick={()=>setSlots(old=>[...old,{id:nextId.current++,alliance_id:owner,time:"",nextDay:false}])}><Plus size={16}/>Add another trap</button>
-        <label className="calendar-checkbox"><input type="checkbox" checked={rolling} onChange={e=>setRolling(e.target.checked)}/>Automatically maintain schedule</label>
+        <button type="button" className="button button--quiet" disabled={slots.length>=30} onClick={()=>setSlots(old=>[...old,{id:nextId.current++,alliance_id:owner,time:"",nextDay:false}])}><Plus size={16}/>{t("Add another trap")}</button>
+        <label className="calendar-checkbox"><input type="checkbox" checked={rolling} onChange={e=>setRolling(e.target.checked)}/>{t("Automatically maintain schedule")}</label>
       </fieldset>
-      <p className="muted">Each trap lasts 30 minutes. {rolling?"The first 60-day schedule is created immediately and extended automatically.":"Four cycles will be scheduled without automatic renewal."} To change an existing series, use Edit schedule on a calendar entry.</p>
-      {plan?<div className="calendar-series-preview"><h3>Schedule preview</h3><p>{plan.count} cycles · {slots.length} trap{slots.length===1?"":"s"} per cycle. First dates confirmed by you; future dates estimated.</p>
-        <ul>{plan.cycles.map(c=><li key={c.date}><strong>Cycle {c.date}</strong><ul>{c.traps.map(t=><li key={t.number}>Trap {t.number} · {active.find(a=>a.id===t.alliance_id)?.tag??"Alliance"} · {t.start.slice(0,10)} {t.start.slice(11,16)} UTC</li>)}</ul></li>)}</ul>
-        <label className="calendar-checkbox"><input disabled={busy} type="checkbox" checked={reviewed===fingerprint} onChange={e=>setReviewed(e.target.checked?fingerprint:"")}/>I reviewed the trap times and repeat interval</label>
+      <p className="muted">{t("Each trap lasts 30 minutes.")} {t(rolling?"The first 60-day schedule is created immediately and extended automatically.":"Four cycles will be scheduled without automatic renewal.")} {t("To change an existing series, use Edit schedule on a calendar entry.")}</p>
+      {plan?<div className="calendar-series-preview"><h3>{t("Schedule preview")}</h3><p>{t(slots.length===1?"{cycles} cycles · {traps} trap per cycle. First dates confirmed by you; future dates estimated.":"{cycles} cycles · {traps} traps per cycle. First dates confirmed by you; future dates estimated.",{cycles:plan.count,traps:slots.length})}</p>
+        <ul>{plan.cycles.map(c=><li key={c.date}><strong>{t("Cycle {date}",{date:c.date})}</strong><ul>{c.traps.map(t=><li key={t.number}>Trap {t.number} · {active.find(a=>a.id===t.alliance_id)?.tag??"Alliance"} · {t.start.slice(0,10)} {t.start.slice(11,16)} UTC</li>)}</ul></li>)}</ul>
+        <label className="calendar-checkbox"><input disabled={busy} type="checkbox" checked={reviewed===fingerprint} onChange={e=>setReviewed(e.target.checked?fingerprint:"")}/>{t("I reviewed the trap times and repeat interval")}</label>
       </div>:<p>{validation}</p>}
-      {error&&<p role="alert">{error}</p>}
-      <div className="calendar-controls"><button className="button button--primary" disabled={busy||!plan||reviewed!==fingerprint} type="submit">{busy?"Saving…":"Save schedule"}</button><button type="button" className="button button--quiet" disabled={busy} onClick={()=>{if(allowNavigation())onClose();}}>Close editor</button></div>
+      {error&&<p role="alert">{displayError(error)}</p>}
+      <div className="calendar-controls"><button className="button button--primary" disabled={busy||!plan||reviewed!==fingerprint} type="submit">{t(busy?"Saving…":"Save schedule")}</button><button type="button" className="button button--quiet" disabled={busy} onClick={()=>{if(allowNavigation())onClose();}}>{t("Close editor")}</button></div>
     </form>
   </section>;
 }

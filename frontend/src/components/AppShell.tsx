@@ -1,3 +1,6 @@
+import {LanguageSwitcher} from "./LanguageSwitcher";
+import {translateLabel} from "../lib/i18n";
+import {t} from "../lib/i18n";
 import {
   BarChart3,
   Activity,
@@ -72,13 +75,13 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
       <aside className={`sidebar${mobileOpen ? " sidebar--open" : ""}`}>
         <div className="sidebar__mobile-head">
           <Brand />
-          <button className="icon-button" onClick={() => setMobileOpen(false)} aria-label="Close navigation">
+          <button className="icon-button" onClick={() => setMobileOpen(false)} aria-label={t("Close navigation")}>
             <X size={20} />
           </button>
         </div>
         <div className="sidebar__brand"><Brand /></div>
         <div className="sidebar__rule" />
-        <nav aria-label="Primary navigation">
+        <nav aria-label={t("Primary navigation")}>
           {navItems.filter(item=>item.href==="/groups"?canManage:item.href==="/admin"?canEdit:item.href==="/account"?role==="officer"||role==="analyst":true).map(({ href, label, icon: Icon }) => {
             const selected = href === "/" ? path === "/" : path.startsWith(href);
             return (
@@ -88,46 +91,47 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
                 onClick={() => selectNav(href)}
               >
                 <Icon size={19} strokeWidth={1.8} />
-                <span>{label}</span>
+                <span>{translateLabel(label)}</span>
               </button>
             );
           })}
         </nav>
+        <LanguageSwitcher/>
         <div className="sidebar__context">
           <span className="context-mark">WOS</span>
-          <span><strong>Whiteout Survival</strong><small>Alliance workspace</small></span>
+          <span><strong>Whiteout Survival</strong><small>{t("Alliance workspace")}</small></span>
         </div>
       </aside>
-      {mobileOpen && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
+      {mobileOpen && <button className="sidebar-scrim" aria-label={t("Close navigation")} onClick={() => setMobileOpen(false)} />}
 
       <div className="workspace">
         <header className="topbar">
-          <button className="icon-button topbar__menu" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
+          <button className="icon-button topbar__menu" onClick={() => setMobileOpen(true)} aria-label={t("Open navigation")}>
             <Menu size={21} />
           </button>
           <div className="topbar__mobile-brand"><Brand compact /></div>
           {authenticated ? (
             <div className="topbar__workspace-tools">
               {selectedGroup ? <>
-                {groups.length>1 ? <label className="context-select"><span>Group</span><select disabled={loading} value={selectedGroup.id} onChange={(event) => selectGroup(event.target.value)} aria-label="Current group">{groups.map((group) => <option key={group.id} value={group.id}>{group.name}{group.status === "archived" ? " · archived" : ""}</option>)}</select></label> : <span className="topbar__managed-workspace" aria-label="Managed workspace">{primaryAlliance?.name??selectedGroup.name}{selectedGroup.status==="archived"?" · archived":""}</span>}
-              </> : <span className="topbar__setup">Set up a group to begin</span>}
-              <form className="global-search" onSubmit={submitSearch} role="search"><Search size={18} /><input ref={searchRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search players by ID or nickname" aria-label="Search players" /><kbd>/</kbd></form>
+                {groups.length>1 ? <label className="context-select"><span>{t("Group")}</span><select disabled={loading} value={selectedGroup.id} onChange={(event) => selectGroup(event.target.value)} aria-label={t("Current group")}>{groups.map((group) => <option key={group.id} value={group.id}>{group.name}{group.status === "archived" ? " · "+t("archived") : ""}</option>)}</select></label> : <span className="topbar__managed-workspace" aria-label={t("Managed workspace")}>{primaryAlliance?.name??selectedGroup.name}{selectedGroup.status==="archived"?" · "+t("archived"):""}</span>}
+              </> : <span className="topbar__setup">{t("Set up a group to begin")}</span>}
+              <form className="global-search" onSubmit={submitSearch} role="search"><Search size={18} /><input ref={searchRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("Search players by ID or nickname")} aria-label={t("Search players")} /><kbd>/</kbd></form>
             </div>
           ) : <div className="topbar__spacer" />}
           <div className="topbar__actions">
-            {(role==="member"||role==="analyst")&&<span className="member-access-label">Read-only</span>}
+            {(role==="member"||role==="analyst")&&<span className="member-access-label">{t("Read-only")}</span>}
             {authenticated ? (
-              <button className="utility-button" onClick={signOut}><LogOut size={17} />Sign out</button>
+              <button className="utility-button" onClick={signOut}><LogOut size={17} />{t("Sign out")}</button>
             ) : (
-              <button className="utility-button" onClick={() => navigate("/login")}><LogIn size={17} />Sign in</button>
+              <button className="utility-button" onClick={() => navigate("/login")}><LogIn size={17} />{t("Sign in")}</button>
             )}
           </div>
         </header>
         <main className="main-content">{path==="/calendar"||path==="/groups"||path==="/admin"||path.startsWith("/events/")||path.startsWith("/players/")?<Fragment key={selectedGroup?.id??""}>{children}</Fragment>:children}</main>
         <footer className="statusbar">
-          <span>Alliance workspace</span>
+          <span>{t("Alliance workspace")}</span>
           {authenticated && canManage && <ProductionVersion />}
-          <span className="statusbar__note">Verified records only · no inferred absences</span>
+          <span className="statusbar__note">{t("Verified records only · no inferred absences")}</span>
         </footer>
       </div>
     </div>

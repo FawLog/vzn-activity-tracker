@@ -24,3 +24,21 @@ export function displayFeedback(message:string,locale:Locale=getLocale()):string
  if(sync)return t(sync[1]==="Initial roster import"?"Initial roster import: {found} found, {added} added, {updated} updated.":"Sync complete: {found} found, {added} added, {updated} updated.",{found:sync[2],added:sync[3],updated:sync[4]},locale);
  return displayError(message,locale);
 }
+
+// Canonical review diagnostics are localized only at the display boundary.
+export function displayReview(message:string,locale:Locale=getLocale()):string{
+ if(locale==="en")return message;
+ const registration=/^(\d+)\/(\d+|—) main · (\d+)\/(\d+|—) substitutes$/.exec(message);
+ if(registration)return t("{main}/{expectedMain} main · {sub}/{expectedSub} substitutes",{main:registration[1],expectedMain:registration[2],sub:registration[3],expectedSub:registration[4]},locale);
+ const scores=/^(\d+) scores · (\d+) positive$/.exec(message);
+ if(scores)return t("{count} scores · {positive} positive",{count:scores[1],positive:scores[2]},locale);
+ const counts:readonly [RegExp,MessageKey][]=[[/^(\d+) results without registration$/,"{count} results without registration"],[/^(\d+) ranking rows missing points$/,"{count} ranking rows missing points"],[/^Complete all (\d+) positions in the reviewed ranking$/,"Complete all {count} positions in the reviewed ranking"],[/^(\d+) present without positive points$/,"{count} present without positive points"]];
+ for(const [pattern,key] of counts){const match=pattern.exec(message);if(match)return t(key,{count:match[1]},locale)}
+ const details:readonly MessageKey[]=["Record missing traps: {details}.","Resolve missing forecasts in Calendar: {details}.","Link and confirm scheduled traps in Calendar: {details}.","Resolve recorded sessions for cancelled traps: {details}.","Record participants for {details}.","Positive evidence conflicts with a recorded exception: {details}. Correct the session first.","Historical home changed for {details}. Reconcile the previous review."];
+ for(const key of details){const [prefix,suffix]=key.split("{details}");if(message.startsWith(prefix)&&message.endsWith(suffix)&&message.length>prefix.length+suffix.length){let value=message.slice(prefix.length,message.length-suffix.length);if(key.startsWith("Record missing traps:")||key.includes("in Calendar:")||key.startsWith("Resolve recorded sessions")||key.startsWith("Record participants for "))value=value.split(", ").map(label=>displayTrap(label,locale)).join(", ");return t(key,{details:value},locale)}}
+ return displayError(message,locale);
+}
+export function displayTrap(label:string,locale:Locale=getLocale()):string{
+ const match=/^Trap ([1-9]|[12][0-9]|30)$/.exec(label);
+ return match?t("Trap {number}",{number:match[1]},locale):label;
+}

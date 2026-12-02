@@ -1,4 +1,5 @@
 import {t} from "../lib/i18n";
+import {displayError} from "../lib/i18n/errors";
 import {useActionDialog} from "../lib/action-dialog";
 import {useEffect,useState} from "react";
 import {api} from "../lib/api";
@@ -24,7 +25,7 @@ export function CalendarEventWorkspace({groupId,eventId,sessionId,onRefresh,onEd
     finally{setBusy(false);onEditingChange(false);}
   }
   return <section className="calendar-workspace" aria-label={t("Calendar event workspace")}>
-    {error&&<p role="alert">{error}</p>}
+    {error&&<p role="alert">{displayError(error)}</p>}
     {!record&&!error&&<p>{t("Loading event workspace…")}</p>}
     {record&&supportsManualEditor(record.event_type)&&<>
       {record.status==="published"&&<button className="button button--secondary" disabled={busy} onClick={()=>void reopen()}>{t("Reopen for corrections")}</button>}

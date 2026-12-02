@@ -31,7 +31,7 @@ it("translates pinned reference descriptions for core events, preserving origina
  expect(gameCatalogText("Unreviewed source content","ru")).toBe("Unreviewed source content");
 });
 
-import {displayError,displayFeedback} from "./errors";
+import {displayError,displayFeedback,displayReview,displayTrap} from "./errors";
 it("localizes the server conflict only at the display boundary, retaining original player identity",()=>{
  const raw="Battle results without registration: legion_1: Alice (FID 12345). Check the original registration list and reconcile before publishing";
  expect(displayError(raw,"en")).toBe(raw);
@@ -98,4 +98,15 @@ it("localizes analytics evidence labels without changing eligibility counts or r
  expect(translateLabel("Unresolved historical membership",{},"ru")).toBe("Неустановленное историческое членство");
  expect(translateLabel("Unrecognized evidence diagnostic",{},"ru")).toBe("Unrecognized evidence diagnostic");
  expect(t("{event} trend",{event:"[VZN] Alpha"},"ru")).toBe("Динамика: [VZN] Alpha");
+});
+
+it("localizes publication review diagnostics without rewriting names or evidence",()=>{
+ const raw="3/30 main · 2/10 substitutes";
+ expect(displayReview(raw,"en")).toBe(raw);
+ expect(displayReview(raw,"ru")).toBe("Основные: 3/30 · запасные: 2/10");
+ expect(displayReview("Record missing traps: Trap 1, Trap 3.","ru")).toBe("Запишите недостающие ловушки: Ловушка 1, Ловушка 3.");
+ expect(displayReview("Positive evidence conflicts with a recorded exception: Trap 1, Alice. Correct the session first.","ru")).toBe("Подтверждённое участие противоречит записанному исключению: Trap 1, Alice. Сначала исправьте сессию.");
+ expect(displayTrap("Trap 31","ru")).toBe("Trap 31");
+ expect(displayReview("Unknown review diagnostic","ru")).toBe("Unknown review diagnostic");
+ expect(t("No usable rows or report in: {files}. Remove or replace these screenshots before importing.",{files:"[VZN] Alpha.png"},"ru")).toContain("[VZN] Alpha.png");
 });

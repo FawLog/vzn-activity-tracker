@@ -42,13 +42,15 @@ const ru:Readonly<Record<string,ItemTerm>>={
   "enhancement-xp-component-10": {
     "name": "Компонент усиления опыта (10 очков)",
     "aliases": [
-      "10 Enhancement XP Component"
+      "10 Enhancement XP Component",
+      "Enhancement XP Component (10)"
     ]
   },
   "enhancement-xp-component-100": {
     "name": "Компонент усиления опыта (100 очков)",
     "aliases": [
-      "100 Enhancement XP Component"
+      "100 Enhancement XP Component",
+      "Enhancement XP Component (100)"
     ]
   },
   "lucky-hero-gear-chest": {

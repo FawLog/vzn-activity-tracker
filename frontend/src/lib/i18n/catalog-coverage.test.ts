@@ -28,14 +28,16 @@ it("inventories unique source variants across the pinned catalog without mutatio
  const audit=catalogCoverage(gameEvents,"ru");
  expect(audit.summary.event.total).toBe(65);
  expect(audit.summary.event.translated).toBeGreaterThanOrEqual(36);
- expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(244);
- expect(audit.summary.text.translated).toBeGreaterThanOrEqual(1430);
+ expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(285);
+ expect(audit.summary.text.translated).toBeGreaterThanOrEqual(1677);
  expect(audit.missing.length).toBeGreaterThan(0);
  expect(audit.entries.some(t=>t.kind==="reward"&&t.id==="meat"&&t.source==="100K Meat (Secured)")).toBe(true);
  expect(new Set(audit.entries.map(t=>JSON.stringify([t.kind,t.id??"",t.source]))).size).toBe(audit.entries.length);
  expect(catalogCoverage(gameEvents,"en").missing).toEqual([]);
  expect(JSON.stringify(gameEvents)).toBe(original);
  console.info("Catalog i18n coverage "+catalogVersion+" "+JSON.stringify(audit.summary));
+ // Compact residual inventory is useful in ordinary CI logs, without changing CI configuration.
+ for(const term of audit.missing)console.info("Catalog i18n missing "+JSON.stringify({kind:term.kind,id:term.id,source:term.source,events:term.events}));
  if((globalThis as typeof globalThis & {process?:{env?:Record<string,string|undefined>}}).process?.env?.VZN_I18N_AUDIT==="1")console.info(JSON.stringify(audit.missing,null,2));
 });
 
@@ -84,7 +86,11 @@ it("preserves league rewards, returning-player thresholds and source fallbacks",
  expect(gameCatalogText("Gather Resources: 15,000,000","ru")).toBe("Сбор ресурсов: 15 000 000");
  expect(gameCatalogText("Gather Resources: 15,000,001","ru")).toBe("Gather Resources: 15,000,001");
  expect(gameCatalogText("Gather Resources: 15,000,000","en")).toBe("Gather Resources: 15,000,000");
- expect(gameRewardName({itemId:"enhancement-xp-component-10",name:"Enhancement XP Component (10)"},"ru")).toBe("Компонент опыта усиления (10)");
- expect(gameRewardName({itemId:"enhancement-xp-component-100",name:"Enhancement XP Component (100)"},"ru")).toBe("Компонент опыта усиления (100)");
+ expect(gameRewardName({itemId:"enhancement-xp-component-10",name:"Enhancement XP Component (10)"},"ru")).toBe("Компонент усиления опыта (10 очков)");
+ expect(gameRewardName({itemId:"enhancement-xp-component-10",name:"10 Enhancement XP Component"},"ru")).toBe("Компонент усиления опыта (10 очков)");
+ expect(gameRewardName({itemId:"enhancement-xp-component-10",name:"Enhancement XP Component (10)"},"en")).toBe("Enhancement XP Component (10)");
+ expect(gameRewardName({itemId:"enhancement-xp-component-100",name:"Enhancement XP Component (100)"},"ru")).toBe("Компонент усиления опыта (100 очков)");
+ expect(gameRewardName({itemId:"enhancement-xp-component-100",name:"100 Enhancement XP Component"},"ru")).toBe("Компонент усиления опыта (100 очков)");
+ expect(gameRewardName({itemId:"enhancement-xp-component-100",name:"Enhancement XP Component (100)"},"en")).toBe("Enhancement XP Component (100)");
  expect(gameRewardName({itemId:"enhancement-xp-component-10",name:"Enhancement XP Component (11)"},"ru")).toBe("Enhancement XP Component (11)");
 });

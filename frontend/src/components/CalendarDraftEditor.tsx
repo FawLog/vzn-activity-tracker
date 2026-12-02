@@ -1,4 +1,5 @@
-import {t} from "../lib/i18n";
+import {displayError} from "../lib/i18n/errors";
+import {t,translateLabel} from "../lib/i18n";
 import { useNavigationGuard } from "../lib/navigation-guard";
 import {useState,useRef} from "react";
 import {api,type CalendarEventLinkState} from "../lib/api";
@@ -33,16 +34,16 @@ export function CalendarDraftEditor({groupId,row,data,onCreated}:{groupId:string
   if(row.confidence!=="confirmed")return <p>{t("Confirm the schedule before creating a draft record.")}</p>;
   if(session&&row.precision!=="minute")return <p>{t("Set the exact UTC session time before creating a draft session.")}</p>;
   if(!session&&(data.linked||choices.length))return null;
-  if(data.truncated)return <p>Too many matching records; review Events before creating a draft.</p>;
+  if(data.truncated)return <p>{t("Too many matching records; review Events before creating a draft.")}</p>;
   return <details><summary>{t("Create draft from calendar")}</summary>
-    <p>Uses the saved alliance and UTC schedule. Creates a draft only, with no participants or results.{session?" Confirm the manually chosen session identity.":""}</p>
+    <p>{t("Uses the saved alliance and UTC schedule. Creates a draft only, with no participants or results.")}{session?t(" Confirm the manually chosen session identity."):""}</p>
     <fieldset disabled={busy} className="calendar-editor-fields">
       {bear&&<><label>{t("Group Bear cycle date (UTC)")}<input type="date" value={cycle} onChange={e=>{setCycle(e.target.value);setCycles(null);setEventId("");setReview(false);}}/></label><button type="button" className="button button--quiet" disabled={!cycle} onClick={()=>void lookup()}>{t("Check Bear cycle")}</button></>}
-      {(!bear||cycles?.date===cycle)&&<>{existing.length?<label>{t("Existing draft event")}<select value={eventId} disabled={!!data.linked} onChange={e=>{setEventId(e.target.value);setReview(false);}}><option value="">{t("Choose existing record")}</option>{existing.map(e=><option key={e.id} value={e.id} disabled={e.status!=="draft"}>{e.occurred_on} · {e.status} · {e.id.slice(0,12)}</option>)}</select></label>:<p>{t("No event on the selected cycle date. A new draft will be created.")}</p>}
-      {session&&<label>{bear?"Unique trap identifier within group cycle":"Legion"}<select value={key} onChange={e=>{setKey(e.target.value);setReview(false);}}><option value="">{t("Choose explicitly")}</option>{Array.from({length:bear?30:2},(_,i)=><option key={i} value={(bear?"trap_":"legion_")+(i+1)}>{bear?"Trap ":"Legion "}{i+1}</option>)}</select></label>}
+      {(!bear||cycles?.date===cycle)&&<>{existing.length?<label>{t("Existing draft event")}<select value={eventId} disabled={!!data.linked} onChange={e=>{setEventId(e.target.value);setReview(false);}}><option value="">{t("Choose existing record")}</option>{existing.map(e=><option key={e.id} value={e.id} disabled={e.status!=="draft"}>{e.occurred_on} · {translateLabel(e.status)} · {e.id.slice(0,12)}</option>)}</select></label>:<p>{t("No event on the selected cycle date. A new draft will be created.")}</p>}
+      {session&&<label>{t(bear?"Unique trap identifier within group cycle":"Legion")}<select value={key} onChange={e=>{setKey(e.target.value);setReview(false);}}><option value="">{t("Choose explicitly")}</option>{Array.from({length:bear?30:2},(_,i)=><option key={i} value={(bear?"trap_":"legion_")+(i+1)}>{bear?t("Trap {number}",{number:i+1}):t(i===0?"Legion 1":"Legion 2")}</option>)}</select></label>}
       {session&&<label className="calendar-checkbox"><input type="checkbox" checked={review} onChange={e=>setReview(e.target.checked)}/>{t("I reviewed the owner, date and session identity")}</label>}</>}
     </fieldset>
-    {error&&<p role="alert">{error}</p>}
+    {error&&<p role="alert">{displayError(error)}</p>}
     <button type="button" className="button button--primary" disabled={busy||!canCreate} onClick={()=>void save()}>{t("Create linked draft")}</button>
   </details>;
 }

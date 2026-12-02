@@ -22,6 +22,11 @@ export function displayFeedback(message:string,locale:Locale=getLocale()):string
  if(locale==="en")return message;
  const sync=/^(Initial roster import|Sync complete): (\d+) found, (\d+) added, (\d+) updated\.$/.exec(message);
  if(sync)return t(sync[1]==="Initial roster import"?"Initial roster import: {found} found, {added} added, {updated} updated.":"Sync complete: {found} found, {added} added, {updated} updated.",{found:sync[2],added:sync[3],updated:sync[4]},locale);
+ const imported=/^Imported (\d+) players into draft\. Review before publishing\.$/.exec(message);
+ if(imported)return t("Imported {count} players into draft. Review before publishing.",{count:imported[1]},locale);
+ const saved=/^Imported (\d+) players and saved draft\. (Registration saved\. Confirm both legions together at publication\.|Review before publishing\.)$/.exec(message);
+ if(saved)return t("Imported {count} players and saved draft. ",{count:saved[1]},locale)+translateLabel(saved[2],{},locale);
+ for(const prefix of ["Imported Canyon battle summary and saved draft. ","Imported Foundry battle summary and saved draft. "] as const){if(message.startsWith(prefix)){const suffix=message.slice(prefix.length);if(suffix==="Review before publishing."||suffix==="Registration saved. Confirm both legions together at publication.")return t(prefix,{},locale)+translateLabel(suffix,{},locale)}}
  return displayError(message,locale);
 }
 

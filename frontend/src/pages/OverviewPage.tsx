@@ -1,4 +1,5 @@
 import {t,translateLabel} from "../lib/i18n";
+import {displayElapsed} from "../lib/i18n/errors";
 import { useAuth } from "../lib/auth";
 import { EventIcon } from "../components/EventIcon";
 import { CheckCircle2, UserPlus, Shield, Users, ClipboardCheck, FileClock, CalendarDays, ArrowRight, CircleAlert } from "lucide-react";
@@ -65,11 +66,11 @@ export function OverviewPage() {
           <div><small>{t("Alliance · {tag}",{tag})}</small><strong>{alliance.external_name??selectedAlliance?.name??"—"}</strong><span>{t("State {state}",{state:alliance.state_id??"—"})}</span></div>
         </div>
         <div className="stats-grid">
-          <div className="alliance-power"><small>{t("Total power")}</small><strong>{alliance.power?.toLocaleString()??"—"}</strong>{alliance.power_change!=null&&interval&&<span className={"power-delta "+(alliance.power_change>0?"delta-up":alliance.power_change<0?"delta-down":"")} title={t("Change between the two latest distinct WhiteoutStats observations")}>{alliance.power_change>0?"+":""}{alliance.power_change.toLocaleString()} <small>{t("since previous sync · {interval}",{interval})}</small></span>}</div>
+          <div className="alliance-power"><small>{t("Total power")}</small><strong>{alliance.power?.toLocaleString()??"—"}</strong>{alliance.power_change!=null&&interval&&<span className={"power-delta "+(alliance.power_change>0?"delta-up":alliance.power_change<0?"delta-down":"")} title={t("Change between the two latest distinct WhiteoutStats observations")}>{alliance.power_change>0?"+":""}{alliance.power_change.toLocaleString()} <small>{t("since previous sync · {interval}",{interval:displayElapsed(interval)})}</small></span>}</div>
           <div className="alliance-members"><small title={t("Observed in-game roster; may include temporary visitors")}>{t("Members")}</small><strong>{alliance.member_count??"—"}</strong></div>
           <div className="alliance-state-rank"><small>{t("State power rank")}</small><strong>{alliance.power_rank?"#"+alliance.power_rank:"—"}</strong></div>
           <div className="alliance-leader"><small>{t("Leader")}</small><strong>{alliance.leader_name??"—"}</strong></div>
-          <div className="alliance-observation"><small>{t("Last observation")}</small><strong title={formatTimestamp(alliance.source_observed_at)}>{age?t("{age} ago",{age}):"—"}</strong><span>{formatTimestamp(alliance.source_observed_at)}</span></div>
+          <div className="alliance-observation"><small>{t("Last observation")}</small><strong title={formatTimestamp(alliance.source_observed_at)}>{age?t("{age} ago",{age:displayElapsed(age)}):"—"}</strong><span>{formatTimestamp(alliance.source_observed_at)}</span></div>
         </div></section> : selectedAlliance&&data ? <section className="data-panel"><EmptyState compact title={t("No alliance statistics yet")} description={t(canEdit?"Run WhiteoutStats Sync once configured; no external values are inferred.":"No external observation is available for this alliance.")}/></section> : null}
 
 

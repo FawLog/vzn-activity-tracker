@@ -2245,5 +2245,29 @@ export const ru = {
   "Group was not persisted": "Группа не сохранена",
   // Game title provenance and fallback.
   "Community title; check the name in the game client. English: {name}.": "Название из справочника сообщества; сверьте его с игровым клиентом. Английское название: {name}.",
-  "Russian title not verified; the original English name is retained.": "Русское название не подтверждено; сохранено исходное английское название."
+  "Russian title not verified; the original English name is retained.": "Русское название не подтверждено; сохранено исходное английское название.",
+  // Version diagnostics, elapsed times and linked schedule presentation.
+  "Checking…": "Проверка…",
+  "Status unavailable": "Статус недоступен",
+  "Update pending": "Ожидается обновление",
+  "CI running": "Проверки CI выполняются",
+  "CI failed": "Проверки CI не пройдены",
+  "Update required · CI unknown": "Требуется обновление · статус CI неизвестен",
+  "Production current · UI unknown": "Сервер обновлён · версия интерфейса неизвестна",
+  "Reload required": "Требуется обновить страницу",
+  "Up to date": "Актуальная версия",
+  "GitHub checked {date}": "GitHub проверен: {date}",
+  "Version unavailable": "Версия недоступна",
+  "<1m": "менее 1 мин",
+  "{count}m": "{count} мин",
+  "{count}h": "{count} ч",
+  " (est.)": " (прогноз)",
+  "Follows {parent}. Change dates in the parent schedule; this event updates automatically.": "Следует за событием {parent}. Изменяйте даты в родительском расписании; это событие обновляется автоматически.",
+  "Unable to stop following": "Не удалось остановить следование расписанию",
+  "Stop following?": "Остановить следование расписанию?",
+  "Stop following the parent? Past and already-started dates remain visible.": "Остановить следование родительскому расписанию? Прошедшие и уже начавшиеся события останутся видимыми.",
+  "Stop following the parent event? Past and already-started dates remain visible.": "Остановить следование родительскому событию? Прошедшие и уже начавшиеся события останутся видимыми.",
+  "parent event": "родительское событие",
+  "Unable to load schedule": "Не удалось загрузить расписание",
+  "{count} more in calendar": "Ещё событий в календаре: {count}"
 } as const;

@@ -31,7 +31,7 @@ it("translates pinned reference descriptions for core events, preserving origina
  expect(gameCatalogText("Unreviewed source content","ru")).toBe("Unreviewed source content");
 });
 
-import {displayError,displayFeedback,displayReview,displayTrap,displayOcrWarning,displayUpcomingTiming,displayAvatarFeedback,displayStageName,displayEventDay} from "./errors";
+import {displayError,displayFeedback,displayReview,displayTrap,displayOcrWarning,displayUpcomingTiming,displayAvatarFeedback,displayStageName,displayEventDay,displayElapsed,displayCalendarSession} from "./errors";
 it("localizes the server conflict only at the display boundary, retaining original player identity",()=>{
  const raw="Battle results without registration: legion_1: Alice (FID 12345). Check the original registration list and reconcile before publishing";
  expect(displayError(raw,"en")).toBe(raw);
@@ -175,4 +175,18 @@ it("keeps matched community translations separate from reference and original na
  expect(hasGameTitle("toString","ru")).toBe(false);
  expect(gameTitle("toString","Unknown title","ru")).toBe("Unknown title");
  expect(gameSearchTitles("toString","Unknown title")).toEqual(["Unknown title"]);
+});
+
+it("preserves observation units, calendar identities, and English version status",()=>{
+ expect(displayElapsed("<1m","ru")).toBe("менее 1 мин");
+ expect(displayElapsed("13m","ru")).toBe("13 мин");
+ expect(displayElapsed("24h","ru")).toBe("24 ч");
+ expect(displayElapsed("24h","en")).toBe("24h");
+ expect(displayElapsed("13d","ru")).toBe("13d");
+ expect(displayCalendarSession("trap_2","ru")).toBe("Ловушка 2");
+ expect(displayCalendarSession("trap_2","en")).toBe("trap 2");
+ expect(displayCalendarSession("legion_1","ru")).toBe("Легион 1");
+ expect(displayCalendarSession("legion_3","ru")).toBe("legion 3");
+ expect(translateLabel("CI failed",{},"ru")).toBe("Проверки CI не пройдены");
+ expect(translateLabel("CI failed",{},"en")).toBe("CI failed");
 });

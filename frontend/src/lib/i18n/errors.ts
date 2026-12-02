@@ -111,3 +111,19 @@ export function displayEventDay(message:string|null,locale:Locale=getLocale()):s
  const match=/^Day (\d+) of (\d+)$/.exec(message);
  return match?t("Day {day} of {total}",{day:match[1],total:match[2]},locale):message;
 }
+
+// Display the existing elapsed-time format without changing the observation timestamps.
+export function displayElapsed(message:string,locale:Locale=getLocale()):string{
+ if(locale==="en")return message;
+ if(message==="<1m")return t("<1m",{},locale);
+ const match=/^(\d+)(m|h)$/.exec(message);
+ return match?t(match[2]==="m"?"{count}m":"{count}h",{count:match[1]},locale):message;
+}
+// Calendar session identifiers remain canonical; only labels are localized.
+export function displayCalendarSession(key:string,locale:Locale=getLocale()):string{
+ const raw=key.replaceAll("_"," ");
+ if(locale==="en")return raw;
+ if(key==="legion_1"||key==="legion_2")return t(key==="legion_1"?"Legion 1":"Legion 2",{},locale);
+ const match=/^trap_([1-9]|[12][0-9]|30)$/.exec(key);
+ return match?t("Trap {number}",{number:match[1]},locale):raw;
+}

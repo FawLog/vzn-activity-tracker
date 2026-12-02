@@ -146,7 +146,7 @@ export function calendarEndValue(input:string,precision:CalendarOccurrence["prec
   return canonicalEnd(value,"minute")?value:input;
 }
 export function calendarEndLabel(value:string|null,precision:CalendarOccurrence["precision"]):string{
-  if(!value)return "End time not set";
+  if(!value)return t("End time not set");
   if(!canonicalEnd(value,precision))return value;
   const display=calendarEndInput(value,precision);
   return display+(precision==="date"?" 24:00 UTC":" UTC");

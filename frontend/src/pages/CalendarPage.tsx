@@ -1,5 +1,5 @@
 import {t,getLocale,translateLabel} from "../lib/i18n";
-import {displayEventDay,displayStageName} from "../lib/i18n/errors";
+import {displayEventDay,displayStageName,displayCalendarSession} from "../lib/i18n/errors";
 import { useAuth } from "../lib/auth";
 import { allowNavigation } from "../lib/navigation-guard";
 import { useEffect, useState } from "react";
@@ -138,9 +138,9 @@ export function CalendarPage(){
         {agenda.length?agenda.map(group=><section key={group.day} className={"calendar-day"+(group.day===utcDay(now)?" calendar-day--today":"")} aria-label={agendaHeading(group.day)}>
           <h3>{agendaHeading(group.day)}{group.day===utcDay(now)||group.day===addDays(utcDay(now),1)?" · "+formatDate(group.day):""}</h3>
           {group.items.map(row=>{
-            const dayNumber=group.day===utcDay(now)?eventDay(row,group.day):null;
-            const stage=group.day===utcDay(now)?stagesOn(row,group.day).map(s=>s.name).join(" / "):"";
-            const summary=[translateLabel(row.phase),dayNumber,stage?stage+" (est.)":null,agendaTime(row,group.day)].filter(Boolean).join(" · ");
+            const dayNumber=group.day===utcDay(now)?displayEventDay(eventDay(row,group.day)):null;
+            const stage=group.day===utcDay(now)?stagesOn(row,group.day).map(s=>displayStageName(s.name)).join(" / "):"";
+            const summary=[translateLabel(row.phase),dayNumber,stage?stage+t(" (est.)"):null,agendaTime(row,group.day)].filter(Boolean).join(" · ");
             return <button key={row.id} className={"calendar-entry calendar-entry--"+(row.schedule_status==="cancelled"?"cancelled":row.confidence)} title={status(row)} data-selected={selected?.id===row.id||undefined} disabled={workspaceBlocked} onClick={()=>openRow(row)}>
               <EventIcon eventType={row.event_type}/><span className="calendar-entry-copy"><strong>{eventName(row)}</strong>{summary&&<small>{summary}</small>}<small className="calendar-entry-status">{status(row)}</small></span>
             </button>;
@@ -151,7 +151,7 @@ export function CalendarPage(){
         return <section key={date} className={"calendar-day"+(view==="Month"&&date.slice(0,7)!==day.slice(0,7)?" calendar-day--outside":"")+(date===utcDay()?" calendar-day--today":"")} aria-label={formatDate(date)}>
           <h3>{view==="Month"?Number(date.slice(8)):weekday(date)+" "+formatDate(date)}</h3>
           {events.map(row=><button key={row.id} className={"calendar-entry calendar-entry--"+(row.schedule_status==="cancelled"?"cancelled":row.confidence)} title={status(row)} data-selected={selected?.id===row.id||undefined} disabled={workspaceBlocked} onClick={()=>{if(selected?.id===row.id)return;if(allowNavigation()){closeWorkspace();setDetail({groupId,row});}}}>
-            <EventIcon eventType={row.event_type}/><span className="calendar-entry-copy"><strong>{eventLabel(row.event_type)}</strong>{row.phase&&<span>{translateLabel(row.phase)}{row.cycle_id?" · "+t("Linked"):""}</span>}{row.follow_rule_id&&<small>{t("Follows")} {translateLabel(row.follow_parent_label??"")}</small>}{eventDay(row,date)&&<small className="calendar-day-number">{displayEventDay(eventDay(row,date))}</small>}{stagesOn(row,date).map(stage=><small className="calendar-stage-label" key={stage.id}>{displayStageName(stage.name??"")} · {t("Est.")}</small>)}<small>{calendarTime(row,date)}</small><small>{owner(row)}</small><small className="calendar-entry-status">{status(row)}</small>{row.entry_cycle_date&&<small>{t("Cycle")} {row.entry_cycle_date} · {row.entry_session_key?.replaceAll("_"," ")}</small>}{row.review&&<small>{t("Record: {publication} · {scope}",{publication:translateLabel(row.review.publication),scope:translateLabel(row.review.scope)})}</small>}</span>
+            <EventIcon eventType={row.event_type}/><span className="calendar-entry-copy"><strong>{eventLabel(row.event_type)}</strong>{row.phase&&<span>{translateLabel(row.phase)}{row.cycle_id?" · "+t("Linked"):""}</span>}{row.follow_rule_id&&<small>{t("Follows")} {translateLabel(row.follow_parent_label??"")}</small>}{eventDay(row,date)&&<small className="calendar-day-number">{displayEventDay(eventDay(row,date))}</small>}{stagesOn(row,date).map(stage=><small className="calendar-stage-label" key={stage.id}>{displayStageName(stage.name??"")} · {t("Est.")}</small>)}<small>{calendarTime(row,date)}</small><small>{owner(row)}</small><small className="calendar-entry-status">{status(row)}</small>{row.entry_cycle_date&&<small>{t("Cycle")} {row.entry_cycle_date} · {row.entry_session_key?displayCalendarSession(row.entry_session_key):""}</small>}{row.review&&<small>{t("Record: {publication} · {scope}",{publication:translateLabel(row.review.publication),scope:translateLabel(row.review.scope)})}</small>}</span>
           </button>)}
           {!events.length&&view!=="Month"&&<small className="calendar-empty">{t("No scheduled events")}</small>}
         </section>;
@@ -159,7 +159,7 @@ export function CalendarPage(){
     </section>)}
     {selected&&!sharedCard&&<section className="data-panel calendar-detail" aria-label={t("Schedule details")}>
       <div className="calendar-controls"><EventIcon eventType={selected.event_type}/><h2>{svsCycle?t("State of Power (SvS)"):eventLabel(selected.event_type)}</h2><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(allowNavigation())setDetail(null);}}>{t("Close details")}</button></div>
-      <p>{owner(selected)} · {status(selected)}{selected.phase?" · "+selected.phase:""}</p>
+      <p>{owner(selected)} · {status(selected)}{selected.phase?" · "+translateLabel(selected.phase):""}</p>
       <p>{formatDate(selected.starts_at)}{selected.precision==="minute"?" · "+calendarTime(selected,selected.starts_at.slice(0,10)):""}{selected.ends_at?" — until "+calendarEndLabel(selected.ends_at,selected.precision):""}</p>
       {canEdit&&selected.follow_rule_id?<FollowScheduleDetails key={selected.id} groupId={groupId} row={selected} writable={writable&&!workspaceBlocked} onStopped={()=>saved()}/>:writable&&<div className="calendar-controls"><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(!allowNavigation())return;setCycleEditor(null);setEditor({groupId,row:selected});setDetail(null);}}>{t("Edit schedule")}</button></div>}
       {canEdit&&selected.cycle_id&&<CycleDetails key={selected.id} groupId={groupId} cycleId={selected.cycle_id} writable={writable&&!workspaceBlocked} onChanged={saved} onSelect={row=>{if(row.id!==selected.id&&!workspaceBlocked&&allowNavigation()){closeWorkspace();setDetail({groupId,row});}}}/>}

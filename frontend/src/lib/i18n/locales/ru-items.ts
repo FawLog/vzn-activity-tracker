@@ -375,10 +375,46 @@ const ru:Readonly<Record<string,ItemTerm>>={
   "general-master-fragment": {"name":"Универсальный мастер-фрагмент","aliases":["General Master Fragment"]},
   "war-chariot": {"name":"Боевая колесница ур. 1","aliases":["Lv.1 War Chariot"]},
   "cannon": {"name":"Пушка ур. 1","aliases":["Lv.1 Cannon"]},
-  "warhymn-testament": {"name":"Завет боевой песни","aliases":["Warhymn Testament"]},
+  "warhymn-testament": {"name":"Боевой завет","aliases":["Warhymn Testament"]},
   "treasure-box": {"name":"Сундук сокровищ","aliases":["Treasure Box"]},
   "icefire-way": {"name":"Путь огнельда","aliases":["Icefire Way"]},
-  "pet-advancement-materials-custom-chest": {"name":"Сундук материалов развития питомцев на выбор","aliases":["Pet Advancement Materials Custom Chest"]}
+  "pet-advancement-materials-custom-chest": {"name":"Сундук материалов развития питомцев на выбор","aliases":["Pet Advancement Materials Custom Chest"]},
+  // Residual item variants from the projected catalog audit.
+  "crystallite-core": {"name":"Ядро кристаллита","aliases":["Crystallite Core"]},
+  "epic-expedition-skill-manual": {"name":"Эпическое руководство навыков экспедиции","aliases":["Epic Expedition Skill Manual"]},
+  "epic-exploration-skill-manual": {"name":"Эпическое руководство навыков исследования","aliases":["Epic Exploration Skill Manual"]},
+  "expedition": {"name":"Экспедиция","aliases":["Expedition"]}
+};
+// Decoration IDs are a separate namespace. Match the exact source level/variant.
+const decorationTerms:Readonly<Record<string,Readonly<Record<string,string>>>>={
+  "cannon": {
+    "Lv.1 Cannon": "Пушка ур. 1"
+  },
+  "harbor-of-hope": {
+    "Harbor of Hope": "Гавань надежды"
+  },
+  "hero-s-sanctun": {
+    "Hero's Sanctum": "Святилище героя",
+    "Hero's Sanctum Lv. 1": "Святилище героя ур. 1"
+  },
+  "icefire-way": {
+    "Icefire Way": "Путь огнельда"
+  },
+  "luminari-citadel": {
+    "Luminari Citadel": "Цитадель Люминари"
+  },
+  "skating-rink": {
+    "Skating Rink": "Каток"
+  },
+  "ski-resort": {
+    "Ski Resort": "Горнолыжный курорт"
+  },
+  "snowbuster-arena": {
+    "Snowbuster Arena": "Арена снегоуборщиков"
+  },
+  "war-chariot": {
+    "Lv.1 War Chariot": "Боевая колесница ур. 1"
+  }
 };
 const normalized=(value:string)=>value.trim().toLowerCase();
 const resources:Readonly<Record<string,[string,string,string]>>={
@@ -421,6 +457,11 @@ function speedupLabel(id:string,source:string):string|undefined{
  return name+" ("+n+(unit==="m"?" мин.":" ч.")+")";
 }
 export function rewardName(reward:Pick<Reward,"name"|"itemId"|"decorationId">):string|undefined{
+ const decorationId=reward.decorationId;
+ if(decorationId&&Object.hasOwn(decorationTerms,decorationId)){
+  const labels=decorationTerms[decorationId];
+  if(Object.hasOwn(labels,reward.name))return labels[reward.name];
+ }
  const id=reward.itemId;
  if(!id)return;
  if(Object.hasOwn(ru,id)){

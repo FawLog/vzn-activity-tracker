@@ -26,19 +26,22 @@ it("translates by ID and accepted wording without losing pack variants or changi
 it("inventories unique source variants across the pinned catalog without mutation",()=>{
  const original=JSON.stringify(gameEvents);
  const audit=catalogCoverage(gameEvents,"ru");
- expect(audit.summary.event.total).toBe(65);
- expect(audit.summary.event.translated).toBeGreaterThanOrEqual(36);
- expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(285);
- expect(audit.summary.text.translated).toBeGreaterThanOrEqual(1677);
- expect(audit.missing.length).toBeGreaterThan(0);
- expect(audit.entries.some(t=>t.kind==="reward"&&t.id==="meat"&&t.source==="100K Meat (Secured)")).toBe(true);
- expect(new Set(audit.entries.map(t=>JSON.stringify([t.kind,t.id??"",t.source]))).size).toBe(audit.entries.length);
- expect(catalogCoverage(gameEvents,"en").missing).toEqual([]);
- expect(JSON.stringify(gameEvents)).toBe(original);
  console.info("Catalog i18n coverage "+catalogVersion+" "+JSON.stringify(audit.summary));
  // Compact residual inventory is useful in ordinary CI logs, without changing CI configuration.
  for(const term of audit.missing)console.info("Catalog i18n missing "+JSON.stringify({kind:term.kind,id:term.id,source:term.source,events:term.events}));
  if((globalThis as typeof globalThis & {process?:{env?:Record<string,string|undefined>}}).process?.env?.VZN_I18N_AUDIT==="1")console.info(JSON.stringify(audit.missing,null,2));
+ expect(audit.summary.event.total).toBe(65);
+ expect(audit.summary.event.translated).toBeGreaterThanOrEqual(36);
+ expect(audit.summary.reward.translated).toBe(302);
+ expect(audit.summary.text.translated).toBe(1730);
+ expect(audit.missing.filter(term=>term.kind!=="event"),"untranslated catalog reference text or reward variant").toEqual([]);
+ // Unverified event names remain canonical English until terminology review.
+ expect(audit.summary.event.translated).toBeGreaterThanOrEqual(36);
+ expect(audit.entries.some(t=>t.kind==="reward"&&t.id==="meat"&&t.source==="100K Meat (Secured)")).toBe(true);
+ expect(new Set(audit.entries.map(t=>JSON.stringify([t.kind,t.id??"",t.source]))).size).toBe(audit.entries.length);
+ expect(catalogCoverage(gameEvents,"en").missing).toEqual([]);
+ expect(JSON.stringify(gameEvents)).toBe(original);
+
 });
 
 it("preserves exact catalog thresholds, time and reward variants in Russian",()=>{
@@ -93,4 +96,16 @@ it("preserves league rewards, returning-player thresholds and source fallbacks",
  expect(gameRewardName({itemId:"enhancement-xp-component-100",name:"100 Enhancement XP Component"},"ru")).toBe("Компонент усиления опыта (100 очков)");
  expect(gameRewardName({itemId:"enhancement-xp-component-100",name:"Enhancement XP Component (100)"},"en")).toBe("Enhancement XP Component (100)");
  expect(gameRewardName({itemId:"enhancement-xp-component-10",name:"Enhancement XP Component (11)"},"ru")).toBe("Enhancement XP Component (11)");
+});
+
+it("localizes decoration namespace and exact level variants without changing unknown levels",()=>{
+ expect(gameRewardName({decorationId:"hero-s-sanctun",name:"Hero's Sanctum"},"ru")).toBe("Святилище героя");
+ expect(gameRewardName({decorationId:"hero-s-sanctun",name:"Hero's Sanctum Lv. 1"},"ru")).toBe("Святилище героя ур. 1");
+ expect(gameRewardName({decorationId:"hero-s-sanctun",name:"Hero's Sanctum Lv. 2"},"ru")).toBe("Hero's Sanctum Lv. 2");
+ expect(gameRewardName({decorationId:"hero-s-sanctun",name:"Hero's Sanctum Lv. 1"},"en")).toBe("Hero's Sanctum Lv. 1");
+ expect(gameRewardName({decorationId:"cannon",name:"Lv.1 Cannon"},"ru")).toBe("Пушка ур. 1");
+ expect(gameRewardName({decorationId:"cannon",name:"Lv.2 Cannon"},"ru")).toBe("Lv.2 Cannon");
+ expect(gameRewardName({name:"Hero XP"},"ru")).toBe("Опыт героя");
+ expect(gameRewardName({itemId:"warhymn-testament",name:"Warhymn Testament"},"ru")).toBe("Боевой завет");
+ expect(gameCatalogText("Warhymn Testaments","ru")).toBe("Боевые заветы");
 });

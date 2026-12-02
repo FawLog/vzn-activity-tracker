@@ -37,9 +37,9 @@ export function MembershipEditor({groupId,fid,alliances,onChanged}:{groupId:stri
  return <section className="data-panel" aria-label={t("Membership management")}>
   <SectionHeader title={t("Membership management")} description={(data.nickname??fid)+" · "+fid}/>
   <div className="history-list"><div><strong>{t("Home: {name}",{name:data.home_name??(data.status==="archived"?t("Outside tracked alliances"):t("Unknown"))})}</strong><span>{t(data.manual_home?"Officer-confirmed · automatic home changes paused":"Automatic observation policy")}</span></div>
-  <div><strong>{t("Observed: {name}",{name:data.latest_observation?.alliance_name??t("Unknown")})}</strong><span>{data.latest_observation?formatTimestamp(data.latest_observation.observed_at):t("No confirmed observation")}</span></div>
+  <div><strong>{t("Last known: {name}",{name:data.latest_observation?.alliance_name??t("Unknown")})}</strong><span>{data.latest_observation?formatTimestamp(data.latest_observation.observed_at):t("No confirmed observation")}</span></div>
   {data.missing&&<div><strong>{t("Missing from complete primary roster")}</strong><span>{t("Since {since} · checked {checked}",{since:formatTimestamp(data.missing.since),checked:formatTimestamp(data.missing.last_checked)})}</span></div>}</div>
-  {data.reasons.length>0&&<p>{data.reasons.join(" · ")}</p>}
+  {data.reasons.length>0&&<p>{data.reasons.map(reason=>translateLabel(reason)).join(" · ")}</p>}
   {data.can_change?<form onSubmit={submit} className="manual-review">
    <label className="select-control"><span>{t("Decision")}</span><select aria-label={t("Membership decision")} value={action} disabled={busy} onChange={e=>{setAction(e.target.value as MembershipAction);setTarget("");setInterval("");setConfirmed(false)}}>
     <option value="change">{t("Confirm departure / transfer / return")}</option><option value="temporary" disabled={!data.home_alliance_id||!data.reasons.length}>{t("Confirm temporary visit / keep home")}</option><option value="correct" disabled={!closed.length}>{t("Correct closed historical interval")}</option><option value="resume" disabled={!data.manual_home||!data.home_alliance_id||data.status!=="active"}>{t("Resume automatic transitions")}</option>
@@ -65,7 +65,7 @@ export function MembershipReview({groupId,alliances,onChanged}:{groupId:string;a
  useEffect(()=>{let active=true;setError("");api.membershipReview(groupId).then(r=>{if(active)setItems(r.items)}).catch(e=>{if(active)setError(message(e))});return()=>{active=false}},[groupId,reload]);
  return <section className="data-panel" aria-label={t("Membership review")}>
   <details><summary>{t("Membership review")} {items?"("+items.length+")":""}</summary>
-  <p>{t("Review missing or conflicting observations. Absence from a roster alone never confirms departure.")}</p>
+  <p>{t("Review missing or conflicting observations. Automatic departure requires fresh complete rosters of every tracked active alliance more than 48 hours apart.")}</p>
   <button className="button button--quiet" onClick={()=>setReload(n=>n+1)}>{t("Refresh review")}</button>
   {error?<ErrorState message={error}/>:!items?<LoadingState label={t("Loading membership review")}/>:!items.length?<p>{t("No unresolved membership signals.")}</p>:<div className="history-list">{items.map(r=><div key={r.fid}><button className="table-link" onClick={()=>setSelected(r.fid)}>{r.nickname??r.fid}</button><span>{r.home_name??t("Outside / unknown")} · {r.reasons.map(reason=>translateLabel(reason)).join(" · ")}</span></div>)}</div>}
   {selected&&<><button className="button button--quiet" onClick={()=>setSelected(null)}>{t("Close membership editor")}</button><MembershipEditor key={groupId+":"+selected} groupId={groupId} fid={selected} alliances={alliances} onChanged={()=>{setReload(n=>n+1);onChanged()}}/></>}

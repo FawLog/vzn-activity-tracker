@@ -393,9 +393,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect.poll(() => page.locator(".profile-avatar img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(page.locator(".profile-stats > div")).toHaveCount(7);
   const profileStats=page.locator(".profile-stats");
-  await expect(profileStats.locator("small")).toHaveText(["Power","Kills","Furnace","Alliance rank","State","Home alliance","Observed alliance"]);
+  await expect(profileStats.locator("small")).toHaveText(["Power","Kills","Furnace","Alliance rank","State","Home alliance","Last known alliance"]);
   await expect(profileStats.locator(":scope > div").filter({has:page.getByText("Home alliance",{exact:true})}).locator("strong")).toHaveText("ValiantZenith");
-  await expect(profileStats.locator(":scope > div").filter({has:page.getByText("Observed alliance",{exact:true})}).locator("strong")).toHaveText("Academy");
+  await expect(profileStats.locator(":scope > div").filter({has:page.getByText("Last known alliance",{exact:true})}).locator("strong")).toHaveText("Academy");
   await expect(page.locator(".profile-identity p")).toHaveText("ValiantZenith");
   await expect(page.locator(".app-shell.players-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
   await expect(page.locator(".profile-header")).toHaveCSS("border-radius","16px");

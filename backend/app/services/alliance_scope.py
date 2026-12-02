@@ -25,7 +25,7 @@ def history_day_sql(alias, day):
 
 
 def history_home(row):
-    if row['alliance_id'] is None and row['source_type']=='manual' and row['source_transition_id'] is not None:
+    if row['alliance_id'] is None and row['source_type'] in ('manual','transition_rule') and row['source_transition_id'] is not None:
         return OUTSIDE_HOME
     return row['alliance_id']
 
@@ -109,7 +109,7 @@ def managed_roster_condition(mode: str, primary_alliance_id: str) -> tuple[str, 
               SELECT 1 FROM player_primary_alliance_history h
               WHERE h.group_id = pgp.group_id AND h.player_fid = pgp.player_fid
                 AND ((h.alliance_id IS NOT NULL AND h.alliance_id <> e.alliance_id)
-                  OR (h.alliance_id IS NULL AND h.source_type='manual' AND h.source_transition_id IS NOT NULL))
+                  OR (h.alliance_id IS NULL AND h.source_type IN ('manual','transition_rule') AND h.source_transition_id IS NOT NULL))
                 AND {history_day_sql("h", "e.occurred_on")}
           )
           AND NOT EXISTS (

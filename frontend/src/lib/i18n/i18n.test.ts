@@ -59,3 +59,9 @@ it("covers every pinned event description in Russian without altering the Englis
  expect(gameEvents).toHaveLength(65);
  for(const event of gameEvents){expect(gameCatalogText(event.description,"en"),event.id).toBe(event.description);expect(gameCatalogText(event.description,"ru"),event.id).not.toBe(event.description)}
 });
+
+it("does not confuse different event IDs with similar enigma themes",()=>{
+ expect(gameTitle("frosty-fortune-skin-event","Frosty Fortune","ru")).toBe("Морозное сокровище");
+ expect(gameTitle("vault-of-enigma","Vault of Enigma","ru")).toBe("Vault of Enigma");
+ expect(gameTitle("vision-of-dawn","Vision of Dawn","ru")).toBe("Блики зари");
+});

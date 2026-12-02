@@ -1125,5 +1125,15 @@ export const ru = {
   "{shown} of {total} matching active members · {start} — {end} UTC": "Активные участники: {shown} из {total} · {start} — {end} UTC",
   "Scrollable overall ranking": "Прокручиваемый общий рейтинг",
   "Loading language…": "Загрузка языка…",
-  "Could not load the language. Reload the page and try again.": "Не удалось загрузить язык. Перезагрузите страницу и попробуйте ещё раз."
+  "Could not load the language. Reload the page and try again.": "Не удалось загрузить язык. Перезагрузите страницу и попробуйте ещё раз.",
+  "minutes": "мин.",
+  "hours": "ч.",
+  "days": "дн.",
+  "monday": "понедельник",
+  "tuesday": "вторник",
+  "wednesday": "среда",
+  "thursday": "четверг",
+  "friday": "пятница",
+  "saturday": "суббота",
+  "sunday": "воскресенье"
 } as const;

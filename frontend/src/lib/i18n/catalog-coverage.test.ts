@@ -13,8 +13,11 @@ it("translates by ID and accepted wording without losing pack variants or changi
  expect(gameRewardName({itemId:"meat",name:"100K Meat (Secured)"},"ru")).toBe("100 тыс. мяса (защищённые)");
  expect(gameRewardName({itemId:"meat",name:"Meat (10k)"},"ru")).toBe("10 тыс. мяса");
  expect(gameRewardName({itemId:"meat",name:"Unknown special Meat pack"},"ru")).toBe("Unknown special Meat pack");
- expect(gameRewardName({itemId:"mythic-general-hero-shard",name:"Hero of the Season Shard"},"ru")).toBe("Hero of the Season Shard");
- expect(gameRewardName({itemId:"lv-3-custom-resource-chest",name:"Lv. 3 Custom Secured Resource Chest"},"ru")).toBe("Lv. 3 Custom Secured Resource Chest");
+ expect(gameRewardName({itemId:"mythic-general-hero-shard",name:"Hero of the Season Shard"},"ru")).toBe("Фрагмент героя сезона");
+ expect(gameRewardName({itemId:"mythic-general-hero-shard",name:"Unknown season shard variant"},"ru")).toBe("Unknown season shard variant");
+ expect(gameRewardName({itemId:"lv-3-custom-resource-chest",name:"Lv. 3 Custom Secured Resource Chest"},"ru")).toBe("Сундук защищённых ресурсов на выбор ур. 3");
+ expect(gameRewardName({itemId:"mithril",name:"Mithril"},"ru")).toBe("Мифрил");
+ expect(gameRewardName({itemId:"meat",name:"Resource Supply Chest"},"ru")).toBe("Сундук припасов");
  expect(gameRewardName({itemId:"speedup-research-5m",name:"5-minute research speedup"},"ru")).toBe("Ускорение исследований (5 мин.)");
  expect(gameRewardName({itemId:"speedup-research-5m",name:"1h Research Speedup"},"ru")).toBe("1h Research Speedup");
 });

@@ -180,7 +180,7 @@ const ru:Readonly<Record<string,ItemTerm>>={
     ]
   },
   "truck-voucher": {
-    "name": "Купон грузовика",
+    "name": "Ваучер грузовика",
     "aliases": [
       "Truck Voucher"
     ]
@@ -227,6 +227,111 @@ const ru:Readonly<Record<string,ItemTerm>>={
     "aliases": [
       "Lv.3 Custom Resource Chest",
       "Lv. 3 Custom Resource Chest"
+    ]
+  },
+  "match-stake": {
+    "name": "Ставка на матч",
+    "aliases": [
+      "Match Stake"
+    ]
+  },
+  "champion-stake": {
+    "name": "Ставка на чемпиона",
+    "aliases": [
+      "Champion Stake"
+    ]
+  },
+  "lv-1-custom-resource-chest": {
+    "name": "Персональный ящик с ресурсами ур. 1",
+    "aliases": [
+      "Lv.1 Custom Resource Chest",
+      "Lv. 1 Custom Resource Chest"
+    ]
+  },
+  "adventure-coin": {
+    "name": "Монета приключений",
+    "aliases": [
+      "Adventure Coin",
+      "Adventure Coins"
+    ]
+  },
+  "chief-gear-materials-chest": {
+    "name": "Сундук материалов снаряжения губернатора",
+    "aliases": [
+      "Chief Gear Materials Chest"
+    ]
+  },
+  "chief-gear-variety-chest": {
+    "name": "Сундук с разными материалами снаряжения губернатора",
+    "aliases": [
+      "Chief Gear Variety Chest"
+    ]
+  },
+  "pickaxe": {
+    "name": "Кирка",
+    "aliases": [
+      "Pickaxe",
+      "Pickaxes"
+    ]
+  },
+  "mithril": {
+    "name": "Мифрил",
+    "aliases": [
+      "Mithril"
+    ]
+  },
+  "gina-shard": {
+    "name": "Фрагмент Джины",
+    "aliases": [
+      "Gina Shard"
+    ]
+  },
+  "horn-of-the-cryptid": {
+    "name": "Рог криптида",
+    "aliases": [
+      "Horn of the Cryptid"
+    ]
+  },
+  "splendid-labyrinth-treasure": {
+    "name": "Великолепное сокровище лабиринта",
+    "aliases": [
+      "Splendid Labyrinth Treasure"
+    ]
+  },
+  "labyrinth-treasure": {
+    "name": "Сокровище лабиринта",
+    "aliases": [
+      "Labyrinth Treasure"
+    ]
+  },
+  "glowstone": {
+    "name": "Светящийся камень",
+    "aliases": [
+      "Glowstone"
+    ]
+  },
+  "labyrinth-core": {
+    "name": "Ядро лабиринта",
+    "aliases": [
+      "Labyrinth Core"
+    ]
+  },
+  "custom-mythic-hero-gear-chest": {
+    "name": "Сундук мифического снаряжения героя на выбор",
+    "aliases": [
+      "Custom Mythic Hero Gear Chest"
+    ]
+  },
+  "mythic-general-decoration-component": {
+    "name": "Мифический универсальный компонент украшения",
+    "aliases": [
+      "Mythic General Decoration Component"
+    ]
+  },
+  "steel": {
+    "name": "Сталь",
+    "aliases": [
+      "Steel"
     ]
   }
 };

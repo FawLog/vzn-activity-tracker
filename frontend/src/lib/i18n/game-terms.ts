@@ -30,7 +30,10 @@ const ru:Readonly<Record<string,string>>={
   "treasure-hunter": "Охота за сокровищами",
   "tundra-trade-route": "Торговый путь в тундре",
   "tundra-trading-station-guide": "Станция обмена «Тундра»",
-  "vault-of-enigma": "Морозное сокровище"
+  // Frosty Fortune and Vault of Enigma are different source events.
+  // https://centurygames.helpshift.com/hc/ru/64-whiteout-survival/faq/6613-what-kind-of-an-event-is-frosty-fortune/
+  "frosty-fortune-skin-event": "Морозное сокровище",
+  "vision-of-dawn": "Блики зари"
 };
 const terms:Partial<Record<Locale,Readonly<Record<string,string>>>>={ru};
 export function gameTitle(id:string,original:string,locale:Locale):string{return terms[locale]?.[id]??original}

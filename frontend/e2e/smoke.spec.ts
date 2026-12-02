@@ -2127,8 +2127,8 @@ test("portal language switches without discarding input and persists across logi
  await page.screenshot({path:testInfo.outputPath("ru-catalog-viewport.png")});
  await catalog.getByLabel("Найти игровое событие").fill("Defeat Nearby Beasts");
  await expect(matched).toHaveCount(1);
- await catalog.getByLabel("Найти игровое событие").fill("Beast Whisperer");
- const original=catalog.getByRole("button",{name:/Beast Whisperer/});
+ await catalog.getByLabel("Найти игровое событие").fill("City Development");
+ const original=catalog.getByRole("button",{name:/City Development/});
  await original.click();
  await expect(original.locator("strong")).toHaveAttribute("lang","en");
  await expect(catalog).toContainText("Русское название не подтверждено");

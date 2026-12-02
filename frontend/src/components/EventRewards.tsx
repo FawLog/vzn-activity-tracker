@@ -27,7 +27,7 @@ function Missions({items,unit}:{items?:Mission[];unit:string}){
   if(!items?.length)return null;
   return <details><summary>{trUi("Missions ({n})",{n:items.length})}</summary>{items.map((m,i)=><details key={i}><summary>{m.group?refText(m.group)+" · ":""}{refText(m.name)} · {numberLabel(m.points)} {unit}</summary>{m.note&&<p>{<ReferenceText source={m.note}/>}</p>}{m.levelRequirements?.map((l,i)=><p key={i}>{trUi("Level {n}: {requirement}",{n:l.level,requirement:refText(l.requirement)})}</p>)}{m.levels!==undefined&&<p>{trUi("Levels: {n}",{n:m.levels})}</p>}<RewardList items={m.rewards}/></details>)}</details>;
 }
-export function StageRewards({stage,unit="points"}:{stage:StageData;unit?:string}){
+export function StageRewards({stage,unit=refText("points")}:{stage:StageData;unit?:string}){
   return <div className="game-event-rewards">
     {stage.victoryPoints!==undefined&&<p>{trUi("Victory points: {n}",{n:numberLabel(stage.victoryPoints)})}</p>}
     {stage.note&&<p>{<ReferenceText source={stage.note}/>}</p>}

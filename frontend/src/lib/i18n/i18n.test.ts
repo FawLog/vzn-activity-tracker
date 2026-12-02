@@ -170,8 +170,8 @@ it("keeps matched community translations separate from reference and original na
   expect(gameTitleStatus(id,"en")).toBe("original");
  }
  expect(gameTitleStatus("foundry-battle","ru")).toBe("reference");
- expect(gameTitleStatus("beast-whisperer","ru")).toBe("original");
- expect(gameTitle("beast-whisperer","Beast Whisperer","ru")).toBe("Beast Whisperer");
+ expect(gameTitleStatus("city-development","ru")).toBe("original");
+ expect(gameTitle("city-development","City Development","ru")).toBe("City Development");
  expect(hasGameTitle("toString","ru")).toBe(false);
  expect(gameTitle("toString","Unknown title","ru")).toBe("Unknown title");
  expect(gameSearchTitles("toString","Unknown title")).toEqual(["Unknown title"]);
@@ -198,4 +198,14 @@ it("keeps the forecast action and region labels consistent without changing Engl
 
 it("translates compact weekday and recorded participation labels found during visual QA",()=>{
  for(const [en,ru] of [["Mon","Пн"],["Tue","Вт"],["Wed","Ср"],["Thu","Чт"],["Fri","Пт"],["Sat","Сб"],["Sun","Вс"],["Completed","Выполнено"],["Accepted","Принято"],["Attended","Участвовали"],["Scored","С результатами"]]){expect(translateLabel(en,{},"ru")).toBe(ru);expect(translateLabel(en,{},"en")).toBe(en)}
+});
+
+it("preserves source names and confidence for the additional community terms",()=>{
+ for(const [id,original,translated] of [["beast-whisperer","Beast Whisperer","Заклинатель зверей"],["home-beyond","Home Beyond","Дом и за его пределами"],["symphony-of-change","Symphony of Change","Симфония перемен"],["tundra-games","Tundra Games","Игры тундры"]]){
+  expect(gameTitle(id,original,"ru")).toBe(translated);
+  expect(gameTitle(id,original,"en")).toBe(original);
+  expect(gameSearchTitles(id,original)).toEqual([original,translated]);
+  expect(gameTitleStatus(id,"ru")).toBe("community");
+ }
+ for(const key of ["Edit scheduled event","Hide advanced settings","Advanced settings","Save schedule","points"] as const){expect(t(key,{},"ru")).not.toBe(key);expect(t(key,{},"en")).toBe(key)}
 });

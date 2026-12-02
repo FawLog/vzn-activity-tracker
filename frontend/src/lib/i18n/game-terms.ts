@@ -76,11 +76,21 @@ const ru:Readonly<Record<string,string>>={
   // https://theriagames.com/ru/guide/whiteout-survival-crystal-reactivation-guide/
   "crystal-reactivation-2": "Реактивация кристаллов",
   // https://theriagames.com/ru/guide/whiteout-survival-heros-mission-guide/
-  "heros-mission": "Миссия героя"
+  "heros-mission": "Миссия героя",
+  // Community wording only, not client-verified. Beast Whisperer timing differs in the guide;
+  // do not infer schedule rules from terminology sources. Tundra Games wording is normalized Russian.
+  // https://theriagames.com/ru/guide/whiteout-survival-snow-leopard-guide/
+  "beast-whisperer": "Заклинатель зверей",
+  // https://theriagames.com/ru/guide/whiteout-survival-home-and-beyond-guide/
+  "home-beyond": "Дом и за его пределами",
+  // https://theriagames.com/ru/guide/whiteout-survival-symphony-of-change-guide/
+  "symphony-of-change": "Симфония перемен",
+  // https://theriagames.com/ru/guide/whiteout-survival-tundra-games-guide/
+  "tundra-games": "Игры тундры"
 };
 const terms:Partial<Record<Locale,Readonly<Record<string,string>>>>={ru};
 // Keep confidence separate from localized wording. Community names must not be presented as client-verified.
-const communityRu=new Set<string>(["ginas-revenge","king-of-icefield","hall-of-heroes","mia-fortune","armament-competition","officer-project","flame-and-fang","lucky-wheel","hall-of-chief","brothers-in-arms","defeat-nearby-beasts","tundra-star","vault-of-enigma","working-overtime-2","war-preparation","stand-of-arms","grow-your-heroes","power-up","journey-of-light","develop-new-tech","develop-new-tech-2","crystal-reactivation-2","heros-mission"]);
+const communityRu=new Set<string>(["ginas-revenge","king-of-icefield","hall-of-heroes","mia-fortune","armament-competition","officer-project","flame-and-fang","lucky-wheel","hall-of-chief","brothers-in-arms","defeat-nearby-beasts","tundra-star","vault-of-enigma","working-overtime-2","war-preparation","stand-of-arms","grow-your-heroes","power-up","journey-of-light","develop-new-tech","develop-new-tech-2","crystal-reactivation-2","heros-mission","beast-whisperer","home-beyond","symphony-of-change","tundra-games"]);
 function lookup(dictionary:Readonly<Record<string,string>>|undefined,id:string):string|undefined{return dictionary&&Object.hasOwn(dictionary,id)?dictionary[id]:undefined}
 export function gameTitle(id:string,original:string,locale:Locale):string{return lookup(terms[locale],id)??original}
 export function gameSearchTitles(id:string,original:string):string[]{return [original,...Object.values(terms).map(dictionary=>lookup(dictionary,id)).filter((value):value is string=>!!value)]}

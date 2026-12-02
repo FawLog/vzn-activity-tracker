@@ -2282,5 +2282,10 @@ export const ru = {
   "Completed": "Выполнено",
   "Accepted": "Принято",
   "Attended": "Участвовали",
-  "Scored": "С результатами"
+  "Scored": "С результатами",
+  // Scheduling controls and standalone reward score unit.
+  "Edit scheduled event": "Редактировать событие",
+  "Hide advanced settings": "Скрыть дополнительные настройки",
+  "Advanced settings": "Дополнительные настройки",
+  "Save changes": "Сохранить изменения"
 } as const;

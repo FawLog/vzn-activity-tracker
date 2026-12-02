@@ -1,6 +1,6 @@
 import {afterEach,expect,it} from "vitest";
 import {chooseLocale,getLocale,setLocale,t,translateLabel,plural,LOCALE_KEY} from "./index";
-import {gameTitle} from "./game-terms";
+import {gameTitle,gameSearchTitles} from "./game-terms";
 import {ru} from "./ru";
 afterEach(()=>{setLocale("en");localStorage.removeItem(LOCALE_KEY)});
 it("prefers explicit supported locale, then browser preferences, otherwise English",()=>{
@@ -15,6 +15,7 @@ it("persists preferences, updates document language and preserves unknown data",
  expect(t("Message {n} of {total}",{n:2,total:3})).toBe("Сообщение 2 из 3");
  expect(gameTitle("bear-hunt","Bear Hunt","ru")).toBe("Охота на зверя");
  expect(gameTitle("unknown","Original","ru")).toBe("Original");
+ expect(gameSearchTitles("canyon-clash","Canyon Clash")).toEqual(["Canyon Clash","Битва в каньоне"]);
  setLocale("en");expect(t("Overview")).toBe("Overview");
 });
 it("keeps all interpolation placeholders in both languages",()=>{

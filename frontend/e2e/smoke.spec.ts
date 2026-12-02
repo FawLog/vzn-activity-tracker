@@ -2032,3 +2032,36 @@ test("named officer and analyst sign in with scoped permissions",async({page,bro
     expect((await page.request.post("/api/v1/admin/accounts/"+analystAccount.id+"/disable",{headers:{"X-CSRF-Token":csrf}})).status()).toBe(200);
   }
 });
+
+// Language preference is a UI-only setting. Exercise the real login form and
+// sidebar without touching persisted records or resetting the English tests.
+test("portal language switches without discarding input and persists across login and reload",async({page},testInfo)=>{
+ const password=process.env.E2E_ADMIN_PASSWORD;
+ if(!password)throw new Error("E2E admin password required");
+ await page.goto("/login");
+ const language=page.locator(".language-switcher select");
+ await language.selectOption("en");
+ const username=page.getByLabel("Username (personal account)");
+ await username.fill("keep-my-input");
+ await page.getByLabel("Password",{exact:true}).fill(password);
+ await language.selectOption("ru");
+ await expect(page.getByRole("heading",{name:"Войти",exact:true})).toBeVisible();
+ await expect(page.locator("html")).toHaveAttribute("lang","ru");
+ await expect(page.getByLabel("Имя пользователя (личный аккаунт)")).toHaveValue("keep-my-input");
+ await expect(page.getByLabel("Пароль",{exact:true})).toHaveValue(password);
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+ await page.getByLabel("Имя пользователя (личный аккаунт)").fill("");
+ await page.getByRole("button",{name:"Войти",exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Оперативный обзор",exact:true})).toBeVisible();
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
+ await expect(page.getByRole("navigation",{name:"Основное меню"})).toContainText("Календарь");
+ await page.getByRole("button",{name:"Календарь",exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Календарь событий",exact:true})).toBeVisible();
+ await page.reload();
+ await expect(page.locator("html")).toHaveAttribute("lang","ru");
+ await expect(page.getByRole("heading",{name:"Календарь событий",exact:true})).toBeVisible();
+ if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
+ await language.selectOption("en");
+ await expect(page.getByRole("heading",{name:"Event Calendar",exact:true})).toBeVisible();
+ await expect(page.locator("html")).toHaveAttribute("lang","en");
+});

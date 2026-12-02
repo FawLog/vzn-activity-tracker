@@ -1,4 +1,4 @@
-import {t} from "../lib/i18n";
+import {t,plural,translateLabel} from "../lib/i18n";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {Copy,X} from "lucide-react";
 import {api} from "../lib/api";
@@ -44,11 +44,11 @@ export function ActivityReportDialog({groupId,onClose}:{groupId:string;onClose:(
    <div className="activity-report-dates">{(["start","end"] as const).map(field=><label key={field}>{field==="start"?t("From (UTC)"):t("To (UTC)")}<span className="activity-report-date-field"><span aria-hidden="true">{range[field]?range[field].split("-").reverse().join("."):"dd.mm.yyyy"}</span><input aria-label={field==="start"?t("From (UTC)"):t("To (UTC)")} type="date" value={range[field]} max={today} onChange={e=>changeRange({...range,[field]:e.target.value})}/></span></label>)}</div>
    <div className="activity-report-presets">{[7,30].map(days=><button type="button" className="button button--quiet" key={days} onClick={()=>changeRange(period(days))}>{t("Last {n} days",{n:days})}</button>)}</div>
    <div className="activity-report-formats" role="group" aria-label={t("Report format")}>{(["compact","detailed"] as const).map(f=><button type="button" className="button button--quiet" key={f} aria-pressed={format===f} onClick={()=>changeFormat(f)}>{f==="compact"?t("Compact"):t("Detailed")}</button>)}</div>
-   {!valid?<p role="alert">{t("Choose a valid inclusive period of 1 to 366 days, ending no later than today (UTC).")}</p>:error?.key===key?<div role="alert"><p>{error.message}</p><button className="button button--quiet" onClick={()=>{setEdited(null);setRetry(n=>n+1)}}>{t("Retry")}</button></div>:!report?<p role="status">{t("Loading report...")}</p>:<>
+   {!valid?<p role="alert">{t("Choose a valid inclusive period of 1 to 366 days, ending no later than today (UTC).")}</p>:error?.key===key?<div role="alert"><p>{translateLabel(error.message)}</p><button className="button button--quiet" onClick={()=>{setEdited(null);setRetry(n=>n+1)}}>{t("Retry")}</button></div>:!report?<p role="status">{t("Loading report...")}</p>:<>
     <p>{t("English plain text. Changing dates or format regenerates the text.")}</p>
     <label>{t("Edit report")}<textarea className="activity-report-editor" value={text} onChange={e=>{setEdited(e.target.value);setStatus("")}} rows={8}/></label>
     {edited!==null&&<button type="button" className="button button--quiet" onClick={()=>{setEdited(null);setStatus("")}}>{t("Reset text")}</button>}
-    <p>{t(parts.length===1?"{n} message":"{n} messages",{n:parts.length})} · {t("512 chat units maximum per message. Non-ASCII edits count UTF-8 bytes conservatively.")}</p>
+    <p>{t(plural(parts.length,{one:"{n} message",few:"{n} messages (few)",many:"{n} messages",other:"{n} messages"}) as "{n} message"|"{n} messages (few)"|"{n} messages",{n:parts.length})} · {t("512 chat units maximum per message. Non-ASCII edits count UTF-8 bytes conservatively.")}</p>
     {parts.map((part,index)=><section className="activity-report-part" key={index} aria-label={t("Message {n}",{n:index+1})}>
      <div className="activity-report-part-heading"><strong>{t("Message {n} of {total}",{n:index+1,total:parts.length})}</strong><span>{chatLength(part)} / {CHAT_LIMIT}</span></div>
      <textarea ref={el=>{copies.current[index]=el}} aria-label={t("Message {n} text",{n:index+1})} readOnly value={part} rows={Math.min(8,Math.max(3,part.split("\n").length))}/>

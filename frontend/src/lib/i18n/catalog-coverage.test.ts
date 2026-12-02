@@ -1,4 +1,3 @@
-import process from "node:process";
 import {expect,it} from "vitest";
 import {gameEvents,catalogVersion} from "../game-event-catalog";
 import {catalogCoverage} from "./catalog-coverage";
@@ -30,5 +29,5 @@ it("inventories unique source variants across the pinned catalog without mutatio
  expect(catalogCoverage(gameEvents,"en").missing).toEqual([]);
  expect(JSON.stringify(gameEvents)).toBe(original);
  console.info("Catalog i18n coverage "+catalogVersion+" "+JSON.stringify(audit.summary));
- if(process.env.VZN_I18N_AUDIT==="1")console.info(JSON.stringify(audit.missing,null,2));
+ if((globalThis as typeof globalThis & {process?:{env?:Record<string,string|undefined>}}).process?.env?.VZN_I18N_AUDIT==="1")console.info(JSON.stringify(audit.missing,null,2));
 });

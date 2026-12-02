@@ -1,3 +1,4 @@
+import process from "node:process";
 import {expect,it} from "vitest";
 import {gameEvents,catalogVersion} from "../game-event-catalog";
 import {catalogCoverage} from "./catalog-coverage";

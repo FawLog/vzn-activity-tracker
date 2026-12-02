@@ -1,3 +1,4 @@
+import {displayError} from "../lib/i18n/errors";
 import {translateLabel} from "../lib/i18n";
 import {t} from "../lib/i18n";
 import { AlertTriangle, Database } from "lucide-react";
@@ -18,7 +19,7 @@ export function ErrorState({ message, action }: { message: string; action?: Reac
       <AlertTriangle size={20} />
       <div>
         <strong>{t("Unable to load this view")}</strong>
-        <p>{translateLabel(message)}</p>
+        <p>{displayError(message)}</p>
         {action}
       </div>
     </div>

@@ -29,3 +29,12 @@ it("translates pinned reference descriptions for core events, preserving origina
  for(const id of ["alliance-championship","alliance-mobilization","alliance-showdown","bear-hunt","canyon-clash","crazy-joe","foundry-battle","svs-state-of-power"]){const event=gameEvents.find(e=>e.id===id)!;expect(gameCatalogText(event.description,"en")).toBe(event.description);expect(gameCatalogText(event.description,"ru")).not.toBe(event.description);}
  expect(gameCatalogText("Unreviewed source content","ru")).toBe("Unreviewed source content");
 });
+
+import {displayError} from "./errors";
+it("localizes the server conflict only at the display boundary, retaining original player identity",()=>{
+ const raw="Battle results without registration: legion_1: Alice (FID 12345). Check the original registration list and reconcile before publishing";
+ expect(displayError(raw,"en")).toBe(raw);
+ expect(displayError(raw,"ru")).toContain("Alice (FID 12345)");
+ expect(displayError(raw,"ru")).toContain("Результаты битвы без регистрации:");
+ expect(displayError("Unrecognized server diagnostic","ru")).toBe("Unrecognized server diagnostic");
+});

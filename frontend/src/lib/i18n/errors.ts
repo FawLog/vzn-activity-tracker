@@ -1,3 +1,4 @@
+import {gameCatalogText} from "./game-catalog-text";
 import {getLocale,t,translateLabel,type Locale,type MessageKey} from "./index";
 const detailTemplates:readonly MessageKey[]=["Resolve missing planned Bear forecasts before finalizing: {details}","Record and link all planned cycle sessions before finalizing: {details}","Resolve missing or duplicate positions in the reviewed Foundry ranking: {details}","Reconfirm registration mail counts before finalizing: {details}","Import personal results or explicitly verify an empty ranking: {details}","Resolve ranking rows with missing points: {details}","Resolve invalid or duplicate personal ranking positions: {details}","Positive trap evidence conflicts with a recorded exception: {details}","Reviewed home conflicts with historical membership: {details}"];
 export function displayError(message:string,locale:Locale=getLocale()):string{
@@ -97,4 +98,16 @@ export function displayAvatarFeedback(message:string,locale:Locale=getLocale()):
  const match=/^(.*) Compared (\d+) of (\d+) roster profiles\.$/.exec(message);
  if(match)return displayError(match[1],locale)+" "+t("Compared {count} of {total} roster profiles.",{count:match[2],total:match[3]},locale);
  return displayError(message,locale);
+}
+
+// Reference stage names and day counters are display-only; canonical schedule math is unchanged.
+export function displayStageName(message:string,locale:Locale=getLocale()):string{
+ if(locale==="en")return message;
+ const stage=/^Stage (\d+(?:-\d+)?)$/.exec(message);
+ return stage?t("Stage {id}",{id:stage[1]},locale):gameCatalogText(message,locale);
+}
+export function displayEventDay(message:string|null,locale:Locale=getLocale()):string|null{
+ if(message===null||locale==="en")return message;
+ const match=/^Day (\d+) of (\d+)$/.exec(message);
+ return match?t("Day {day} of {total}",{day:match[1],total:match[2]},locale):message;
 }

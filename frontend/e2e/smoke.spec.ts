@@ -2068,8 +2068,8 @@ test("portal language switches without discarding input and persists across logi
  await language.selectOption("en");
  await expect(page.getByRole("heading",{name:"Event Calendar",exact:true})).toBeVisible();
  await expect(page.locator("html")).toHaveAttribute("lang","en");
+ // The mobile sidebar remains open after switching to English above.
  // Exercise a live filter outside the login screen, preserving the entered value.
- if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Open navigation",exact:true}).click();
  await page.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Rankings",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Rankings",exact:true})).toBeVisible();
  await page.getByPlaceholder("Nickname or ID",{exact:true}).fill("keep-ranking-filter");

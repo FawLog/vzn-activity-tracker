@@ -31,7 +31,7 @@ it("translates pinned reference descriptions for core events, preserving origina
  expect(gameCatalogText("Unreviewed source content","ru")).toBe("Unreviewed source content");
 });
 
-import {displayError,displayFeedback,displayReview,displayTrap,displayOcrWarning,displayUpcomingTiming,displayAvatarFeedback} from "./errors";
+import {displayError,displayFeedback,displayReview,displayTrap,displayOcrWarning,displayUpcomingTiming,displayAvatarFeedback,displayStageName,displayEventDay} from "./errors";
 it("localizes the server conflict only at the display boundary, retaining original player identity",()=>{
  const raw="Battle results without registration: legion_1: Alice (FID 12345). Check the original registration list and reconcile before publishing";
  expect(displayError(raw,"en")).toBe(raw);
@@ -140,4 +140,13 @@ it("preserves avatar comparison counts and unknown diagnostics",()=>{
  expect(gameTitle("lucky-wheel","Lucky Wheel","ru")).toBe("Колесо удачи");
  expect(gameSearchTitles("hall-of-chief","Hall of Chief")).toEqual(["Hall of Chief","Зал вождей"]);
  expect(gameTitle("lucky-wheel","Lucky Wheel","en")).toBe("Lucky Wheel");
+});
+
+it("localizes stage projections without changing canonical dates or unknown names",()=>{
+ expect(displayEventDay("Day 2 of 6","ru")).toBe("День 2 из 6");
+ expect(displayEventDay("Day 2 of 6","en")).toBe("Day 2 of 6");
+ expect(displayEventDay(null,"ru")).toBeNull();
+ expect(displayStageName("Stage 3-4","ru")).toBe("Этап 3-4");
+ expect(displayStageName("Stage 3-4","en")).toBe("Stage 3-4");
+ expect(displayStageName("Unreviewed stage","ru")).toBe("Unreviewed stage");
 });

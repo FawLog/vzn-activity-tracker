@@ -150,3 +150,11 @@ it("localizes stage projections without changing canonical dates or unknown name
  expect(displayStageName("Stage 3-4","en")).toBe("Stage 3-4");
  expect(displayStageName("Unreviewed stage","ru")).toBe("Unreviewed stage");
 });
+
+it("translates exact calendar, publication and OCR API validation messages without changing English or unknown variants",()=>{
+ for(const [raw,translated] of [["Session changed; reload before publishing","Сессия изменилась; обновите данные перед публикацией"],["Calendar entry changed; reload before grouping","Запись календаря изменилась; обновите данные перед группировкой"],["OCR is busy; try again after the current image completes","Распознавание занято; повторите после обработки текущего изображения"],["Automatic renewal requires a 7–60 day cadence and the initial 60-day preview","Автоматическое продление требует интервала 7–60 дней и первоначального просмотра на 60 дней"],["Maximum 100 saved schedule templates per group","В группе можно сохранить не более 100 шаблонов расписания"],["Date range must be between 1 and 366 days","Диапазон дат должен составлять от 1 до 366 дней"],["Partial publication cannot attest absences or a complete roster","Частичная публикация не может подтверждать отсутствие игроков или полный состав"]]){expect(displayError(raw,"ru")).toBe(translated);expect(displayError(raw,"en")).toBe(raw)}
+ expect(displayError("Maximum 101 saved schedule templates per group","ru")).toBe("Maximum 101 saved schedule templates per group");
+ expect(displayError("Date range must be between 1 and 367 days","ru")).toBe("Date range must be between 1 and 367 days");
+});
+
+it("keeps the original and community title searchable",()=>{expect(gameSearchTitles("brothers-in-arms","Brothers in Arms")).toEqual(["Brothers in Arms","Братья по оружию"]);expect(gameTitle("brothers-in-arms","Brothers in Arms","en")).toBe("Brothers in Arms")});

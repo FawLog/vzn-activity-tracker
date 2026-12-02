@@ -46,7 +46,9 @@ const ru:Readonly<Record<string,string>>={
   // https://endlesswinter.online/ru/guides/lucky-wheel-guide
   "lucky-wheel": "Колесо удачи",
   // https://theriagames.com/ru/guide/whiteout-survival-hall-of-chiefs-guide/
-  "hall-of-chief": "Зал вождей"
+  "hall-of-chief": "Зал вождей",
+  // https://endlesswinter.online/ru/guides (also used in belaya-mgla-sova58.github.io/cheats.html)
+  "brothers-in-arms": "Братья по оружию"
 };
 const terms:Partial<Record<Locale,Readonly<Record<string,string>>>>={ru};
 export function gameTitle(id:string,original:string,locale:Locale):string{return terms[locale]?.[id]??original}

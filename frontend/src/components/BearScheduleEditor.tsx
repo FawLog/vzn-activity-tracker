@@ -49,7 +49,7 @@ export function BearScheduleEditor({groupId,alliances,preferred,day,onClose,onSa
     <p>{t("Set the first cycle once. All traps share a cycle, and future dates are calculated automatically.")}</p>
     <form onSubmit={save}>
       <fieldset disabled={busy} className="calendar-editor-fields">
-        <label>{t("Event type")}<select value="bear:batch" onChange={e=>onEvent(e.target.value)}>
+        <label>{t("Event type")}<select aria-label={t("Event type")} value="bear:batch" onChange={e=>onEvent(e.target.value)}>
           {creationEventOptions.map(([v,name])=><option key={v} value={v}>{creationEventLabel(v,name)}</option>)}
         </select></label>
         <button type="button" className="button button--quiet" onClick={()=>onEvent("bear_trap")}>{t("Advanced: single trap")}</button>

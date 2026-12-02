@@ -2142,7 +2142,8 @@ test("portal language switches without discarding input and persists across logi
  await schedule.getByRole("button",{name:"Дополнительно: одна ловушка",exact:true}).click();
  await schedule.getByRole("button",{name:"Дополнительные настройки",exact:true}).click();
  await schedule.getByLabel("Стадия (необязательно)",{exact:true}).fill("keep-schedule-phase");
- const originalType=await schedule.getByLabel("Тип события",{exact:true}).inputValue();
+ const originalType=await schedule.getByRole("combobox",{name:"Тип события",exact:true}).inputValue();
+ expect(originalType).toBe("bear:batch");
  await expect(schedule.getByRole("heading",{name:"Добавить событие",exact:true})).toBeVisible();
  await expect(schedule.getByRole("button",{name:"Скрыть дополнительные настройки",exact:true})).toBeVisible();
  await page.screenshot({path:testInfo.outputPath("ru-schedule-viewport.png"),animations:"disabled"});
@@ -2152,11 +2153,13 @@ test("portal language switches without discarding input and persists across logi
  await expect(page.locator("html")).toHaveAttribute("lang","en");
  if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Close navigation",exact:true}).first().click();
  await expect(schedule.getByLabel("Phase (optional)",{exact:true})).toHaveValue("keep-schedule-phase");
- await expect(schedule.getByLabel("Event type",{exact:true})).toHaveValue(originalType);
+ await expect(schedule.getByRole("combobox",{name:"Event type",exact:true})).toHaveValue(originalType);
  await expect(schedule.getByRole("button",{name:"Hide advanced settings",exact:true})).toBeVisible();
  // Restore the original input before closing. Do not write a calendar record.
  await schedule.getByLabel("Phase (optional)",{exact:true}).fill("");
- await schedule.getByRole("button",{name:"Close editor",exact:true}).click();
+ const discard=(dialog:Dialog)=>{void (dialog.type()==="confirm"?dialog.accept():dialog.dismiss())};
+ page.on("dialog",discard);
+ try{await schedule.getByRole("button",{name:"Close editor",exact:true}).click()}finally{page.off("dialog",discard)}
  await expect(schedule).toHaveCount(0);
  if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Open navigation",exact:true}).click();
  // Exercise a live filter outside the login screen, preserving the entered value.

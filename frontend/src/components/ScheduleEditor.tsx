@@ -1,4 +1,6 @@
-import {displayError} from "../lib/i18n/errors";
+import {displayError,displayScheduleWarning} from "../lib/i18n/errors";
+import {gameCatalogText} from "../lib/i18n/game-catalog-text";
+import {getLocale} from "../lib/i18n";
 import {creationEventLabel} from "../lib/calendar-event-options";
 import {translateLabel} from "../lib/i18n";
 import {t as trUi} from "../lib/i18n";
@@ -262,10 +264,10 @@ function GeneralScheduleEditor({forecast,groupId,alliances,preferred,day,row,onC
         {advanced&&<><p>{trUi("State #{state}",{state:fields.state_id})} · {profile?.source==="whiteoutstats"?"WhiteoutStats":profile?.source==="manual"?trUi("Saved manual date"):trUi("Opening date unavailable")}{profile?.age_days!=null?" · "+trUi("{count} days old",{count:profile.age_days}):""}{profile?.last_success_at?" · "+trUi("Last received {date}",{date:profile.last_success_at}):""}{profile?.last_status==="failed"?" · "+trUi("Provider refresh failed; cached date retained"):""}</p>
         {profile&&<div className="calendar-controls"><button type="button" className="button button--quiet" disabled={busy||!stateStart} onClick={()=>void saveStateDate(false)}>{trUi("Save state date override")}</button>{profile.manual_opened_on&&<button type="button" className="button button--quiet" disabled={busy} onClick={()=>void saveStateDate(true)}>{trUi("Use provider date")}</button>}</div>}
         {profileError&&<p role="alert">{displayError(profileError)}</p>}
-        {reference&&<div className="game-catalog-summary"><strong>{trUi("Game reference")}</strong><p>{eventRepeatLabel(reference)} · {reference.duration??trUi("Duration unavailable")}</p>{reference.unlockDay!==undefined&&<p>{trUi("Reference unlock: state day {day}",{day:reference.unlockDay})}{age!==null?" · "+trUi("Anchor age: {count} days",{count:age}):""}</p>}
-          {warnings.map(w=><p key={w}>{displayError(w)}</p>)}
+        {reference&&<div className="game-catalog-summary"><strong>{trUi("Game reference")}</strong><p>{eventRepeatLabel(reference)} · {reference.duration?gameCatalogText(reference.duration,getLocale()):trUi("Duration unavailable")}</p>{reference.unlockDay!==undefined&&<p>{trUi("Reference unlock: state day {day}",{day:reference.unlockDay})}{age!==null?" · "+trUi("Anchor age: {count} days",{count:age}):""}</p>}
+          {warnings.map(w=><p key={w}>{displayScheduleWarning(w)}</p>)}
           <small>{trUi("Verify the anchor, local rotation and end time. Game reference does not confirm actual dates.")}</small></div>}</>}
-        {!advanced&&<>{reference&&<p>{trUi("Game reference")}: {eventRepeatLabel(reference)} · {reference.duration??trUi("Duration not specified")}</p>}{warnings.map(w=><p key={w}>{displayError(w)}</p>)}</>}
+        {!advanced&&<>{reference&&<p>{trUi("Game reference")}: {eventRepeatLabel(reference)} · {reference.duration?gameCatalogText(reference.duration,getLocale()):trUi("Duration not specified")}</p>}{warnings.map(w=><p key={w}>{displayScheduleWarning(w)}</p>)}</>}
         {count>1&&<div className="calendar-series-preview"><h3>{trUi("Proposed schedule")}</h3><p>{trUi("Future occurrences are estimated. Maximum horizon: 366 days.")}</p>
           {previewError?<p role="alert">{displayError(previewError)}</p>:<ul>{preview.map((r,i)=><li key={r.start}>{r.start}{r.end?" — "+calendarEndLabel(r.end,fields.precision):""} · {translateLabel(r.confidence)}{cycleDates[i]?" · Cycle "+cycleDates[i]+" · "+bearKey.replaceAll("_"," "):""}</li>)}</ul>}
           <label className="calendar-checkbox"><input type="checkbox" disabled={busy||!!previewError} checked={reviewed===fingerprint} onChange={e=>setReviewed(e.target.checked?fingerprint:null)}/>{trUi("I reviewed these dates and confirmed the local repeat pattern")}</label>

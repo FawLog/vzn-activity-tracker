@@ -127,3 +127,17 @@ export function displayCalendarSession(key:string,locale:Locale=getLocale()):str
  const match=/^trap_([1-9]|[12][0-9]|30)$/.exec(key);
  return match?t("Trap {number}",{number:match[1]},locale):raw;
 }
+
+// The planner produces canonical warnings. Localize only their rendered text.
+export function displayScheduleWarning(message:string,locale:Locale=getLocale()):string{
+ if(locale==="en")return message;
+ const day=/^Anchor weekday differs from the game reference \((Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\)\.$/i.exec(message);
+ if(day){const label=day[1][0].toUpperCase()+day[1].slice(1).toLowerCase();return t("Anchor weekday differs from the game reference ({day}).",{day:translateLabel(label,{},locale)},locale)}
+ const time=/^Anchor time differs from the game reference \((\d{2}:\d{2}) UTC\)\.$/.exec(message);
+ if(time)return t("Anchor time differs from the game reference ({time} UTC).",{time:time[1]},locale);
+ const unlock=/^Anchor is earlier than the reference unlock day (\d+)\. Verify availability in game\.$/.exec(message);
+ if(unlock)return t("Anchor is earlier than the reference unlock day {day}. Verify availability in game.",{day:unlock[1]},locale);
+ const slots=/^Choose a local time slot: (\d{2}:\d{2}(?:, \d{2}:\d{2})*) UTC\. The schedule represents one selected slot\.$/.exec(message);
+ if(slots)return t("Choose a local time slot: {slots} UTC. The schedule represents one selected slot.",{slots:slots[1]},locale);
+ return gameCatalogText(message,locale);
+}

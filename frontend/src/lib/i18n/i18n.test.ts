@@ -31,7 +31,7 @@ it("translates pinned reference descriptions for core events, preserving origina
  expect(gameCatalogText("Unreviewed source content","ru")).toBe("Unreviewed source content");
 });
 
-import {displayError,displayFeedback,displayReview,displayTrap,displayOcrWarning,displayUpcomingTiming,displayAvatarFeedback,displayStageName,displayEventDay,displayElapsed,displayCalendarSession} from "./errors";
+import {displayError,displayFeedback,displayReview,displayTrap,displayOcrWarning,displayUpcomingTiming,displayAvatarFeedback,displayStageName,displayEventDay,displayElapsed,displayCalendarSession,displayScheduleWarning} from "./errors";
 it("localizes the server conflict only at the display boundary, retaining original player identity",()=>{
  const raw="Battle results without registration: legion_1: Alice (FID 12345). Check the original registration list and reconcile before publishing";
  expect(displayError(raw,"en")).toBe(raw);
@@ -212,4 +212,14 @@ it("preserves source names and confidence for the additional community terms",()
 
 it("preserves membership policy and decision display messages across locales",()=>{
  for(const [en,ru] of [["Officer-confirmed · automatic home changes paused","Подтверждено офицером · автоматическая смена домашнего альянса приостановлена"],["Automatic observation policy","Автоматическое определение по наблюдениям"],["No confirmed observation","Нет подтверждённых наблюдений"],["Confirm membership decision","Подтвердить решение о членстве"]]){expect(translateLabel(en,{},"ru")).toBe(ru);expect(translateLabel(en,{},"en")).toBe(en)}
+});
+
+it("localizes schedule reference diagnostics without changing source time or uncertainty",()=>{
+ const raw="47.5 hours is a cooldown, not the alliance's chosen schedule.";
+ expect(displayScheduleWarning(raw,"en")).toBe(raw);
+ expect(displayScheduleWarning(raw,"ru")).toBe("47,5 часа — время восстановления, а не выбранное альянсом расписание.");
+ expect(displayScheduleWarning("Anchor time differs from the game reference (13:00 UTC).","ru")).toContain("13:00 UTC");
+ expect(displayScheduleWarning("Anchor is earlier than the reference unlock day 55. Verify availability in game.","ru")).toContain("55");
+ expect(displayScheduleWarning("Choose a local time slot: 02:00, 13:00 UTC. The schedule represents one selected slot.","ru")).toContain("02:00, 13:00 UTC");
+ expect(displayScheduleWarning("Unknown reference warning","ru")).toBe("Unknown reference warning");
 });

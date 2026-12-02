@@ -2292,5 +2292,19 @@ export const ru = {
   "Officer-confirmed · automatic home changes paused": "Подтверждено офицером · автоматическая смена домашнего альянса приостановлена",
   "Automatic observation policy": "Автоматическое определение по наблюдениям",
   "No confirmed observation": "Нет подтверждённых наблюдений",
-  "Confirm membership decision": "Подтвердить решение о членстве"
+  "Confirm membership decision": "Подтвердить решение о членстве",
+  // Schedule reference warnings: preserve the original schedule and source values.
+  "Anchor weekday differs from the game reference ({day}).": "День недели исходной даты отличается от игрового справочника ({day}).",
+  "Anchor time differs from the game reference ({time} UTC).": "Исходное время отличается от игрового справочника ({time} UTC).",
+  "Anchor is earlier than the reference unlock day {day}. Verify availability in game.": "Исходная дата раньше справочного дня открытия ({day}). Проверьте доступность в игре.",
+  "Preparation includes the extended fifth stage; verify the in-game end.": "Подготовка включает продлённый пятый этап; проверьте окончание в игре.",
+  "Field Triage end is a community estimate; verify the in-game timer.": "Окончание полевого лечения оценено сообществом; сверьте игровой таймер.",
+  "The last stage can extend into Sunday. Confirm the end manually.": "Последний этап может продолжаться в воскресенье. Подтвердите окончание вручную.",
+  "Castle weeks can overlap SvS; verify the local rotation.": "Недели битвы за замок могут совпадать с Мощью государств; проверьте местное чередование.",
+  "This schedules a battle only; use the full event editor for a complete cycle.": "Это расписание только битвы; для полного цикла используйте редактор всего события.",
+  "47.5 hours is a cooldown, not the alliance's chosen schedule.": "47,5 часа — время восстановления, а не выбранное альянсом расписание.",
+  "Verify the parent event and local timing.": "Проверьте родительское событие и местное расписание.",
+  "Choose a local time slot: {slots} UTC. The schedule represents one selected slot.": "Выберите местное время: {slots} UTC. Расписание относится к одному выбранному времени.",
+  "Choose Season 1 or Season 2 to determine duration.": "Выберите сезон 1 или сезон 2, чтобы определить длительность.",
+  "The monthly/early-state rotation needs a locally verified pattern; use manual scheduling.": "Месячное чередование или чередование в новых государствах требует местной проверки; используйте ручное расписание."
 } as const;

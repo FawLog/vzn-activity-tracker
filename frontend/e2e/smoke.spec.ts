@@ -2146,6 +2146,8 @@ test("portal language switches without discarding input and persists across logi
  expect(originalType).toBe("bear:batch");
  await expect(schedule.getByRole("heading",{name:"Добавить событие",exact:true})).toBeVisible();
  await expect(schedule.getByRole("button",{name:"Скрыть дополнительные настройки",exact:true})).toBeVisible();
+ await expect(schedule.getByText("Каждые 47,5 часа · 30 минут",{exact:true})).toBeVisible();
+ await expect(schedule.getByText("47,5 часа — время восстановления, а не выбранное альянсом расписание.",{exact:true})).toBeVisible();
  await page.screenshot({path:testInfo.outputPath("ru-schedule-viewport.png"),animations:"disabled"});
  if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
  await language.selectOption("en");

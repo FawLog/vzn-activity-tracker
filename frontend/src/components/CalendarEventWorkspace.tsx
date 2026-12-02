@@ -1,3 +1,4 @@
+import {t} from "../lib/i18n";
 import {useActionDialog} from "../lib/action-dialog";
 import {useEffect,useState} from "react";
 import {api} from "../lib/api";
@@ -22,11 +23,11 @@ export function CalendarEventWorkspace({groupId,eventId,sessionId,onRefresh,onEd
     catch(e){setError(e instanceof Error?e.message:"Unable to reopen event");}
     finally{setBusy(false);onEditingChange(false);}
   }
-  return <section className="calendar-workspace" aria-label="Calendar event workspace">
+  return <section className="calendar-workspace" aria-label={t("Calendar event workspace")}>
     {error&&<p role="alert">{error}</p>}
-    {!record&&!error&&<p>Loading event workspace…</p>}
+    {!record&&!error&&<p>{t("Loading event workspace…")}</p>}
     {record&&supportsManualEditor(record.event_type)&&<>
-      {record.status==="published"&&<button className="button button--secondary" disabled={busy} onClick={()=>void reopen()}>Reopen for corrections</button>}
+      {record.status==="published"&&<button className="button button--secondary" disabled={busy} onClick={()=>void reopen()}>{t("Reopen for corrections")}</button>}
       <ManualEventEditor key={groupId+":"+eventId+":"+version} groupId={groupId} record={record} initialSessionId={sessionId??undefined} refreshVersion={refreshVersion} externalBusy={externalBusy||busy} calendarMode onEditingChange={onEditingChange} onSaved={onRefresh} onPublished={()=>{setRecord(r=>r?{...r,status:"published"}:r);onRefresh();}}/>
     </>}
   </section>;

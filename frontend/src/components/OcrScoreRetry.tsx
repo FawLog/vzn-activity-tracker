@@ -1,3 +1,4 @@
+import {t} from "../lib/i18n";
 import {useState} from "react";
 import type {ScoreRegion} from "../lib/ocrParser";
 import {readScoreCandidate} from "../lib/ocrScoreRetry";
@@ -20,8 +21,8 @@ export function OcrScoreRetry({image,region,recognize,onChoose}:{image:Blob;regi
  };
  return <div className="ocr-score-retry">
   <button type="button" className="button button--quiet" disabled={running} onClick={()=>void retry()}>{running?"Reading score…":"Retry score OCR"}</button>
-  <small>Only the enlarged score crop is sent to Google Vision. May use one OCR request.</small>
+  <small>{t("Only the enlarged score crop is sent to Google Vision. May use one OCR request.")}</small>
   {note&&<small role="status">{note}</small>}
-  {candidate!==undefined&&<><small role="status">Suggested score: {candidate.toLocaleString("en-US")}. Compare with the original.</small><button type="button" className="button button--secondary" onClick={()=>onChoose(candidate)}>Use suggested score</button></>}
+  {candidate!==undefined&&<><small role="status">Suggested score: {candidate.toLocaleString("en-US")}. Compare with the original.</small><button type="button" className="button button--secondary" onClick={()=>onChoose(candidate)}>{t("Use suggested score")}</button></>}
  </div>;
 }

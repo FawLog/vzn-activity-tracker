@@ -333,7 +333,21 @@ const ru:Readonly<Record<string,ItemTerm>>={
     "aliases": [
       "Steel"
     ]
-  }
+  },
+  // Exact source IDs and aliases; display wording is descriptive unless client verified.
+  "gem-of-enigma": {"name":"Алмаз энигмы","aliases":["Gem of Enigma"]},
+  "thorn-of-enigma": {"name":"Шип энигмы","aliases":["Thorn of Enigma"]},
+  "fortune-token": {"name":"Жетон удачи","aliases":["Fortune Token"]},
+  "trade-voucher": {"name":"Купон обмена","aliases":["Trade Voucher"]},
+  "strengthening-serum": {"name":"Укрепляющая сыворотка","aliases":["Strengthening Serum"]},
+  "war-chant-custom-chest": {"name":"Сундук боевого завета на выбор","aliases":["War Chant Custom Chest"]},
+  "luminari-citadel": {"name":"Цитадель Люминари","aliases":["Luminari Citadel"]},
+  "hero-s-sanctun": {"name":"Святилище героя","aliases":["Hero's Sanctum"]},
+  "serpent-sanctuary": {"name":"Святилище змея ур. 1","aliases":["Lv.1 Serpent Sanctuary"]},
+  "dragon-pagoda": {"name":"Пагода дракона ур. 1","aliases":["Lv.1 Dragon Pagoda"]},
+  "triumph-of-tyrant": {"name":"Триумф тирана","aliases":["Triumph of Tyrant"]},
+  "glory-of-kings": {"name":"Слава королей","aliases":["Glory of Kings"]},
+  "trail-of-heroes": {"name":"Путь героев","aliases":["Trail of Heroes"]}
 };
 const normalized=(value:string)=>value.trim().toLowerCase();
 const resources:Readonly<Record<string,[string,string,string]>>={

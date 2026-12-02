@@ -33,7 +33,15 @@ const ru:Readonly<Record<string,string>>={
   // Frosty Fortune and Vault of Enigma are different source events.
   // https://centurygames.helpshift.com/hc/ru/64-whiteout-survival/faq/6613-what-kind-of-an-event-is-frosty-fortune/
   "frosty-fortune-skin-event": "Морозное сокровище",
-  "vision-of-dawn": "Блики зари"
+  "vision-of-dawn": "Блики зари",
+  // Secondary references, not verified in the client. https://endlesswinter.online/ru/guides and https://wosguru.com/ru/heroes
+  "ginas-revenge": "Месть Джины",
+  "king-of-icefield": "Король ледяного поля",
+  "hall-of-heroes": "Зал героев",
+  "mia-fortune": "Хижина удачи Мии",
+  "armament-competition": "Гонка вооружений",
+  "officer-project": "Проект офицера",
+  "flame-and-fang": "Пламя и клыки"
 };
 const terms:Partial<Record<Locale,Readonly<Record<string,string>>>>={ru};
 export function gameTitle(id:string,original:string,locale:Locale):string{return terms[locale]?.[id]??original}

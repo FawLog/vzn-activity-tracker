@@ -3,6 +3,7 @@ import {gameEvents,catalogVersion} from "../game-event-catalog";
 import {catalogCoverage} from "./catalog-coverage";
 import {gameRewardName} from "./game-items";
 import {gameCatalogText} from "./game-catalog-text";
+import {gameTitle,gameSearchTitles} from "./game-terms";
 import {loadLocale} from "./index";
 beforeAll(async()=>{await loadLocale("ru")});
 
@@ -26,9 +27,9 @@ it("inventories unique source variants across the pinned catalog without mutatio
  const original=JSON.stringify(gameEvents);
  const audit=catalogCoverage(gameEvents,"ru");
  expect(audit.summary.event.total).toBe(65);
- expect(audit.summary.event.translated).toBeGreaterThanOrEqual(29);
- expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(146);
- expect(audit.summary.text.translated).toBeGreaterThanOrEqual(760);
+ expect(audit.summary.event.translated).toBeGreaterThanOrEqual(36);
+ expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(163);
+ expect(audit.summary.text.translated).toBeGreaterThanOrEqual(944);
  expect(audit.missing.length).toBeGreaterThan(0);
  expect(audit.entries.some(t=>t.kind==="reward"&&t.id==="meat"&&t.source==="100K Meat (Secured)")).toBe(true);
  expect(new Set(audit.entries.map(t=>JSON.stringify([t.kind,t.id??"",t.source]))).size).toBe(audit.entries.length);
@@ -57,4 +58,14 @@ it("preserves growth event task quantities and source uncertainty",()=>{
  expect(gameCatalogText("Amounts are blurred in the source image","ru")).toBe("Количество на исходном изображении размыто");
  expect(gameCatalogText("Gather 15,000,000 ressources","en")).toBe("Gather 15,000,000 ressources");
  expect(gameCatalogText("Gather 16,000,000 ressources","ru")).toBe("Gather 16,000,000 ressources");
+});
+
+it("preserves seasonal reward variants, bilingual titles and exact source probabilities",()=>{
+ expect(gameRewardName({itemId:"gem-of-enigma",name:"Gem of Enigma"},"ru")).toBe("Алмаз энигмы");
+ expect(gameRewardName({itemId:"hero-s-sanctun",name:"Hero's Sanctum Lv. 2"},"ru")).toBe("Hero's Sanctum Lv. 2");
+ expect(gameRewardName({itemId:"hero-s-sanctun",name:"Hero's Sanctum"},"ru")).toBe("Святилище героя");
+ expect(gameCatalogText("4.37% chance","ru")).toBe("Вероятность 4,37%");
+ expect(gameCatalogText("4.38% chance","ru")).toBe("4.38% chance");
+ expect(gameTitle("ginas-revenge","Gina's Revenge","en")).toBe("Gina's Revenge");
+ expect(gameSearchTitles("ginas-revenge","Gina's Revenge")).toContain("Месть Джины");
 });

@@ -1,3 +1,4 @@
+import {getLocale,translateLabel} from "./i18n";
 export const eventTypeLabels: Record<string, string> = {
   svs_preparation: "SvS Preparation",
   alliance_mobilization: "Alliance Mobilization",
@@ -15,13 +16,13 @@ export const eventTypeLabels: Record<string, string> = {
 export const eventTypeOptions = Object.entries(eventTypeLabels);
 
 export function eventLabel(value: string): string {
-  return value==="svs_matchmaking"?"SvS Matchmaking":value==="svs_triage"?"SvS Field Triage":eventTypeLabels[value] ?? value.replaceAll("_", " ");
+  return translateLabel(value==="svs_matchmaking"?"SvS Matchmaking":value==="svs_triage"?"SvS Field Triage":eventTypeLabels[value] ?? value.replaceAll("_", " "));
 }
 
 export function formatDate(value: string): string {
   const date = new Date(`${value.slice(0, 10)}T00:00:00Z`);
   if (Number.isNaN(date.valueOf())) return value;
-  return new Intl.DateTimeFormat("en", {
+  return new Intl.DateTimeFormat(getLocale(), {
     year: "numeric",
     month: "short",
     day: "2-digit",
@@ -32,7 +33,7 @@ export function formatDate(value: string): string {
 export function formatTimestamp(value: string): string {
   const date = new Date(timestampMillis(value));
   if (Number.isNaN(date.valueOf())) return value;
-  return new Intl.DateTimeFormat("en", {
+  return new Intl.DateTimeFormat(getLocale(), {
     month: "short",
     day: "2-digit",
     hour: "2-digit",

@@ -1,3 +1,4 @@
+import {t,translateLabel} from "./i18n";
 import {useLayoutEffect,useRef} from "react";
 
 type Confirmation={title:string;message:string;confirmLabel:string;danger?:boolean};
@@ -28,24 +29,24 @@ export function useActionDialog(scope:string){
       const form=document.createElement("form");
       form.className="action-dialog-content";
       const heading=document.createElement("h2");
-      heading.id=id+"-title";heading.textContent=options.title;
+      heading.id=id+"-title";heading.textContent=translateLabel(options.title);
       const description=document.createElement("p");
       description.id=id+"-description";
-      description.textContent=options.kind==="confirm"?options.message:"Choose the corrected event date. You will review the change before saving.";
+      description.textContent=options.kind==="confirm"?translateLabel(options.message):t("Choose the corrected event date. You will review the change before saving.");
       const actions=document.createElement("div");
       actions.className="action-dialog-actions";
       const cancel=document.createElement("button");
-      cancel.type="button";cancel.className="action-dialog-cancel";cancel.textContent="Cancel";
+      cancel.type="button";cancel.className="action-dialog-cancel";cancel.textContent=t("Cancel");
       cancel.autofocus=true;
       const approve=document.createElement("button");
       approve.type=options.kind==="date"?"submit":"button";
       approve.className="action-dialog-approve"+(options.kind==="confirm"&&options.danger?" action-dialog-danger":"");
-      approve.textContent=options.kind==="confirm"?options.confirmLabel:"Continue";
+      approve.textContent=options.kind==="confirm"?translateLabel(options.confirmLabel):t("Continue");
       let input:HTMLInputElement|null=null;
       form.append(heading,description);
       if(options.kind==="date"){
         const label=document.createElement("label");
-        label.textContent=options.label;
+        label.textContent=translateLabel(options.label);
         input=document.createElement("input");input.type="date";input.required=true;input.value=options.value;
         label.append(input);form.append(label);
       }

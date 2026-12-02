@@ -1,3 +1,5 @@
+import {getLocale, type Locale} from "./i18n";
+import {gameTitle} from "./i18n/game-terms";
 import type { EventDetailsData } from "./event-rewards";
 import { catalog, catalogVersion, stateTimeline } from "virtual:wos-event-catalog";
 
@@ -47,9 +49,10 @@ export function gameEventForCalendar(type:string):GameEventSummary|undefined {
   const id=type.startsWith("game:")?type.slice(5):calendarIds[type];
   return id?byId.get(id):undefined;
 }
+export function gameEventTitle(event:GameEventSummary,locale:Locale=getLocale()):string{return gameTitle(event.id,event.name,locale)}
 export function searchGameEvents(query:string,category:string="all"):GameEventSummary[]{
   const term=query.trim().toLowerCase();
-  return gameEvents.filter(e=>(category==="all"||e.category===category)&&(!term||e.name.toLowerCase().includes(term)||e.id.includes(term)));
+  return gameEvents.filter(e=>(category==="all"||e.category===category)&&(!term||e.name.toLowerCase().includes(term)||gameEventTitle(e,"ru").toLowerCase().includes(term)||e.id.includes(term)));
 }
 export function repeatLabel(rule?:RepeatRule):string{
   if(!rule)return "Repeat rule unavailable";

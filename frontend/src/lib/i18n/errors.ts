@@ -76,3 +76,17 @@ export function displayOcrWarning(message:string,files:readonly string[]=[],loca
  for(const [pattern,key,k] of single){const match=pattern.exec(value);if(match){translated=t(key,{[k]:match[1]},locale);break}}
  return filename?filename+": "+translated:translated;
 }
+
+// Display-only adaptation of the canonical countdown; dates and schedule logic stay unchanged.
+export function displayUpcomingTiming(message:string,locale:Locale=getLocale()):string{
+ if(locale==="en")return message;
+ const dateOnly=/^In (\d+)d · time not set$/.exec(message);
+ if(dateOnly)return t("In {days}d · time not set",{days:dateOnly[1]},locale);
+ const days=/^In (\d+)d (\d+)h$/.exec(message);
+ if(days)return t("In {days}d {hours}h",{days:days[1],hours:days[2]},locale);
+ const hours=/^In (\d+)h (\d+)m$/.exec(message);
+ if(hours)return t("In {hours}h {minutes}m",{hours:hours[1],minutes:hours[2]},locale);
+ const minutes=/^In (\d+)m$/.exec(message);
+ if(minutes)return t("In {minutes}m",{minutes:minutes[1]},locale);
+ return translateLabel(message,{},locale);
+}

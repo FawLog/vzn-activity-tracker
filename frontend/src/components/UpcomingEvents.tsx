@@ -1,4 +1,5 @@
-import {t} from "../lib/i18n";
+import {t,translateLabel} from "../lib/i18n";
+import {displayError,displayUpcomingTiming} from "../lib/i18n/errors";
 import {useEffect,useState} from "react";
 import {api} from "../lib/api";
 import {addDays,utcDay,type CalendarOccurrence} from "../lib/calendar";
@@ -29,8 +30,8 @@ export function UpcomingEvents({groupId,alliances,selectedAllianceId,now}:{group
   return <section className="data-panel upcoming-events" aria-label={t("Upcoming events")}>
     <SectionHeader title={t("Upcoming events")} description={t("Next 7 UTC calendar days · Planned schedule")} action={<button className="button button--quiet" onClick={()=>navigate("/calendar")}>{t("Open calendar")}</button>}/>
     <div className="upcoming-controls"><button className="button button--quiet" onClick={()=>setRetry(n=>n+1)}>{t("Refresh schedule")}</button></div>
-    {error?<p role="alert">{error}</p>:loaded?.key!==key?<p>{t("Loading upcoming events…")}</p>:!list.length?<p>{t("No scheduled events in this period. Missing schedules do not mean no game events.")}</p>:<ul className="upcoming-list">{list.slice(0,6).map(r=><li key={r.id}><button className="upcoming-row" onClick={()=>navigate(upcomingCalendarUrl(r,now))}>
-      <EventIcon eventType={r.event_type}/><span className="upcoming-name"><strong>{r.event_type.startsWith("game:")?(gameEventForCalendar(r.event_type)?gameEventTitle(gameEventForCalendar(r.event_type)!):eventLabel(r.event_type)):eventLabel(r.event_type)}</strong><small>{r.phase?r.phase+" · ":""}{r.scope==="state"?"State #"+r.state_id:(active.find(a=>a.id===r.alliance_id)?.tag??"Alliance")+" · #"+r.state_id}</small><small>{formatDate(r.starts_at)}{r.precision==="minute"?" · "+r.starts_at.slice(11,16)+" UTC":""}{r.review?" · Record: "+r.review.publication:""}</small></span><span className="upcoming-time"><strong>{upcomingTiming(r,now)}</strong><small className={r.confidence==="estimated"?"upcoming-estimated":"upcoming-confirmed"}>{r.confidence==="estimated"?"Estimated":"Confirmed"}</small></span>
+    {error?<p role="alert">{displayError(error)}</p>:loaded?.key!==key?<p>{t("Loading upcoming events…")}</p>:!list.length?<p>{t("No scheduled events in this period. Missing schedules do not mean no game events.")}</p>:<ul className="upcoming-list">{list.slice(0,6).map(r=><li key={r.id}><button className="upcoming-row" onClick={()=>navigate(upcomingCalendarUrl(r,now))}>
+      <EventIcon eventType={r.event_type}/><span className="upcoming-name"><strong>{r.event_type.startsWith("game:")?(gameEventForCalendar(r.event_type)?gameEventTitle(gameEventForCalendar(r.event_type)!):eventLabel(r.event_type)):eventLabel(r.event_type)}</strong><small>{r.phase?translateLabel(r.phase)+" · ":""}{r.scope==="state"?t("State #")+r.state_id:(active.find(a=>a.id===r.alliance_id)?.tag??t("Alliance"))+" · #"+r.state_id}</small><small>{formatDate(r.starts_at)}{r.precision==="minute"?" · "+r.starts_at.slice(11,16)+" UTC":""}{r.review?" · "+t("Record: {publication}",{publication:translateLabel(r.review.publication)}):""}</small></span><span className="upcoming-time"><strong>{displayUpcomingTiming(upcomingTiming(r,now))}</strong><small className={r.confidence==="estimated"?"upcoming-estimated":"upcoming-confirmed"}>{t(r.confidence==="estimated"?"Estimated":"Confirmed")}</small></span>
     </button></li>)}</ul>}
     {list.length>6&&<p className="upcoming-more">{list.length-6} more in calendar</p>}
   </section>;

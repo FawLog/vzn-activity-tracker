@@ -2055,7 +2055,7 @@ test("portal language switches without discarding input and persists across logi
  await expect(page.getByRole("heading",{name:"Оперативный обзор",exact:true})).toBeVisible();
  if(testInfo.project.name.startsWith("mobile"))await page.getByRole("button",{name:"Открыть меню",exact:true}).click();
  await expect(page.getByRole("navigation",{name:"Основное меню"})).toContainText("Календарь");
- await page.getByRole("button",{name:"Календарь",exact:true}).click();
+ await page.getByRole("navigation",{name:"Основное меню"}).getByRole("button",{name:"Календарь",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Календарь событий",exact:true})).toBeVisible();
  await page.reload();
  await expect(page.locator("html")).toHaveAttribute("lang","ru");

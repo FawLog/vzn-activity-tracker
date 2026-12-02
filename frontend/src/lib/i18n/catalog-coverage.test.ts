@@ -28,8 +28,8 @@ it("inventories unique source variants across the pinned catalog without mutatio
  const audit=catalogCoverage(gameEvents,"ru");
  expect(audit.summary.event.total).toBe(65);
  expect(audit.summary.event.translated).toBeGreaterThanOrEqual(36);
- expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(163);
- expect(audit.summary.text.translated).toBeGreaterThanOrEqual(944);
+ expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(206);
+ expect(audit.summary.text.translated).toBeGreaterThanOrEqual(1224);
  expect(audit.missing.length).toBeGreaterThan(0);
  expect(audit.entries.some(t=>t.kind==="reward"&&t.id==="meat"&&t.source==="100K Meat (Secured)")).toBe(true);
  expect(new Set(audit.entries.map(t=>JSON.stringify([t.kind,t.id??"",t.source]))).size).toBe(audit.entries.length);
@@ -68,4 +68,14 @@ it("preserves seasonal reward variants, bilingual titles and exact source probab
  expect(gameCatalogText("4.38% chance","ru")).toBe("4.38% chance");
  expect(gameTitle("ginas-revenge","Gina's Revenge","en")).toBe("Gina's Revenge");
  expect(gameSearchTitles("ginas-revenge","Gina's Revenge")).toContain("Месть Джины");
+});
+
+it("preserves merger task thresholds and castle reward conditions",()=>{
+ expect(gameCatalogText("Gather 30,000,000 Resources","ru")).toBe("Собрать 30 000 000 ресурсов");
+ expect(gameCatalogText("Personal points over 3,410,000","ru")).toBe("Личные очки: более 3 410 000");
+ expect(gameCatalogText("30/30. Supreme President: 50/50. Contents are not stated in text.","ru")).toBe("30/30. Верховный президент: 50/50. Содержимое в тексте не указано.");
+ expect(gameCatalogText("Personal points over 3,410,001","ru")).toBe("Personal points over 3,410,001");
+ expect(gameCatalogText("Gather 30,000,000 Resources","en")).toBe("Gather 30,000,000 Resources");
+ expect(gameRewardName({itemId:"pocket-watch",name:"Pocket Watch"},"ru")).toBe("Карманные часы");
+ expect(gameRewardName({itemId:"pocket-watch",name:"Pocket Watch (2h)"},"ru")).toBe("Pocket Watch (2h)");
 });

@@ -347,7 +347,25 @@ const ru:Readonly<Record<string,ItemTerm>>={
   "dragon-pagoda": {"name":"Пагода дракона ур. 1","aliases":["Lv.1 Dragon Pagoda"]},
   "triumph-of-tyrant": {"name":"Триумф тирана","aliases":["Triumph of Tyrant"]},
   "glory-of-kings": {"name":"Слава королей","aliases":["Glory of Kings"]},
-  "trail-of-heroes": {"name":"Путь героев","aliases":["Trail of Heroes"]}
+  "trail-of-heroes": {"name":"Путь героев","aliases":["Trail of Heroes"]},
+  // Exact aliases from seasonal event reward rows in v0.11.0.
+  "dream-fishbit": {"name":"Рыбка грёз","aliases":["Dream Fishbit"]},
+  "dreambell": {"name":"Колокольчик грёз","aliases":["Dreambell"]},
+  "dream-nest": {"name":"Гнездо грёз","aliases":["Dream Nest"]},
+  "common-radiance-treasure": {"name":"Обычное сокровище сияния","aliases":["Common Radiance Treasure"]},
+  "premium-radiance-treasure": {"name":"Премиальное сокровище сияния","aliases":["Premium Radiance Treasure"]},
+  "exquisite-radiance-treasure": {"name":"Изысканное сокровище сияния","aliases":["Exquisite Radiance Treasure"]},
+  "dazzling-radiance-treasure": {"name":"Ослепительное сокровище сияния","aliases":["Dazzling Radiance Treasure"]},
+  "pocket-watch": {"name":"Карманные часы","aliases":["Pocket Watch"]},
+  "gear-boost-custom-chest": {"name":"Сундук усиления снаряжения на выбор","aliases":["Gear Boost Custom Chest"]},
+  "random-chief-charm-material-chest": {"name":"Сундук случайных материалов талисманов губернатора","aliases":["Random Chief Charm Material Chest"]},
+  "silver-shell": {"name":"Серебряная ракушка","aliases":["Silver Shell"]},
+  "harbor-of-hope": {"name":"Гавань надежды","aliases":["Harbor of Hope"]},
+  "skating-rink": {"name":"Каток","aliases":["Skating Rink"]},
+  "ski-resort": {"name":"Горнолыжный курорт","aliases":["Ski Resort"]},
+  "snowbuster-arena": {"name":"Арена снегоуборщиков","aliases":["Snowbuster Arena"]},
+  "map-fragment": {"name":"Фрагмент карты","aliases":["Map Fragment"]},
+  "fuel-supply-chest": {"name":"Сундук запасов топлива","aliases":["Fuel Supply Chest"]}
 };
 const normalized=(value:string)=>value.trim().toLowerCase();
 const resources:Readonly<Record<string,[string,string,string]>>={

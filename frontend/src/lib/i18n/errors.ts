@@ -47,3 +47,32 @@ export function displayTrap(label:string,locale:Locale=getLocale()):string{
  const match=/^Trap ([1-9]|[12][0-9]|30)$/.exec(label);
  return match?t("Trap {number}",{number:match[1]},locale):label;
 }
+
+// The filename prefix is supplied from actual selected files, not guessed from raw OCR.
+// Raw OCR, exported diagnostics and all parser inputs remain untouched.
+export function displayOcrWarning(message:string,files:readonly string[]=[],locale:Locale=getLocale()):string{
+ if(locale==="en")return message;
+ const filename=[...files].sort((a,b)=>b.length-a.length).find(name=>message.startsWith(name+": "));
+ const value=filename?message.slice(filename.length+2):message;
+ const pairs:readonly [RegExp,MessageKey,string,string][]=[
+ [/^In-game combatant list: (\d+) of (\d+) role anchors read\. Verify the final roster and both role counts\.$/,"In-game combatant list: {rows} of {total} role anchors read. Verify the final roster and both role counts.","rows","total"],
+ [/^Personal results: (\d+) rows including (\d+) explicit zeros\. Review all matches\.$/,"Personal results: {rows} rows including {zeros} explicit zeros. Review all matches.","rows","zeros"],
+ [/^Bear damage rows: (\d+) of (\d+) detected non-zero damage anchors; verify against the screenshot\.$/,"Bear damage rows: {rows} of {total} detected non-zero damage anchors; verify against the screenshot.","rows","total"],
+ [/^Registration rows: (\d+) of (\d+) detected rank anchors; verify against the screenshot\.$/,"Registration rows: {rows} of {total} detected rank anchors; verify against the screenshot.","rows","total"]];
+ let translated=displayError(value,locale);
+ for(const [pattern,key,a,b] of pairs){const match=pattern.exec(value);if(match){translated=t(key,{[a]:match[1],[b]:match[2]},locale);break}}
+ const single:readonly [RegExp,MessageKey,string][]=[
+ [/^Rank (\d+): nickname unreadable; select the player manually\.$/,"Rank {rank}: nickname unreadable; select the player manually.","rank"],
+ [/^Rank (\d+): points unreadable; enter the visible score manually\.$/,"Rank {rank}: points unreadable; enter the visible score manually.","rank"],
+ [/^Incomplete or ambiguous registration row near y=(\d+)$/,"Incomplete or ambiguous registration row near y={y}","y"],
+ [/^Skipped incomplete combatant row near y=(\d+): missing or ambiguous nickname\.$/,"Skipped incomplete combatant row near y={y}: missing or ambiguous nickname.","y"],
+ [/^Conflicting screenshot metadata: (.+); verify and enter it manually\.$/,"Conflicting screenshot metadata: {details}; verify and enter it manually.","details"],
+ [/^Skipped zero\/unranked row: (.+)$/,"Skipped zero/unranked row: {details}","details"],
+ [/^Unreadable damage row: (.+)$/,"Unreadable damage row: {details}","details"],
+ [/^Cannot associate damage with a nickname: (.+)$/,"Cannot associate damage with a nickname: {details}","details"],
+ [/^Unreadable missions ratio: (.+)$/,"Unreadable missions ratio: {details}","details"],
+ [/^Invalid missions ratio: (.+)$/,"Invalid missions ratio: {details}","details"],
+ [/^Cannot associate missions and points: (.+)$/,"Cannot associate missions and points: {details}","details"]];
+ for(const [pattern,key,k] of single){const match=pattern.exec(value);if(match){translated=t(key,{[k]:match[1]},locale);break}}
+ return filename?filename+": "+translated:translated;
+}

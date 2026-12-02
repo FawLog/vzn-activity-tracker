@@ -31,7 +31,7 @@ it("translates pinned reference descriptions for core events, preserving origina
  expect(gameCatalogText("Unreviewed source content","ru")).toBe("Unreviewed source content");
 });
 
-import {displayError,displayFeedback,displayReview,displayTrap} from "./errors";
+import {displayError,displayFeedback,displayReview,displayTrap,displayOcrWarning} from "./errors";
 it("localizes the server conflict only at the display boundary, retaining original player identity",()=>{
  const raw="Battle results without registration: legion_1: Alice (FID 12345). Check the original registration list and reconcile before publishing";
  expect(displayError(raw,"en")).toBe(raw);
@@ -109,4 +109,17 @@ it("localizes publication review diagnostics without rewriting names or evidence
  expect(displayTrap("Trap 31","ru")).toBe("Trap 31");
  expect(displayReview("Unknown review diagnostic","ru")).toBe("Unknown review diagnostic");
  expect(t("No usable rows or report in: {files}. Remove or replace these screenshots before importing.",{files:"[VZN] Alpha.png"},"ru")).toContain("[VZN] Alpha.png");
+});
+
+it("localizes saved draft and OCR diagnostics without changing filenames or raw evidence",()=>{
+ const raw="Imported 12 players into draft. Review before publishing.";
+ expect(displayFeedback(raw,"en")).toBe(raw);
+ expect(displayFeedback(raw,"ru")).toBe("В черновик импортировано игроков: 12. Проверьте перед публикацией.");
+ expect(displayFeedback("Imported 0 players and saved draft. Review before publishing.","ru")).toBe("Импортировано игроков: 0. Черновик сохранён. Проверьте перед публикацией.");
+ const warning="VZN:mail.png: Rank 5: nickname unreadable; select the player manually.";
+ expect(displayOcrWarning(warning,["VZN:mail.png"],"en")).toBe(warning);
+ expect(displayOcrWarning(warning,["VZN:mail.png"],"ru")).toBe("VZN:mail.png: Место 5: имя неразборчиво; выберите игрока вручную.");
+ expect(displayOcrWarning("mail.png: Unreadable damage row: [VZN] Alpha 123",["mail.png"],"ru")).toBe("mail.png: Неразборчивая строка урона: [VZN] Alpha 123");
+ expect(displayOcrWarning("mail.png: unknown provider text",["mail.png"],"ru")).toBe("mail.png: unknown provider text");
+ expect(t("Legion",{},"ru")).toBe("Легион");
 });

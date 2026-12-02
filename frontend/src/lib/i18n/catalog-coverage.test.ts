@@ -28,8 +28,8 @@ it("inventories unique source variants across the pinned catalog without mutatio
  const audit=catalogCoverage(gameEvents,"ru");
  expect(audit.summary.event.total).toBe(65);
  expect(audit.summary.event.translated).toBeGreaterThanOrEqual(36);
- expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(206);
- expect(audit.summary.text.translated).toBeGreaterThanOrEqual(1224);
+ expect(audit.summary.reward.translated).toBeGreaterThanOrEqual(244);
+ expect(audit.summary.text.translated).toBeGreaterThanOrEqual(1430);
  expect(audit.missing.length).toBeGreaterThan(0);
  expect(audit.entries.some(t=>t.kind==="reward"&&t.id==="meat"&&t.source==="100K Meat (Secured)")).toBe(true);
  expect(new Set(audit.entries.map(t=>JSON.stringify([t.kind,t.id??"",t.source]))).size).toBe(audit.entries.length);
@@ -78,4 +78,13 @@ it("preserves merger task thresholds and castle reward conditions",()=>{
  expect(gameCatalogText("Gather 30,000,000 Resources","en")).toBe("Gather 30,000,000 Resources");
  expect(gameRewardName({itemId:"pocket-watch",name:"Pocket Watch"},"ru")).toBe("Карманные часы");
  expect(gameRewardName({itemId:"pocket-watch",name:"Pocket Watch (2h)"},"ru")).toBe("Pocket Watch (2h)");
+});
+
+it("preserves league rewards, returning-player thresholds and source fallbacks",()=>{
+ expect(gameCatalogText("Gather Resources: 15,000,000","ru")).toBe("Сбор ресурсов: 15 000 000");
+ expect(gameCatalogText("Gather Resources: 15,000,001","ru")).toBe("Gather Resources: 15,000,001");
+ expect(gameCatalogText("Gather Resources: 15,000,000","en")).toBe("Gather Resources: 15,000,000");
+ expect(gameRewardName({itemId:"enhancement-xp-component-10",name:"Enhancement XP Component (10)"},"ru")).toBe("Компонент опыта усиления (10)");
+ expect(gameRewardName({itemId:"enhancement-xp-component-100",name:"Enhancement XP Component (100)"},"ru")).toBe("Компонент опыта усиления (100)");
+ expect(gameRewardName({itemId:"enhancement-xp-component-10",name:"Enhancement XP Component (11)"},"ru")).toBe("Enhancement XP Component (11)");
 });

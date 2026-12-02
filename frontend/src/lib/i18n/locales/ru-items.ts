@@ -365,7 +365,18 @@ const ru:Readonly<Record<string,ItemTerm>>={
   "ski-resort": {"name":"Горнолыжный курорт","aliases":["Ski Resort"]},
   "snowbuster-arena": {"name":"Арена снегоуборщиков","aliases":["Snowbuster Arena"]},
   "map-fragment": {"name":"Фрагмент карты","aliases":["Map Fragment"]},
-  "fuel-supply-chest": {"name":"Сундук запасов топлива","aliases":["Fuel Supply Chest"]}
+  "fuel-supply-chest": {"name":"Сундук запасов топлива","aliases":["Fuel Supply Chest"]},
+  // Exact album and league reward IDs/aliases.
+  "rare-general-scene-fragment-pack": {"name":"Редкий набор универсальных фрагментов сцен","aliases":["Rare General Scene Fragment Pack"]},
+  "epic-general-scene-fragment-pack": {"name":"Эпический набор универсальных фрагментов сцен","aliases":["Epic General Scene Fragment Pack"]},
+  "mythic-general-scene-fragment-pack": {"name":"Мифический набор универсальных фрагментов сцен","aliases":["Mythic General Scene Fragment Pack"]},
+  "general-master-fragment": {"name":"Универсальный мастер-фрагмент","aliases":["General Master Fragment"]},
+  "war-chariot": {"name":"Боевая колесница ур. 1","aliases":["Lv.1 War Chariot"]},
+  "cannon": {"name":"Пушка ур. 1","aliases":["Lv.1 Cannon"]},
+  "warhymn-testament": {"name":"Завет боевой песни","aliases":["Warhymn Testament"]},
+  "treasure-box": {"name":"Сундук сокровищ","aliases":["Treasure Box"]},
+  "icefire-way": {"name":"Путь огнельда","aliases":["Icefire Way"]},
+  "pet-advancement-materials-custom-chest": {"name":"Сундук материалов развития питомцев на выбор","aliases":["Pet Advancement Materials Custom Chest"]}
 };
 const normalized=(value:string)=>value.trim().toLowerCase();
 const resources:Readonly<Record<string,[string,string,string]>>={

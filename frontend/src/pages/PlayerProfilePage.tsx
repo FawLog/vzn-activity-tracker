@@ -53,7 +53,7 @@ export function PlayerProfilePage({ fid }: { fid: string }) {
               <div><small>{t("Furnace")}</small><strong><FurnaceLevel level={player.furnace_level}/></strong></div>
               <div><small>{t("Alliance rank")}</small><strong className={"roster-rank roster-rank--" + rank.toLowerCase()}>{rank}</strong></div>
               <div><small>{t("State")}</small><strong>{player.state_id ?? "—"}</strong></div>
-              <div><small>{t("Home alliance")}</small><strong>{alliance ?? "—"}</strong></div><div><small>{t("Observed alliance")}</small><strong>{player.observed_alliance_name??"—"}</strong></div>
+              <div><small>{t("Home alliance")}</small><strong>{alliance ?? "—"}</strong></div><div><small>{t("Last known alliance")}</small><strong>{player.observed_alliance_name??"—"}</strong>{player.stats_observed_at&&<span className="table-subline">{formatTimestamp(player.stats_observed_at)}</span>}</div>
             </div>
           </section>
           {!!player.nickname_history?.length && <section className="data-panel">

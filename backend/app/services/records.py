@@ -275,7 +275,7 @@ def get_player(database_path: str, group_id: str, fid: str, *, managed: bool = F
             (fid, group_id),
         ).fetchall()
         home_history = database.execute("""SELECT h.id,h.alliance_id,a.name AS alliance_name,h.effective_observed_at,
-            h.ended_observed_at,h.source_type,CASE WHEN h.alliance_id IS NULL AND h.source_type='manual'
+            h.ended_observed_at,h.source_type,CASE WHEN h.alliance_id IS NULL AND h.source_type IN ('manual','transition_rule')
               AND h.source_transition_id IS NOT NULL THEN 1 ELSE 0 END AS confirmed_outside
             FROM player_primary_alliance_history h LEFT JOIN alliances a ON a.id=h.alliance_id
             WHERE h.group_id=? AND h.player_fid=? ORDER BY h.effective_observed_at DESC,h.id DESC""",(group_id,fid)).fetchall()

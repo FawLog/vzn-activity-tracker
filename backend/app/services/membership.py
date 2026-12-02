@@ -57,7 +57,7 @@ def _state(db,group_id,fid,scope):
     if profile is None:
         raise LookupError("Player not found in selected group")
     history=[dict(r) for r in db.execute("""SELECT h.*,a.name AS alliance_name,
-        CASE WHEN h.alliance_id IS NULL AND h.source_type='manual' AND h.source_transition_id IS NOT NULL THEN 1 ELSE 0 END AS confirmed_outside
+        CASE WHEN h.alliance_id IS NULL AND h.source_type IN ('manual','transition_rule') AND h.source_transition_id IS NOT NULL THEN 1 ELSE 0 END AS confirmed_outside
         FROM player_primary_alliance_history h
         LEFT JOIN alliances a ON a.id=h.alliance_id WHERE h.group_id=? AND h.player_fid=?
         ORDER BY h.effective_observed_at,h.id""",(group_id,fid))]

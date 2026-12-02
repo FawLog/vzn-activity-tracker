@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 import sqlite3
 from typing import Any
 
@@ -517,3 +517,100 @@ def test_overview_power_change_has_actual_previous_observation_and_normalized_fl
     assert current["power_change"] == 250
     assert current["previous_source_observed_at"] == "2026-01-01T00:00:00Z"
     assert current["flag_url"] == "https://gof-formal-avatar.akamaized.net/flag.png"
+
+
+@pytest.mark.parametrize("with_host",[False,True])
+def test_automatic_departure_requires_independent_complete_rosters_and_fresh_return(settings,monkeypatch,with_host):
+    from app.services.alliance_scope import event_home_sets, OUTSIDE_HOME
+    from app.services import membership
+    cfg=replace(settings,whiteoutstats_api_key="test-key")
+    gid,primary=setup_alliance(cfg)
+    hosts=[primary]
+    if with_host:
+        host=groups.create_additional_alliance(cfg.database_path,gid,AllianceCreate(name="Academy",tag="ACA",state_id="1001"),sync_enabled=True)
+        hosts.append(str(host["id"]))
+        connect_alliance(cfg,gid,hosts[-1])
+    epoch=datetime(2026,1,1,tzinfo=UTC)
+    clock=[epoch]
+    monkeypatch.setattr(whiteoutstats,"_now",lambda:clock[0])
+    leaver={"fid":"102","nick_name":"South","kid":"1001"}
+    keeper={"fid":"101","nick_name":"North","kid":"1001"}
+    academy={"fid":"103","nick_name":"Academy keeper","kid":"1001"}
+    def sync(aid,hour,members,*,source=None,count=None):
+        clock[0]=epoch+timedelta(hours=hour)
+        stamp=whiteoutstats._timestamp(epoch+timedelta(hours=hour if source is None else source))
+        return synced(cfg,gid,aid,payload(cached_at=stamp,members=members,count=count))
+    def status():
+        with sqlite3.connect(cfg.database_path) as db:
+            return db.execute("SELECT status,primary_alliance_id FROM player_group_profiles WHERE group_id=? AND player_fid='102'",(gid,)).fetchone()
+    assert sync(primary,0,[keeper,leaver]).status=="success"
+    if with_host:
+        assert sync(hosts[-1],0,[academy]).status=="success"
+    assert sync(primary,12,[keeper]).status=="success"
+    if with_host:
+        assert sync(hosts[-1],12,[academy]).status=="success"
+    assert sync(primary,60,[keeper]).status=="success"
+    if with_host:
+        assert sync(hosts[-1],60,[academy]).status=="success"
+    assert status()==("active",primary) # exactly 48 hours
+    # Replaying the same source cannot advance the window.
+    assert sync(primary,61,[keeper],source=60).status=="success"
+    assert status()==("active",primary)
+    if with_host:
+        # Newer incomplete academy roster blocks a departure.
+        assert sync(hosts[-1],61,[academy],count=2).status=="success"
+    assert sync(primary,62,[keeper]).status=="success"
+    if with_host:
+        assert status()==("active",primary)
+        assert sync(hosts[-1],62,[academy]).status=="success"
+    assert status()==("archived",None)
+    former=records.list_players(cfg.database_path,gid,affiliation="former")
+    assert [p["fid"] for p in former["items"]]==["102"]
+    detail=membership.detail(cfg.database_path,gid,"102")
+    assert detail["history"][-1]["confirmed_outside"]==1
+    assert not detail["manual_home"]
+    with database.connection(cfg.database_path) as db:
+        assert event_home_sets(db,gid,"2026-01-02")["102"]=={primary}
+        assert event_home_sets(db,gid,"2026-01-04")["102"]=={OUTSIDE_HOME}
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action='membership_automatic_outside'").fetchone()[0]==1
+    # Older positive source is still raw evidence, but cannot restore home.
+    assert sync(primary,63,[keeper,leaver],source=50).status=="success"
+    assert status()==("archived",None)
+    assert sync(primary,64,[keeper,leaver]).status=="success"
+    assert status()==("active",primary)
+    assert records.get_player(cfg.database_path,gid,"102")["home_history"][-2]["confirmed_outside"]==1
+
+
+def test_outside_departure_waits_for_healthy_hosts_and_preserves_manual_home(settings,monkeypatch):
+    cfg=replace(settings,whiteoutstats_api_key="test-key")
+    gid,primary=setup_alliance(cfg)
+    host=groups.create_additional_alliance(cfg.database_path,gid,AllianceCreate(name="Academy",tag="ACA",state_id="1001"),sync_enabled=True)
+    aid=str(host["id"])
+    connect_alliance(cfg,gid,aid)
+    epoch=datetime(2026,1,1,tzinfo=UTC)
+    clock=[epoch]
+    monkeypatch.setattr(whiteoutstats,"_now",lambda:clock[0])
+    keeper={"fid":"101","nick_name":"North","kid":"1001"}
+    leaver={"fid":"102","nick_name":"South","kid":"1001"}
+    manual={"fid":"104","nick_name":"Manual","kid":"1001"}
+    academy={"fid":"103","nick_name":"Academy keeper","kid":"1001"}
+    def sync(a,h,m,source=None):
+        clock[0]=epoch+timedelta(hours=h)
+        return synced(cfg,gid,a,payload(cached_at=whiteoutstats._timestamp(epoch+timedelta(hours=h if source is None else source)),members=m))
+    def homes():
+        with sqlite3.connect(cfg.database_path) as db:
+            return dict(db.execute("SELECT player_fid,status FROM player_group_profiles WHERE group_id=?",(gid,)).fetchall())
+    assert sync(primary,0,[keeper,leaver,manual]).status=="success"
+    with database.transaction(cfg.database_path) as db:
+        db.execute("UPDATE player_group_profiles SET source_type='manual' WHERE player_fid='104'")
+    assert sync(aid,0,[academy]).status=="success"
+    assert sync(primary,12,[keeper]).status=="success"
+    assert sync(aid,12,[academy,leaver]).status=="success"
+    assert sync(primary,70,[keeper]).status=="success" # academy stale
+    assert homes()["102"]=="active"
+    assert sync(aid,70,[academy]).status=="success" # first absence after last sighting
+    assert homes()["102"]=="active"
+    assert sync(primary,120,[keeper]).status=="success"
+    assert homes()["102"]=="active"
+    assert sync(aid,120,[academy]).status=="success"
+    assert homes()["102"]=="archived" and homes()["104"]=="active"

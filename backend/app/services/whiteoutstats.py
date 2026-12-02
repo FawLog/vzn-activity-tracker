@@ -364,7 +364,7 @@ def _latest_nickname(database: sqlite3.Connection, fid: str, group_id: str) -> s
     return str(row["nickname"]) if row else None
 
 
-def _record_primary_history(database: sqlite3.Connection, fid: str, group_id: str, alliance_id: str, observed_at: str, transition_id: str | None = None) -> None:
+def _record_primary_history(database: sqlite3.Connection, fid: str, group_id: str, alliance_id: str | None, observed_at: str, transition_id: str | None = None) -> None:
     database.execute(
         """UPDATE player_primary_alliance_history SET ended_observed_at = ?
            WHERE player_fid = ? AND group_id = ? AND ended_observed_at IS NULL""",
@@ -419,6 +419,15 @@ def _apply_membership(
     if resumed and _parse_timestamp(resumed["classified_at"]) and _parse_timestamp(observed_at) <= _parse_timestamp(resumed["classified_at"]):
         return
     if current_alliance is None:
+        if profile["status"] == "archived":
+            # A delayed/cache replay cannot reopen an automatic outside interval.
+            outside = database.execute("""SELECT effective_observed_at FROM player_primary_alliance_history
+                WHERE group_id=? AND player_fid=? AND alliance_id IS NULL AND ended_observed_at IS NULL
+                AND source_type='transition_rule' AND source_transition_id IS NOT NULL""",(group_id,fid)).fetchall()
+            stamp = _parse_timestamp(observed_at)
+            boundary = _parse_timestamp(outside[0]["effective_observed_at"]) if len(outside)==1 else None
+            if boundary is None or stamp is None or stamp <= boundary or not timedelta(0) <= _now()-stamp <= timedelta(hours=24):
+                return
         # A manual profile without an alliance is unconfirmed identity entry,
         # not a protected manual membership correction.
         database.execute(
@@ -468,6 +477,114 @@ def _apply_membership(
             (alliance_id, fid, group_id),
         )
         _record_primary_history(database, fid, group_id, alliance_id, observed_at, transition_id)
+
+
+def _reconcile_outside_departures(database: sqlite3.Connection, group_id: str, now: datetime) -> None:
+    """Archive primary members absent in every tracked active roster for >48h.
+
+    Use source observations, not the clock since a player last appeared or
+    the number of sync attempts. No additional provider calls are needed.
+    """
+    hosts = database.execute("""SELECT a.id,a.alliance_type,s.whiteoutstats_alliance_id AS aid,
+        s.sync_enabled,s.last_sync_status,s.sync_in_progress_at
+        FROM alliances a JOIN alliance_groups g ON g.id=a.group_id
+        LEFT JOIN alliance_sync_settings s ON s.alliance_id=a.id
+        WHERE a.group_id=? AND a.status='active' AND g.status='active'""",(group_id,)).fetchall()
+    primary = [h["id"] for h in hosts if h["alliance_type"]=="primary"]
+    if len(primary)!=1 or any(not h["aid"] or not h["sync_enabled"] or
+            h["last_sync_status"]!="success" or h["sync_in_progress_at"] for h in hosts):
+        return
+    latest = {}
+    for host in hosts:
+        snap = database.execute("""SELECT s.*, (SELECT COUNT(*) FROM alliance_roster_snapshot_members m
+            WHERE m.alliance_snapshot_id=s.id) AS actual_count
+            FROM alliance_stat_snapshots s WHERE s.group_id=? AND s.alliance_id=?
+            ORDER BY julianday(s.source_observed_at) DESC,s.id DESC LIMIT 1""",(group_id,host["id"])).fetchone()
+        stamp = _parse_timestamp(snap["source_observed_at"]) if snap else None
+        # A newer incomplete roster, empty active alliance, changed provider
+        # identity, or stale/failed host freezes automatic departures.
+        if (not snap or not snap["roster_complete"] or snap["external_aid"]!=host["aid"]
+                or not snap["member_count"] or snap["actual_count"]!=snap["member_count"]
+                or stamp is None or not timedelta(0)<=now-stamp<=timedelta(hours=24)):
+            return
+        members = {r[0] for r in database.execute(
+            "SELECT player_fid FROM alliance_roster_snapshot_members WHERE alliance_snapshot_id=?",(snap["id"],))}
+        latest[host["id"]] = (stamp,snap["id"],members)
+    earliest_latest = min(x[0] for x in latest.values())
+    confirmed = max(x[0] for x in latest.values())
+    candidates = database.execute("""SELECT player_fid,source_type FROM player_group_profiles
+        WHERE group_id=? AND primary_alliance_id=? AND status='active'""",(group_id,primary[0])).fetchall()
+    departures = []
+    for profile in candidates:
+        fid = profile["player_fid"]
+        if profile["source_type"] not in ("whiteoutstats","transition_rule") or any(fid in x[2] for x in latest.values()):
+            continue
+        history = database.execute("""SELECT alliance_id,effective_observed_at,ended_observed_at FROM player_primary_alliance_history
+            WHERE group_id=? AND player_fid=?""",(group_id,fid)).fetchall()
+        opens = [h for h in history if h["ended_observed_at"] is None]
+        if len(opens)!=1 or opens[0]["alliance_id"]!=primary[0]:
+            continue
+        start = _parse_timestamp(opens[0]["effective_observed_at"])
+        if start is None or any(h["ended_observed_at"] is not None and
+            (_parse_timestamp(h["ended_observed_at"]) or confirmed)>start for h in history):
+            continue
+        observed = database.execute("""SELECT observed_at FROM player_membership_observations
+            WHERE group_id=? AND player_fid=? AND confidence='confirmed'
+            ORDER BY julianday(observed_at) DESC,id DESC LIMIT 1""",(group_id,fid)).fetchone()
+        last_seen = _parse_timestamp(observed[0]) if observed else None
+        if last_seen is None:
+            continue
+        # An officer acknowledging a temporary absence or resuming automation
+        # starts a new outside-evidence window; never override a manual home.
+        decision = database.execute("""SELECT classified_at FROM player_alliance_transitions
+            WHERE group_id=? AND player_fid=? AND classification='manual_corrected'
+            AND CASE WHEN json_valid(manual_note) THEN json_extract(manual_note,'$.action') END IN ('temporary','resume')
+            ORDER BY julianday(classified_at) DESC,id DESC LIMIT 1""",(group_id,fid)).fetchone()
+        reset = _parse_timestamp(decision[0]) if decision else None
+        cutoff = max(start,last_seen,reset or start)
+        first = []
+        for host in hosts:
+            # Positive sightings interrupt the window (including partial
+            # rosters). Each host needs two distinct complete source times.
+            row = database.execute("""SELECT s.id,s.source_observed_at FROM alliance_stat_snapshots s
+                WHERE s.group_id=? AND s.alliance_id=? AND s.external_aid=? AND s.roster_complete=1
+                  AND s.member_count>0
+                  AND s.member_count=(SELECT COUNT(*) FROM alliance_roster_snapshot_members m WHERE m.alliance_snapshot_id=s.id)
+                  AND NOT EXISTS(SELECT 1 FROM alliance_roster_snapshot_members m WHERE m.alliance_snapshot_id=s.id AND m.player_fid=?)
+                  AND julianday(s.source_observed_at)>julianday(?)
+                  AND julianday(s.received_at)-julianday(s.source_observed_at) BETWEEN 0 AND 1
+                ORDER BY julianday(s.source_observed_at),s.id LIMIT 1""",
+                (group_id,host["id"],host["aid"],fid,_timestamp(cutoff))).fetchone()
+            stamp = _parse_timestamp(row["source_observed_at"]) if row else None
+            if stamp is None or stamp <= cutoff or stamp >= latest[host["id"]][0]:
+                break
+            first.append((stamp,row["id"]))
+        if len(first)!=len(hosts):
+            continue
+        first_absent = max(x[0] for x in first)
+        if earliest_latest-first_absent <= timedelta(hours=48):
+            continue
+        departures.append((fid,first_absent,[x[1] for x in first]))
+    # A provider anomaly affecting a large fraction of the primary roster
+    # requires officer review, even if its claimed counts are consistent.
+    if len(departures)>max(5,len(candidates)//4):
+        return
+    for fid,first_absent,first_ids in departures:
+        transition_id = uuid.uuid4().hex
+        effective = confirmed.isoformat(timespec="microseconds").replace("+00:00","Z")
+        database.execute("""UPDATE player_alliance_transitions SET classification='disputed',classified_at=?,updated_at=CURRENT_TIMESTAMP
+            WHERE group_id=? AND player_fid=? AND classification='temporary_pending'""",(effective,group_id,fid))
+        database.execute("""INSERT INTO player_alliance_transitions
+            (id,player_fid,group_id,from_alliance_id,to_alliance_id,first_observed_at,classification,classified_at,manual_note)
+            VALUES (?,?,?,?,NULL,?,'permanent',?,?)""",
+            (transition_id,fid,group_id,primary[0],_timestamp(first_absent),effective,
+             json.dumps({"action":"automatic_outside","first_snapshot_ids":first_ids,
+                         "latest_snapshot_ids":[x[1] for x in latest.values()]})))
+        _record_primary_history(database,fid,group_id,None,effective,transition_id)
+        database.execute("""UPDATE player_group_profiles SET primary_alliance_id=NULL,status='archived',
+            source_type='transition_rule',updated_at=CURRENT_TIMESTAMP WHERE group_id=? AND player_fid=?""",(group_id,fid))
+        database.execute("""INSERT INTO audit_log(action,entity_type,entity_id,actor)
+            VALUES ('membership_automatic_outside','player_alliance_transition',?,'system')""",(transition_id,))
 
 
 def _validate_roster(body: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]], bool]:
@@ -634,6 +751,8 @@ def _save_fresh_roster(database_path: str, group_id: str, alliance_id: str, run_
             """UPDATE alliance_sync_runs SET completed_at = ?, status = 'success', found_count = ?, added_count = ?, updated_count = ? WHERE id = ?""",
             (received_at, result.found_count, result.added_count, result.updated_count, run_id),
         )
+        if roster_complete:
+            _reconcile_outside_departures(database, group_id, _now())
     return result
 
 

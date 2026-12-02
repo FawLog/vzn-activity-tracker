@@ -35,7 +35,7 @@ export function ActivityReportDialog({groupId,onClose}:{groupId:string;onClose:(
  function changeFormat(next:ReportFormat){if(next!==format){setEdited(null);setStatus("");setFormat(next)}}
  async function copy(part:string,index:number){
   setStatus("");
-  try{await navigator.clipboard.writeText(part);setStatus(t("Copied message {n}",{n:index+1}))}
+  try{await navigator.clipboard.writeText(part);setStatus(t("Copied message {n}.",{n:index+1}))}
   catch{copies.current[index]?.focus();copies.current[index]?.select();setStatus(t("Clipboard unavailable. Text selected; use your device's Copy command."))}
  }
  return <dialog ref={dialog} className="action-dialog activity-report-dialog" aria-labelledby="activity-report-title" onCancel={e=>{e.preventDefault();onClose()}}>

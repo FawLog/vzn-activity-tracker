@@ -1,4 +1,5 @@
-import {t} from "../lib/i18n";
+import {displayError} from "../lib/i18n/errors";
+import {t,translateLabel} from "../lib/i18n";
 import {useEffect,useRef,useState} from "react";
 import {useReviewCheckpoint,reviewStorageScope,type LegionReviewDraft} from "../lib/reviewCheckpoint";
 import {ReviewRecoveryNotice} from "./ReviewRecoveryNotice";
@@ -61,7 +62,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
    <ReviewRecoveryNotice pending={!!checkpoint.pending} stale={checkpoint.stale} warning={checkpoint.warning} disabled={parentDisabled} dirty={dirty} onRestore={()=>{const v=checkpoint.restore();if(v)applyChoices({...v,emptyRankings:checkpoint.stale?{}:v.emptyRankings})}} onDiscard={()=>{checkpoint.discard()}} onReset={resetChoices}/>
    <h3>{t("Review & publish")}</h3>
    <p>Check both legions and the event-date roster ({occurredOn}). A proposed current roster is not historical proof.</p>
-   {duplicateAssignments.length>0&&<p role="alert">Players recorded in both legions: {duplicateAssignments.map(name).join(", ")}. Correct registration and results before publishing.</p>}
+   {duplicateAssignments.length>0&&<p role="alert">{t("Players recorded in both legions: {players}. Correct registration and results before publishing.",{players:duplicateAssignments.map(name).join(", ")})}</p>}
    {registrationConflicts.length>0&&<div className="notice notice--error" role="alert" aria-label={t("Battle registration conflicts")}><p>{t("Publication blocked: verify these players against the original registration screenshots, then correct the registration or battle results.")}</p>{registrationConflicts.map(issue=><p key={issue.sessionId+":"+issue.fid}>{issue.nickname} (FID {issue.fid}) · {t(issue.sessionKey==="legion_1"?"Legion 1":"Legion 2")} <button type="button" className="button button--quiet" disabled={disabled} onClick={()=>onEditLegion(issue.sessionId,"registration",issue.fid)}>{t("Review registration")}</button></p>)}</div>}
    <div className="legion-evidence-list" role="group" aria-label={t("Legion evidence")}>{legions.map(l=><div className="legion-evidence-row" key={l.key}>
      <div className="legion-evidence-title"><strong>{l.label}</strong><small>{l.present} positive scores</small></div>
@@ -87,15 +88,15 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
      <td><input type="checkbox" aria-label={p.fid+" excused"} checked={excused.includes(p.fid)} disabled={disabled||!eligible.has(p.fid)||present.has(p.fid)&&!excused.includes(p.fid)} onChange={e=>{setExcused(old=>e.target.checked?[...new Set([...old,p.fid])]:old.filter(f=>f!==p.fid));setNoDuty(old=>old.filter(f=>f!==p.fid))}}/></td>
      <td><input type="checkbox" aria-label={p.fid+" no duty"} checked={noDuty.includes(p.fid)} disabled={disabled||!eligible.has(p.fid)||present.has(p.fid)&&!noDuty.includes(p.fid)} onChange={e=>{setNoDuty(old=>e.target.checked?[...new Set([...old,p.fid])]:old.filter(f=>f!==p.fid));setExcused(old=>old.filter(f=>f!==p.fid))}}/></td></tr>)}</tbody></table></div>
     </details>
-    {!!invalidRoster.length&&<div role="alert"><p>Historical membership changed: {invalidRoster.map(name).join(", ")}. Review the roster.</p><button type="button" className="button button--quiet" disabled={disabled} onClick={()=>{setRoster(old=>old.filter(f=>!invalidRoster.includes(f)));setExcused(old=>old.filter(f=>!invalidRoster.includes(f)));setNoDuty(old=>old.filter(f=>!invalidRoster.includes(f)))}}>{t("Remove conflicting roster entries")}</button></div>}
-    {!!invalidExceptions.length&&<p role="alert">Recorded attendance conflicts with prior exceptions: {invalidExceptions.map(name).join(", ")}. Review the exceptions.</p>}
+    {!!invalidRoster.length&&<div role="alert"><p>{t("Historical membership changed: {players}. Review the roster.",{players:invalidRoster.map(name).join(", ")})}</p><button type="button" className="button button--quiet" disabled={disabled} onClick={()=>{setRoster(old=>old.filter(f=>!invalidRoster.includes(f)));setExcused(old=>old.filter(f=>!invalidRoster.includes(f)));setNoDuty(old=>old.filter(f=>!invalidRoster.includes(f)))}}>{t("Remove conflicting roster entries")}</button></div>}
+    {!!invalidExceptions.length&&<p role="alert">{t("Recorded attendance conflicts with prior exceptions: {players}. Review the exceptions.",{players:invalidExceptions.map(name).join(", ")})}</p>}
     {!evidenceReady&&<p role="status">{t("Both legions need saved registration counts and coherent personal rankings.")}</p>}
-    {!!missingSelected.length&&<p role="alert">Review selected non-attending players outside the roster: {missingSelected.map(name).join(", ")}.</p>}
+    {!!missingSelected.length&&<p role="alert">{t("Review selected non-attending players outside the roster: {players}.",{players:missingSelected.map(name).join(", ")})}</p>}
     {!roster.length&&<p role="alert">{t("Review a nonempty event roster.")}</p>}
    </>}
    {obsolete&&<p role="status">{t("A previously confirmed empty ranking changed. Recheck the affected ranking before complete publication.")}</p>}
    {hasUnsavedChanges&&<p role="status">{t("Save the current draft before publishing.")}</p>}
-   {publicationError&&<div className="notice notice--error" role="alert">{publicationError}</div>}
+   {publicationError&&<div className="notice notice--error" role="alert">{displayError(publicationError)}</div>}
    <p>{mode==="complete"?"Confirming publishes both full lists and rankings and attests the reviewed event-date roster. Missing or zero points for selected players establish no-shows; no zero score is fabricated.":"Publish only the recorded evidence. Use complete publication when both legions and the historical roster are ready."}</p>
    <button type="button" className="button button--primary" disabled={disabled||(mode==="complete"?!fullReady:!partialReady)} onClick={publish}>{mode==="complete"?t("Confirm & publish"):t("Publish recorded results")}</button>
  </section>;

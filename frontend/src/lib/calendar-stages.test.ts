@@ -36,4 +36,4 @@ describe("reference stage projection",()=>{
 });
 
 import {stageForDate} from "./calendar-stages";
-it("selects the clicked calendar day including the extended final stage",()=>{expect(stageForDate(row,"2028-01-05")?.id).toBe("3");expect(stageForDate(row,"2028-01-08")?.id).toBe("5");expect(stageForDate({...row,ends_at:null},"2028-01-05")).toBeUndefined()});
+it("selects the clicked calendar day including the extended final stage",()=>{expect(stageForDate(row,"2028-01-05")?.id).toBe("3");expect(stageForDate(row,"2028-01-08")?.id).toBe("5");expect(stageForDate({...row,ends_at:null},"2028-01-05")).toBeUndefined();expect(stageForDate(row,"2028-01-09")).toBeUndefined()});

@@ -1,4 +1,4 @@
-import {t,getLocale,translateLabel} from "../lib/i18n";
+import {t,getLocale,translateLabel,loadLocale} from "../lib/i18n";
 import {displayEventDay,displayStageName,displayCalendarSession} from "../lib/i18n/errors";
 import { useAuth } from "../lib/auth";
 import { allowNavigation } from "../lib/navigation-guard";
@@ -54,10 +54,15 @@ export function CalendarPage(){
   const compact=useCompactCalendar();
   const [initial]=useState(()=>readContext(groupId));
   const [query,setQuery]=useState(()=>typeof initial.query==="string"?initial.query:"");
+  const [,setSearchDictionaryReady]=useState(false);
+  useEffect(()=>{if(query.trim())void loadLocale("ru").then(()=>setSearchDictionaryReady(true)).catch(()=>{})},[query]);
   const [eventType,setEventType]=useState(()=>typeof initial.eventType==="string"?initial.eventType:"all");
   const [expandedWeeks,setExpandedWeeks]=useState<string[]>(()=>Array.isArray(initial.weeks)?initial.weeks.filter(validCalendarDay):[]);
   const scroll=useRef({y:typeof initial.scrollY==="number"?initial.scrollY:0,x:typeof initial.scrollX==="number"?initial.scrollX:0});
   const restore=useRef(!requested&&!showCatalog);
+  const restoreTarget=useRef<{day:string;view:CalendarView}|null>(null);
+  const savedTransition=useRef(false);
+  useEffect(()=>{const previous=window.history.scrollRestoration;window.history.scrollRestoration="manual";return()=>{window.history.scrollRestoration=previous}},[]);
   const detailHeading=useRef<HTMLHeadingElement>(null);
   const opener=useRef<{id:string;date:string}|null>(null);
   const [showForecast,setShowForecast]=useState(false);
@@ -85,7 +90,7 @@ export function CalendarPage(){
   const [retry,setRetry]=useState(0);
   const [editor,setEditor]=useState<{groupId:string;row:CalendarOccurrence|null;forecast?:RotationForecast;manualType?:string}|null>(null);
   const [detail,setDetail]=useState<{groupId:string;row:CalendarOccurrence}|null>(null);
-  const {start,end,days}=calendarRange(day,view,now);
+  const {start,end,days}=calendarRange(day,view,requested&&view==="Agenda"?new Date(day+"T00:00Z"):now);
   const key=groupId+"|"+start+"|"+end+"|"+retry;
   useEffect(()=>{
     if(!groupId||!selectedGroup)return;
@@ -100,14 +105,23 @@ export function CalendarPage(){
   const items=loaded?.key===key?loaded.items:null;
   const [routeDate,setRouteDate]=useState<string|null>(()=>validCalendarDay(route.get("at"))?route.get("at"):validCalendarDay(route.get("day"))?route.get("day"):null);
   const previousSearch=useRef(search);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(previousSearch.current===search)return;
+    const prior=new URLSearchParams(previousSearch.current);
     previousSearch.current=search;
     const p=new URLSearchParams(search),id=p.get("occurrence"),catalog=p.get("tab")==="catalog";
     setDetail(null);setEditor(null);setCycleEditor(null);setShowForecast(false);setMoreOpen(false);
     if(id){const d=p.get("day"),v=p.get("view");if(validCalendarDay(d))setDay(d);if(calendarView(v))setView(v);else if(validCalendarDay(d))setView(compact&&d>=utcDay()?"Agenda":"Week");setRouteDate(validCalendarDay(p.get("at"))?p.get("at"):validCalendarDay(d)?d:null);}
     if(id||catalog){restore.current=false;window.scrollTo(0,0)}
-    else restore.current=true;
+    else {
+      restore.current=true;
+      if(savedTransition.current){savedTransition.current=false;restoreTarget.current=null;scroll.current={y:0,x:0};opener.current=null}
+      else if(prior.has("occurrence")||prior.get("tab")==="catalog"){
+        const remembered=readContext(groupId);
+        if(validCalendarDay(remembered.day)&&calendarView(remembered.view)){restoreTarget.current={day:remembered.day,view:remembered.view};setDay(remembered.day);setView(remembered.view)}
+        if(validCalendarDay(remembered.mobileDay))setMobileDay(remembered.mobileDay);
+      }else if(validCalendarDay(p.get("day"))){setDay(p.get("day")!);setMobileDay(p.get("day")!)}
+    }
   },[search,compact]);
   useEffect(()=>{
     const row=items?.find(r=>r.id===requested);
@@ -115,12 +129,12 @@ export function CalendarPage(){
   },[items,groupId,requested,editor,cycleEditor,showForecast]);
   const listMode=!requested&&!showCatalog;
   function remember(){
-    if(!groupId||!listMode)return;
+    if(!groupId||!listMode||restore.current||!items)return;
     scroll.current={y:window.scrollY,x:document.querySelector(".calendar-schedule")?.scrollLeft??0};
     saveContext(groupId,{day,view,scope,recordFilter,showCancelled,query,eventType,mobileDay,weeks:expandedWeeks,scrollY:scroll.current.y,scrollX:scroll.current.x});
   }
   useEffect(()=>{if(!groupId||!listMode)return;remember();const onScroll=()=>remember();window.addEventListener("scroll",onScroll,{passive:true});const schedule=document.querySelector(".calendar-schedule");schedule?.addEventListener("scroll",onScroll,{passive:true});return()=>{window.removeEventListener("scroll",onScroll);schedule?.removeEventListener("scroll",onScroll)}},[groupId,listMode,day,view,scope,recordFilter,showCancelled,query,eventType,mobileDay,expandedWeeks,items]);
-  useLayoutEffect(()=>{if(!listMode||!items||!restore.current)return;restore.current=false;const y=scroll.current.y,x=scroll.current.x;const target=opener.current;window.scrollTo(0,y);const schedule=document.querySelector(".calendar-schedule");if(schedule)schedule.scrollLeft=x;if(target){Array.from(document.querySelectorAll<HTMLButtonElement>(".calendar-entry")).find(el=>el.dataset.occurrence===target.id&&el.dataset.date===target.date)?.focus({preventScroll:true});opener.current=null}},[listMode,items,view]);
+  useLayoutEffect(()=>{if(!listMode||!items||!restore.current||restoreTarget.current&&(restoreTarget.current.day!==day||restoreTarget.current.view!==view))return;restore.current=false;restoreTarget.current=null;const y=scroll.current.y,x=scroll.current.x;const target=opener.current;window.scrollTo(0,y);const schedule=document.querySelector(".calendar-schedule");if(schedule)schedule.scrollLeft=x;if(target){Array.from(document.querySelectorAll<HTMLButtonElement>(".calendar-entry")).find(el=>el.dataset.occurrence===target.id&&el.dataset.date===target.date)?.focus({preventScroll:true});opener.current=null}},[listMode,items,view,day]);
   useLayoutEffect(()=>{if(detail&&requested===detail.row.id&&!editor&&!cycleEditor){detailHeading.current?.focus({preventScroll:true})}},[detail?.row.id,requested,editor,cycleEditor]);
   const error=failure?.key===key?failure.message:"";
   const types=[...new Set((items??[]).map(row=>row.event_type))].sort((a,b)=>eventLabel(a).localeCompare(eventLabel(b),getLocale()));
@@ -142,13 +156,13 @@ export function CalendarPage(){
   const sharedCard=canEdit&&(!!battleCycle||sharedOccurrence);
   const svsCycle=!!selected?.cycle_id&&selected.event_type.startsWith("svs_");
   const writable=canEdit&&selectedGroup.status==="active"&&alliances.some(a=>a.group_id===groupId&&a.status==="active");
-  const filterCount=Number(scope!=="all")+Number(recordFilter!=="all")+Number(showCancelled);
-  const saved=(next?:string)=>{setCycleEditor(null);setEditor(null);setDetail(null);if(next){setDay(next);setMobileDay(next);if(view==="Agenda"&&next<utcDay())setView("Week");}if(requested)replaceCurrentLocation("/calendar");setRetry(n=>n+1);};
-  const openRow=(row:CalendarOccurrence,date:string)=>{if(workspaceBlocked)return;remember();opener.current={id:row.id,date};const target="/calendar?"+new URLSearchParams({day,view,occurrence:row.id,at:date});if(requested){if(allowNavigation())replaceCurrentLocation(target)}else navigate(target,{calendarReturn:true});};
+  const filterCount=Number(scope!=="all")+Number(recordFilter!=="all")+Number(showCancelled)+Number(eventType!=="all");
+  const saved=(next?:string)=>{setCycleEditor(null);setEditor(null);setDetail(null);if(next){setDay(next);setMobileDay(next);if(view==="Agenda"&&next<utcDay())setView("Week");}if(requested){savedTransition.current=true;replaceCurrentLocation("/calendar")}setRetry(n=>n+1);};
+  const openRow=(row:CalendarOccurrence,date:string)=>{if(workspaceBlocked)return;if(!requested){remember();opener.current={id:row.id,date}}const inside=date>=start&&date<end;const anchor=inside?(view==="Agenda"?start:day):date;const nextView=!inside&&view==="Agenda"&&date<utcDay(now)?"Week":view;const target="/calendar?"+new URLSearchParams({day:anchor,view:nextView,occurrence:row.id,at:date});if(requested){if(allowNavigation())replaceCurrentLocation(target)}else navigate(target,{calendarReturn:true});};
   const back=()=>{if(workspaceBlocked)return;if(window.history.state?.calendarReturn)window.history.back();else navigate("/calendar");};
   const openCatalog=()=>{remember();navigate("/calendar?tab=catalog",{calendarReturn:true});};
   const activeMobileDay=days.includes(mobileDay)?mobileDay:days.includes(day)?day:days[0];
-  const timing=(row:CalendarOccurrence)=>{const value=scheduleTiming(row,now);return <small className={"calendar-timing calendar-timing--"+value.kind}>{t(value.label,value.values)}</small>};
+  const timing=(row:CalendarOccurrence)=>{const value=scheduleTiming(row,now);if(value.kind==="cancelled")return null;return <small className={"calendar-timing calendar-timing--"+value.kind}>{t(value.label,value.values)}</small>};
   const entry=(row:CalendarOccurrence,date:string,agendaEntry:boolean)=>{
     const dayNumber=(!agendaEntry||date===utcDay(now))?displayEventDay(eventDay(row,date)):null;
     const stage=date===utcDay(now)?stagesOn(row,date).map(s=>displayStageName(s.name)).join(" / "):"";
@@ -166,7 +180,7 @@ export function CalendarPage(){
       <div className="calendar-date-row"><button className="icon-button" aria-label={t("Previous period")} disabled={workspaceBlocked||view==="Agenda"&&start<=utcDay(now)} onClick={()=>changeDay(moveCalendar(day,view,-1,now))}><ChevronLeft/></button><h2 className="calendar-period">{view==="Month"?monthLabel(day):formatDate(start)+" – "+formatDate(addDays(end,-1))}</h2><button className="icon-button" aria-label={t("Next period")} disabled={workspaceBlocked} onClick={()=>changeDay(moveCalendar(day,view,1,now))}><ChevronRight/></button><button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>changeDay(utcDay())}>{t("Today")}</button></div>
       <div className="calendar-view-row">
       <div className="calendar-controls" aria-label={t("Calendar view")}>{views.map(mode=><button key={mode} className={"button "+(view===mode?"button--primary":"button--quiet")} aria-pressed={view===mode} disabled={workspaceBlocked} onClick={()=>{if(mode===view||!allowNavigation())return;closeWorkspace();if(mode==="Agenda"&&day<utcDay()){setNow(new Date());setDay(utcDay());setMobileDay(utcDay());}setView(mode);}}>{translateLabel(mode)}</button>)}</div>
-        <div className="calendar-utility"><button className="icon-button" aria-label={t("Filters")} aria-expanded={filtersOpen} title={t("Filters")} onClick={()=>setFiltersOpen(v=>!v)}><SlidersHorizontal size={18}/>{filterCount>0&&<small>{filterCount}</small>}</button><button className="icon-button" aria-label={t("More calendar options")} aria-expanded={moreOpen} title={t("More calendar options")} onClick={()=>setMoreOpen(v=>!v)}><Ellipsis size={20}/></button></div>
+        <div className="calendar-utility"><button className="icon-button" aria-label={t("Filters")} aria-expanded={filtersOpen} title={t("Filters")} onClick={()=>setFiltersOpen(v=>!v)}><SlidersHorizontal size={18}/>{filterCount>0&&<small>{filterCount}</small>}</button>{canManage&&<button className="icon-button" aria-label={t("More calendar options")} aria-expanded={moreOpen} title={t("More calendar options")} onClick={()=>setMoreOpen(v=>!v)}><Ellipsis size={20}/></button>}</div>
       </div>
       {moreOpen&&<div className="calendar-more">{canManage&&<button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(!allowNavigation())return;closeWorkspace();setMoreOpen(false);setShowForecast(true);}}>{t("State progression & forecast")}</button>}</div>}
       <label className="calendar-search">{t("Search calendar events")}<input type="search" value={query} disabled={workspaceBlocked} onChange={e=>{if(allowNavigation()){closeWorkspace();setQuery(e.target.value)}}} placeholder={t("Search events")}/></label>
@@ -176,6 +190,7 @@ export function CalendarPage(){
       <label className="select-control">{t("Actual record")}<select disabled={workspaceBlocked} value={recordFilter} onChange={e=>{if(!allowNavigation())return;closeWorkspace();setRecordFilter(e.target.value);}}><option value="all">{t("All record statuses")}</option><option value="unlinked">{t("No linked record")}</option>{canEdit&&<option value="draft">{t("Draft records")}</option>}<option value="published">{t("Published records")}</option></select></label>
       <label className="calendar-checkbox"><input type="checkbox" disabled={workspaceBlocked} checked={showCancelled} onChange={e=>{if(!allowNavigation())return;closeWorkspace();setShowCancelled(e.target.checked);}}/>{t("Show cancelled")}</label>
       </div>}
+      {(filterCount>0||term)&&<button className="button button--quiet calendar-clear-filters" disabled={workspaceBlocked} onClick={()=>{if(allowNavigation()){closeWorkspace();setQuery("");setEventType("all");setScope("all");setRecordFilter("all");setShowCancelled(false)}}}>{t("Clear filters")}</button>}
     </div>}
     {showForecast&&<StateForecastPanel key={groupId} groupId={groupId} preferredState={selectedAlliance?.state_id} writable={writable} onClose={()=>setShowForecast(false)} onReview={forecast=>{if(!allowNavigation())return;closeWorkspace();setEditor({groupId,row:null,forecast});}}/>}
     {showCatalog&&<GameEventCatalog onClose={back}/>}
@@ -215,7 +230,7 @@ export function CalendarPage(){
       {canEdit&&selected.cycle_id&&<CycleDetails key={selected.id} groupId={groupId} cycleId={selected.cycle_id} writable={writable&&!workspaceBlocked} onChanged={saved} onSelect={row=>{if(row.id!==selected.id&&!workspaceBlocked)openRow(row,row.starts_at.slice(0,10));}}/>}
       {canEdit&&selected.scope==="alliance"&&["bear_trap","foundry","canyon"].includes(selected.event_type)&&<details><summary>{t("Advanced event data")}</summary><CalendarEventLink key={selected.id} groupId={groupId} row={selected} writable={writable} workspaceBlocked={workspaceBlocked} onEditingChange={setWorkspaceBlocked} onRevision={revision=>{setDetail(current=>current?.groupId===groupId&&current.row.id===selected.id?{groupId,row:{...current.row,revision}}:current);setRetry(n=>n+1);}}/></details>}
       {!canEdit&&selected.review?.event_id&&<button className="button button--secondary" onClick={()=>navigate("/events/"+encodeURIComponent(selected.review!.event_id!))}>{t("View published results")}</button>}
-       <EventStageTimeline key={selected.id+":"+routeDate} row={selected} date={routeDate??selected.starts_at.slice(0,10)}/>
+       <EventStageTimeline key={selected.id+":"+routeDate} row={selected} date={routeDate&&occursOn(selected,routeDate)?routeDate:selected.starts_at.slice(0,10)}/>
       {reference&&<details><summary>{t("Game reference")}</summary><EventCatalogSummary event={reference} showDescription={false}/></details>}
       {selected.rolling_status&&<p role="status">{t(selected.rolling_status==="active"?"Automatic renewal · 60-day forecast":selected.rolling_status==="conflict"?"Automatic renewal paused: a matching scheduled or cancelled date already exists. Review the calendar before creating a replacement series.":"Automatic renewal stopped")}</p>}
       <p>{t("Source: {source}",{source:t(selected.source==="manual"?"Manual schedule":"Recurring forecast")})}{selected.series_id?" · "+t("Recurring series"):""}</p>

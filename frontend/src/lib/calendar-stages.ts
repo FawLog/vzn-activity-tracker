@@ -66,5 +66,5 @@ export function eventDay(row:CalendarOccurrence,day:string):string|null{
 
 export function stageForDate(row:CalendarOccurrence,date:string|undefined,stages=stagePlan(row).stages):CalendarStage|undefined{
   if(!date)return stages[0];
-  return stages.find(stage=>occursOn({...row,starts_at:stage.start,ends_at:stage.end},date))??stages[0];
+  return stages.find(stage=>occursOn({...row,starts_at:stage.start,ends_at:stage.end},date));
 }

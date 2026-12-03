@@ -167,7 +167,7 @@ export function agendaSections(groups:AgendaGroup[],start:string):AgendaSection[
   }
   return sections;
 }
-type TimingLabel="Starts in {time}"|"Ends in {time}"|"Scheduled for today"|"Upcoming schedule"|"Scheduled window ended"|"Scheduled now"|"Start passed · end unknown"|"Cancelled";
+type TimingLabel="Starts in {time}"|"Ends in {time}"|"Scheduled for today"|"Upcoming schedule"|"Scheduled window ended"|"Scheduled now · ends in {time}"|"Start passed · end unknown"|"Cancelled";
 export function scheduleTiming(row:CalendarOccurrence,now:Date):{kind:"upcoming"|"ongoing"|"ended"|"unknown"|"cancelled";label:TimingLabel;values?:Record<string,string>}{
   if(row.schedule_status==="cancelled")return {kind:"cancelled",label:"Cancelled"};
   const today=utcDay(now);
@@ -178,9 +178,9 @@ export function scheduleTiming(row:CalendarOccurrence,now:Date):{kind:"upcoming"
     return {kind:"unknown",label:"Start passed · end unknown"};
   }
   const time=now.getTime(),start=Date.parse(row.starts_at),end=row.ends_at?Date.parse(row.ends_at):NaN;
-  const remaining=(ms:number)=>{const n=Math.max(1,Math.ceil(ms/60000)),f=new Intl.NumberFormat(getLocale(),{style:"unit",unitDisplay:"short",unit:n>=1440?"day":n>=60?"hour":"minute"});return f.format(n>=1440?Math.ceil(n/1440):n>=60?Math.ceil(n/60):n)};
+  const remaining=(ms:number)=>{const n=Math.max(1,Math.ceil(ms/60000));const f=(value:number,unit:string)=>new Intl.NumberFormat(getLocale(),{style:"unit",unitDisplay:"short",unit}).format(value);if(n>=1440)return [f(Math.floor(n/1440),"day"),Math.floor(n%1440/60)?f(Math.floor(n%1440/60),"hour"):""].filter(Boolean).join(" ");if(n>=60)return [f(Math.floor(n/60),"hour"),n%60?f(n%60,"minute"):""].filter(Boolean).join(" ");return f(n,"minute")};
   if(time<start)return {kind:"upcoming",label:"Starts in {time}",values:{time:remaining(start-time)}};
   if(Number.isFinite(end)&&time>=end)return {kind:"ended",label:"Scheduled window ended"};
-  if(Number.isFinite(end))return {kind:"ongoing",label:"Ends in {time}",values:{time:remaining(end-time)}};
+  if(Number.isFinite(end))return {kind:"ongoing",label:"Scheduled now · ends in {time}",values:{time:remaining(end-time)}};
   return {kind:"unknown",label:"Start passed · end unknown"};
 }

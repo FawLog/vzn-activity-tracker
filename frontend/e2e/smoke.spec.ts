@@ -572,12 +572,28 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await calendar.getByRole("button",{name:"Filters",exact:true}).click();
   await expect(calendar.getByRole("button",{name:/Foundry Battle.*Cancelled/})).toBeVisible();
   await expect(calendar.getByRole("button",{name:/Foundry Battle.*Cancelled/}).locator(".calendar-entry-status")).toHaveCSS("color","rgb(166, 166, 173)");
+  const searchCalendar=calendar.getByLabel("Search calendar events");
+  await searchCalendar.fill("Охота на зверя");
+  await expect(calendar.getByRole("button",{name:/Bear Trap.*Trap 1/})).toBeVisible();
+  await expect(calendar.getByRole("button",{name:/SvS Preparation/})).toHaveCount(0);
+  await searchCalendar.fill("Bear Trap");
   await calendar.getByRole("button",{name:/Bear Trap.*Trap 1/}).click();
   await expect(calendar.getByRole("region",{name:"Schedule details"})).toContainText("Manual schedule");
   await expect(calendar.locator(".calendar-schedule")).toHaveCount(0);
   await expect(calendar.getByRole("region",{name:"Event description"})).toBeVisible();
   await expect(page).toHaveURL(/occurrence=calendar-bear/);
+  await page.goBack();
+  await expect(searchCalendar).toHaveValue("Bear Trap");
+  await expect(calendar.getByRole("button",{name:/Bear Trap.*Trap 1/})).toBeFocused();
+  await page.goForward();
+  await expect(calendar.getByRole("region",{name:"Event description"})).toBeVisible();
   await calendar.getByRole("button",{name:"Back to calendar"}).click();
+  await searchCalendar.clear();
+  await calendar.getByRole("button",{name:"Filters",exact:true}).click();
+  await calendar.getByLabel("Event type",{exact:true}).selectOption("svs_preparation");
+  await expect(calendar.getByRole("button",{name:/Bear Trap/})).toHaveCount(0);
+  await calendar.getByLabel("Event type",{exact:true}).selectOption("all");
+  await calendar.getByRole("button",{name:"Filters",exact:true}).click();
   for(const mode of ["Agenda","Week","Month"]){
     await calendar.getByRole("button",{name:mode,exact:true}).click();
     const schedule=calendar.getByRole("region",{name:mode+" schedule",exact:true});

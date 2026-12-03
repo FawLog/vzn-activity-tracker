@@ -201,6 +201,8 @@ export const ru = {
   "No alliance statistics yet": "Статистики альянса пока нет",
   "Recent event records": "Последние записи событий",
   "No events yet": "Событий пока нет",
+  "Scheduled now · ends in {time}": "Идёт по расписанию · окончание через {time}",
+  "No reference stage is assigned to this date. Select a stage to view its tasks.": "На эту дату не назначен справочный этап. Выберите этап, чтобы посмотреть его задания.",
   "Event sections": "Разделы событий",
   "Search calendar events": "Поиск по календарю",
   "This event is no longer available in the selected calendar period.": "Это событие больше недоступно в выбранном периоде календаря.",

@@ -190,3 +190,8 @@
  .calendar-theme .calendar-schedule--compact.calendar-schedule--month .calendar-entry{padding:12px;gap:10px}
  .calendar-theme .calendar-schedule--compact.calendar-schedule--month .calendar-entry-copy{font-size:14px}
 }
+
+.calendar-theme .calendar-clear-filters{justify-self:start}
+.calendar-theme .calendar-entry .calendar-open-icon{display:none}
+.calendar-theme .calendar-schedule--agenda .calendar-open-icon,.calendar-theme .calendar-schedule--compact .calendar-open-icon{display:block}
+.calendar-theme .calendar-timing--ongoing{color:var(--green)}

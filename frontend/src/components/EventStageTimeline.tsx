@@ -27,6 +27,7 @@ export function EventStageTimeline({row,date}:{row:CalendarOccurrence;date?:stri
       <div className="calendar-stage-tabs" role="group" aria-label={t("Select event stage")}>
         {plan.stages.map(s=><button type="button" className="button button--quiet" key={s.id} aria-pressed={stage?.id===s.id} onClick={()=>setSelected(s.id)}>{t("Day {day}",{day:s.id})}</button>)}
       </div>
+      {!stage&&<p>{t("No reference stage is assigned to this date. Select a stage to view its tasks.")}</p>}
       {stage&&<div className="calendar-stage-detail"><strong>{displayStageName(stage.name)}</strong><p>{dateLabel(stage.start)} — {calendarEndLabel(stage.end,row.precision)}</p>{stage.note&&<p>{text(stage.note)}</p>}<small>{t("Estimated stage within the saved event.")}</small>{stageData&&<StageRewards stage={stageData} unit={reference.details.scoreUnit}/>}</div>}
     </>}
     {!plan.stages.length&&!!reference.stages.length&&<ol>{reference.stages.map((s,i)=><li key={s.id+"-"+i}>{s.id}: {s.name?displayStageName(s.name):t("Stage name unavailable")}</li>)}</ol>}

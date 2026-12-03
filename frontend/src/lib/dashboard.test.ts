@@ -12,10 +12,10 @@ it("shows all event types in overall mode and retains the last 40 events",()=>{
  expect(heatmapEvents(report,"bear_trap").every(e=>e.event_type==="bear_trap")).toBe(true);
 });
 it("distributes real zero and 100 without counting missing scores",()=>{
- const rows=[{score:0,provisional:true},{score:25,provisional:false},{score:74,provisional:true},{score:100,provisional:false},{score:null,provisional:true}] as OverallRow[];
+ const rows=[{score:0},{score:25},{score:74},{score:100},{score:null}] as OverallRow[];
  const d=overallDistribution(rows);
  expect(d.bins.map(b=>b.count)).toEqual([1,1,1,1]);
- expect([d.covered,d.provisional,d.unscored]).toEqual([2,2,1]);
+ expect([d.scored,d.unscored]).toEqual([4,1]);
 });
 
 it("counts known legion outcomes, not events, and excludes unknown from win rate",()=>{

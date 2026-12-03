@@ -1173,10 +1173,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(rankingFilters).toHaveCSS("border-radius","16px");
   await expect(rankingFilters.getByLabel("Find player",{exact:true})).toHaveCSS("border-radius","12px");
   await expect(rankingFilters.getByRole("combobox",{name:"Scope",exact:true})).toHaveCount(0);
-  const overallCoverage=page.getByRole("region",{name:"Overall evidence coverage",exact:true});
-  await expect(overallCoverage.locator(".rankings-summary-card")).toHaveCount(4);
-  await expect(overallCoverage.locator(".ranking-evidence-provisional")).toHaveText("2");
-  await expect(overallCoverage.locator(".ranking-evidence-unknown")).toHaveText("1");
+  const overallCoverage=page.getByRole("region",{name:"Overall activity summary",exact:true});
+  await expect(overallCoverage.locator(".rankings-summary-card")).toHaveCount(3);
+  await expect(overallCoverage.locator(".ranking-scored-count")).toHaveText("2");
+  await expect(overallCoverage.locator(".ranking-unscored-count")).toHaveText("1");
   const overallPanel=page.getByRole("region",{name:"Overall ranking",exact:true});
   await expect(overallPanel).toHaveCSS("border-radius","16px");
   if(testInfo.project.name!=="mobile-390")await expect(overallPanel.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");
@@ -1184,12 +1184,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const overallTable=page.locator(".rankings-panel tbody");
   await expect(overallTable.locator("tr").first()).toContainText("Review Low");
   await expect(overallTable.locator("tr").last()).toContainText("Review Unknown");
-  await expect(overallTable.locator("tr").last()).toContainText("No evidence");
-  await expect(overallTable.locator("tr").first()).toContainText("1/1");
-  await expect(overallTable.locator("tr").first()).toContainText("1 outside · 0 home unresolved");
-  await expect(overallTable.locator("tr").last()).toContainText("0 outside · 2 home unresolved");
+  await expect(overallTable.locator("tr").last()).toContainText("No score");
+  await expect(overallTable.locator("tr").first().locator(".ranking-score-value")).toHaveText("0.0");
+  await expect(overallTable.locator("tr").nth(1).locator(".ranking-score-value")).toHaveText("100.0");
   await expect(overallTable.locator("tr").last().locator(".ranking-evidence-unknown")).toHaveCSS("color","rgb(166, 166, 173)");
-  await expect(overallTable.locator("tr").first().locator(".ranking-evidence-provisional")).toHaveCSS("color","rgb(242, 189, 102)");
+  await expect(overallPanel.getByText(/Provisional|Covered scores/)).toHaveCount(0);
+  await expect(page.getByRole("combobox",{name:"Score evidence",exact:true})).toHaveCount(0);
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("rankings-overall-redesign-viewport.png")});
   if(testInfo.project.name==="mobile-390")await page.getByRole("combobox",{name:"Sort by",exact:true}).selectOption("score:true");
@@ -1209,6 +1209,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect.poll(()=>quickView.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await expect(quickView.getByRole("heading",{name:"Review Low"})).toBeVisible();
   const breakdown=quickView.getByLabel("Score evidence breakdown");
+  await expect(breakdown).toBeHidden();
+  await quickView.getByText("Score details",{exact:true}).click();
   // Assert the exact rendered label/value pairs in DOM order without a nested
   // locator rooted at the enclosing dialog (filter.has is relative to each row).
   const evidenceRows=breakdown.locator(":scope > div");
@@ -1222,7 +1224,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     "1 confirmed eligible · 0 excused / no duty · 0 unknown results · 0 unobserved",
     "1 outside · 0 unresolved (0 with saved evidence)",
   ]);
-  await expect(quickView.getByText("Missing score dimensions",{exact:true})).toBeVisible();
+  await expect(quickView.getByText("Missing score dimensions",{exact:true})).toHaveCount(0);
   await expect(quickView.getByRole("heading",{name:"Game profile"})).toBeVisible();
   await expect(quickView.getByRole("heading",{name:"Event activity"})).toBeVisible();
   await expect(quickView.getByRole("img",{name:"Weekly participation chart"})).toBeVisible();
@@ -1435,7 +1437,27 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByRole("button",{name:"Foundry Battle",exact:true}).first()).toBeVisible();
   const eventRecords=page.getByRole("region",{name:"Event records",exact:true});
   await expect(eventRecords).toHaveCSS("border-radius","16px");
-  await expect(eventRecords.getByRole("columnheader",{name:"Event",exact:true})).toHaveCSS("position","sticky");
+  if(testInfo.project.name!=="mobile-390")await expect(eventRecords.getByRole("columnheader",{name:"Event",exact:true})).toHaveCSS("position","sticky");
+  else {
+    async function checkHistoryLayout(){
+      await expect.poll(()=>eventRecords.locator("tbody tr").evaluateAll(rows=>rows.length>0&&rows.every((row,i)=>{
+        const title=row.querySelector(".event-history-name-text"),button=row.querySelector(".event-name");
+        if(!title||!button)return false;
+        const r=row.getBoundingClientRect(),t=title.getBoundingClientRect(),b=button.getBoundingClientRect();
+        const lineHeight=Number.parseFloat(getComputedStyle(title).lineHeight);
+        return t.width>=100&&t.height<=lineHeight*3+1&&t.left>=r.left&&t.right<=r.right+1&&b.bottom<=r.bottom+1&&(!i||rows[i-1].getBoundingClientRect().bottom<=r.top+1)&&Array.from(row.querySelectorAll("td")).filter(el=>getComputedStyle(el).display!=="none").every(el=>{const box=el.getBoundingClientRect();return box.left>=r.left-1&&box.right<=r.right+1&&box.bottom<=r.bottom+1});
+      }))).toBe(true);
+    }
+    await checkHistoryLayout();
+    await page.evaluate(()=>localStorage.setItem("vzn.locale","ru"));
+    await page.reload();
+    await expect(page.getByRole("button",{name:"Битва за литейную",exact:true}).first()).toBeVisible();
+    await checkHistoryLayout();
+    await page.screenshot({path:testInfo.outputPath("event-history-mobile-ru.png")});
+    await page.evaluate(()=>localStorage.setItem("vzn.locale","en"));
+    await page.reload();
+    await expect(eventRecords).toBeVisible();
+  }
   await expect(eventRecords.locator(".status--draft").first()).toHaveCSS("color","rgb(242, 189, 102)");
   await page.screenshot({path:testInfo.outputPath("event-history-redesign-viewport.png")});
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);

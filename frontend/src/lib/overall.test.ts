@@ -16,7 +16,7 @@ it("does not turn missing evidence into zero or penalize new members",()=>{
  const p=player("p",{bear_trap:{...blank,attendance:counts(1,0)}});
  const r=overallRows(report([p,player("new"),player("old",{},"archived"),player("academy",{},"active","b")],[event("bear_trap",{p:"positive"}),event("alliance_mobilization",{p:"unknown"})]));
  expect(r.map(x=>x.player.fid)).toEqual(["p","new"]);
- expect(r[0].score).toBe(100);expect(r[0].weight).toBe(70);expect(r[0].provisional).toBe(true);
+ expect(r[0].score).toBe(100);expect(r[0].weight).toBe(70);expect(r[0].reasons).toContain("Missing score dimensions");
  expect(r[1].score).toBeNull();expect(r[1].missed).toBe(0);
  expect(sortOverall(r,"score",false).map(x=>x.player.fid)).toEqual(["p","new"]);
 });
@@ -34,14 +34,15 @@ it("uses individual confirmed eligibility, not the group calendar; exposes effec
  expect(r.effectiveWeights).toEqual({attendance:100,reliability:0});
  expect(r.lastActivity).toBe("2026-01-21");
  expect(r.reasons).toContain("Unresolved historical membership");
- expect(r.provisional).toBe(true);
 });
-it("confirmed outside events do not by themselves make fully covered scores provisional",()=>{
+it("confirmed outside events do not reduce the score",()=>{
  const p={...player("p",{bear_trap:{...blank,attendance:counts(3,0)},foundry:{...blank,reliability:counts(1,0)}}),overall_coverage:{expected:4,resolved:4,unknown:0,unobserved:0,outside:5,unresolved_home:0,unverified_evidence:0,excused:0,partial_battles:0,last_activity:"2026-01-20"}};
  const r=overallRows(report([p],[event("alliance_mobilization",{p:"recorded"},{p:"5",q:"0"},true)]))[0];
- expect(r.score).toBe(100);expect(r.weight).toBe(100);expect(r.provisional).toBe(false);expect(r.effectiveWeights).toEqual({attendance:70,reliability:30});
+ expect(r.score).toBe(100);expect(r.weight).toBe(100);expect(r.reasons).toEqual([]);expect(r.effectiveWeights).toEqual({attendance:70,reliability:30});
 });
 it("legacy payload never invents historical eligibility or scores excluded events",()=>{
  const r=overallRows(report([player("p")],[event("alliance_mobilization",{p:"recorded"},{p:"0"},true)]))[0];
  expect(r.score).toBeNull();expect(r.expected).toBe(0);expect(r.unresolvedHome).toBe(0);expect(r.reasons).toContain("Personal membership coverage unavailable");
 });
+
+it("sorts all calculated scores numerically regardless of evidence diagnostics, with missing scores last",()=>{const low=player("low",{bear_trap:{...blank,attendance:counts(0,1)}}),high=player("high",{bear_trap:{...blank,attendance:counts(3,0)},foundry:{...blank,reliability:counts(1,0)}}),missing=player("missing");const rows=overallRows(report([high,missing,low]));expect(sortOverall(rows,"score",false).map(r=>r.player.fid)).toEqual(["low","high","missing"]);expect(sortOverall(rows,"score",true).map(r=>r.player.fid)).toEqual(["high","low","missing"]);});

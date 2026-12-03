@@ -114,3 +114,18 @@ def test_client_keeps_heroes_in_the_same_batch_and_uses_documented_state_endpoin
         "/players?ids=101%2C102&include=base%2Cheroes%2Cranks%2Cchief_gear%2Ctroops&max_age=43200",
         "/states/1001/ranks?limit=100",
     ]
+
+
+def test_equipment_preserves_catalog_selectors_without_remote_image_urls():
+    from app.services.player_dossier import normalize_arena_heroes
+
+    hero, = normalize_arena_heroes([{"name": "Jeronimo", "gear": [{
+        "name": "Warden Goggles", "eid": 1011401, "sid": 1, "quality": 4,
+        "quality_key": "epic", "quality_label": "Epic Gear", "troop": 1,
+        "enhancement_level": 0, "icon": "https://example.test/gear.png",
+    }]}])
+    assert hero["gear"] == [{
+        "name": "Warden Goggles", "eid": "1011401", "sid": 1, "slot": None,
+        "quality": "Epic Gear", "quality_key": "epic", "troop": "1",
+        "red": False, "enhancement_level": 0,
+    }]

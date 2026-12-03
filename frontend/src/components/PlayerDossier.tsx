@@ -1,9 +1,11 @@
 import {ChevronDown, Shield, Swords, UserRound} from "lucide-react";
 import atlas from "../assets/arena-art.webp";
 import artwork from "../assets/arena-art.json";
+import gearAtlas from "../assets/hero-gear.webp";
+import {heroEquipmentArt} from "../lib/hero-equipment";
 import {formatTimestamp} from "../lib/format";
 import {getLocale, t, type MessageKey} from "../lib/i18n";
-import type {ArenaHero, PlayerGameBoard, PlayerGameDetails} from "../lib/types";
+import type {ArenaHero, ArenaHeroGear, PlayerGameBoard, PlayerGameDetails} from "../lib/types";
 
 const positions: Readonly<Record<string, number[]>> = artwork.positions;
 const normalize = (s?: string | null) => (s ?? "").normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -22,10 +24,34 @@ function LocalArt({keys, variant = "hero"}: {keys: string[]; variant?: "hero" | 
 
 const display = (value: string | number) => typeof value === "number" ? new Intl.NumberFormat(getLocale()).format(value) : value;
 const title = (key: MessageKey, value: string | number) => t(key,{value});
-const slotName = (slot?: string | null) => {
-  const code = normalize(slot);
-  return ({helmet:"goggles", head:"goggles", armor:"belt", chest:"belt", shoes:"boots"} as Record<string,string>)[code] ?? code;
-};
+const heroGearLabels = {
+  common: "Common gear", uncommon: "Uncommon gear", rare: "Rare gear", epic: "Epic gear",
+  mythic: "Mythic gear", legendary: "Red equipment",
+} as const satisfies Record<string, MessageKey>;
+const troopLabels = {infantry:"Infantry", lancer:"Lancers", marksman:"Marksmen"} as const;
+
+function HeroGear({item}: {item: ArenaHeroGear}) {
+  const {quality, troop, sprite} = heroEquipmentArt(item);
+  const label = quality ? t(heroGearLabels[quality]) :
+    typeof item.quality === "string" && !/^\d+$/.test(item.quality) ? item.quality : null;
+  const detail = [
+    troop && t(troopLabels[troop]),
+    label,
+    item.enhancement_level != null && title("Upgrade +{value}",item.enhancement_level),
+    item.refine_level != null && title("Mastery forging: {value}",item.refine_level),
+    item.gear_level != null && item.gear_level !== item.enhancement_level && title("Gear level: {value}",item.gear_level),
+  ].filter(Boolean);
+  return <li>
+    <div className="dossier-gear-frame" data-rarity={quality} aria-hidden="true">
+      {sprite === undefined ? <Shield size={20}/> :
+        <svg viewBox={`${sprite % 10 * 56} ${Math.floor(sprite / 10) * 56} 56 56`} focusable="false">
+          <image href={gearAtlas} width={560} height={336}/>
+        </svg>}
+    </div>
+    <strong>{item.name}</strong>
+    {!!detail.length && <small>{detail.join(" · ")}</small>}
+  </li>;
+}
 
 function HeroDetail({hero}: {hero: ArenaHero}) {
   const stars = hero.stars ?? hero.star;
@@ -45,7 +71,7 @@ function HeroDetail({hero}: {hero: ArenaHero}) {
         <span className="dossier-hero-meta">
           {hero.level !== undefined && <span>{title("Level {value}",hero.level)}</span>}
           {stars !== undefined ? <span>{title("Stars: {value}",stars)}</span> : hero.star_label && <span>{hero.star_label}</span>}
-          {widget !== undefined && <span>{title("Widget {value}",widget)}</span>}
+          {widget !== undefined && widget > 0 && <span>{title("Widget {value}",widget)}</span>}
         </span>
       </span>
       <ChevronDown size={16} aria-hidden="true" className="dossier-chevron"/>
@@ -56,8 +82,10 @@ function HeroDetail({hero}: {hero: ArenaHero}) {
         {hero.power !== undefined && <span>{title("Hero power: {value}",display(hero.power))}</span>}
         {hero.quality != null && typeof hero.quality === "string" && !/^\d+$/.test(hero.quality) && <span>{hero.quality}</span>}
       </div>
-      {(exclusive || widget !== undefined) && <div className="dossier-widget">
-        <LocalArt keys={["widget:"+id,"widget:"+name]} variant="item"/>
+      {(exclusive || (widget !== undefined && widget > 0)) && <div className="dossier-widget">
+        <div className="dossier-gear-frame" data-rarity="mythic">
+          <LocalArt keys={["widget:"+id,"widget:"+name]} variant="item"/>
+        </div>
         <div><strong>{exclusive?.name || t("Exclusive weapon")}</strong>
           {widget !== undefined && <span>{title("Level {value}",widget)}</span>}
           {!!metrics.length && <span>{metrics.join(" · ")}</span>}
@@ -67,17 +95,7 @@ function HeroDetail({hero}: {hero: ArenaHero}) {
       {!!hero.gear.length && <div>
         <h4>{t("Hero equipment")}</h4>
         <ul className="dossier-hero-gear">
-          {hero.gear.map((item, index) => <li key={(item.slot ?? item.name)+":"+index}>
-            <LocalArt variant="item" keys={["gear:"+slotName(item.slot)+":"+normalize(item.troop)]}/>
-            <strong>{item.name}</strong>
-            <small>{[
-              typeof item.quality === "string" && !/^\d+$/.test(item.quality) && item.quality,
-              item.red && t("Red equipment"),
-              item.enhancement_level !== undefined && title("Upgrade +{value}",item.enhancement_level),
-              item.refine_level !== undefined && title("Mastery forging: {value}",item.refine_level),
-              item.gear_level !== undefined && title("Gear level: {value}",item.gear_level),
-            ].filter(Boolean).join(" · ")}</small>
-          </li>)}
+          {hero.gear.map((item, index) => <HeroGear key={`${item.eid ?? item.slot ?? item.name}:${index}`} item={item}/>)}
         </ul>
       </div>}
       {!!hero.skills.length && <div>

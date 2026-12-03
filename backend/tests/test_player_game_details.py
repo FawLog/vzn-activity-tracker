@@ -311,3 +311,18 @@ def test_manual_refresh_api_requires_owner_csrf_and_group_eligibility(settings, 
         game = client.get(f"{profile}?game_details=true").json()
         assert game["game_details"] is None
         assert game["game_refresh"] == response.json()
+
+
+def test_provider_chief_gear_slot_labels_match_distinct_local_artwork():
+    row = entry()
+    row["player"]["chief_gear"]["items"] = [
+        {"slot": label, "name": name, "quality": 6, "tier": "Red T6"}
+        for label, name in [
+            ("Helmet", "Polaris Crown"), ("Charm", "Eternal Mark"), ("Chest", "Snowy Dawn"),
+            ("Legs", "Meteor Trail"), ("Accessory", "Light Oath"), ("Weapon", "Majestic Radiance"),
+        ]
+    ]
+    _, details = player_game_details._normalize(row)
+    assert [item["slot"] for item in details["chief_gear"]["items"]] == [
+        "cap", "watch", "coat", "pants", "ring", "weapon",
+    ]

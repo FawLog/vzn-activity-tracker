@@ -29,6 +29,20 @@ export interface PlayerGameBoard {
   state_board_checked_at?: string;
 }
 
+export interface ArenaHeroGear {
+  name: string;
+  eid?: string | null;
+  sid?: number | null;
+  slot?: string | null;
+  troop?: string | null;
+  quality?: string | number | null;
+  quality_key?: string | null;
+  red?: boolean;
+  enhancement_level?: number;
+  refine_level?: number;
+  gear_level?: number;
+}
+
 export interface ArenaHero {
   id?: string | null;
   name: string;
@@ -41,8 +55,7 @@ export interface ArenaHero {
   quality?: string | number | null;
   exclusive_gear_level?: number;
   skills: {id: string; name?: string | null; level: number}[];
-  gear: {name: string; slot?: string | null; troop?: string | null; quality?: string | number | null; red?: boolean;
-    enhancement_level?: number; refine_level?: number; gear_level?: number}[];
+  gear: ArenaHeroGear[];
   exclusive_gear?: {name?: string | null; slot?: string | null; level?: number; atk_ratio?: number;
     hp_ratio?: number; def_ratio?: number; power_ratio?: number; attributes: {label: string; value: number}[]} | null;
 }

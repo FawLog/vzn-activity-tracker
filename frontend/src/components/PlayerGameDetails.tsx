@@ -29,7 +29,7 @@ export function PlayerGameTrend({history}: {history: Player["stat_history"]}) {
           <option value="power">{t("Power")}</option><option value="kills">{t("Kills")}</option>
         </select></label>
         <label>{t("Trend period")}<select value={days} onChange={event => setDays(event.target.value === "7" ? 7 : 30)}>
-          <option value="7">{t("Last 7 days")}</option><option value="30">{t("Last 30 days")}</option>
+          <option value="7">{t("7 days")}</option><option value="30">{t("30 days")}</option>
         </select></label>
       </div>
       {observations.length === 0 ? <p>{t("No game observations in this period.")}</p> : <>

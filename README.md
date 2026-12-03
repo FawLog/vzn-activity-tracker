@@ -97,9 +97,17 @@ top-100 boards are refreshed in one shared state request per eligible state
 per day after a successful refresh, with the same account quota reserves.
 Profiles prefer a player-specific result and only read the cached board
 row for the matching chief ID and state. A missing row is not a zero.
-Hero portraits and equipment are served from a small WebP atlas derived
+Hero portraits and exclusive weapons are served from a small WebP atlas derived
 from the pinned game-data package; regenerate using
 `python frontend/build/build-arena-atlas.py` with Pillow in a development environment.
+
+Arena gear uses a separate local atlas of actual game sprites matching the
+provider's slot, class, and base rarity, with a red frame for ascended gear.
+Unknown metadata stays neutral rather than borrowing a mythic sprite. Use
+`frontend/build/build-hero-gear-atlas.py` to regenerate the art; profile views
+do not contact external image hosts or spend additional API quota. Chief gear
+uses the provider's six slot labels, including Charm (watch), Chest (coat),
+Legs (trousers), and Accessory (ring).
 
 ### Read-only alliance member access
 

@@ -230,9 +230,23 @@
 .dossier-art--fallback { display:grid; place-items:center; color:var(--muted); }
 .dossier-hero-detail { display:grid; gap:10px; padding:0 0 12px; }
 .dossier-hero-detail h4 { margin:0 0 6px; font-size:12px; }
-.dossier-widget { display:grid; grid-template-columns:32px minmax(0,1fr); gap:8px; align-items:start; }
-.dossier-widget div { display:grid; gap:3px; overflow-wrap:anywhere; font-size:12px; }
+.dossier-widget { display:grid; grid-template-columns:52px minmax(0,1fr); gap:8px; align-items:start; }
+.dossier-widget > div:last-child { display:grid; gap:3px; overflow-wrap:anywhere; font-size:12px; }
 .dossier-widget span { color:var(--muted); }
+.dossier-gear-frame {
+  display:grid; place-items:center; width:52px; aspect-ratio:1; overflow:hidden;
+  border:1px solid var(--gear-edge,var(--line)); border-radius:9px;
+  background:var(--gear-fill,var(--surface-raised)); color:var(--muted);
+}
+.dossier-gear-frame > svg { display:block; width:100%; height:100%; overflow:hidden; }
+.dossier-gear-frame > .lucide { width:20px; height:20px; }
+.dossier-gear-frame > .dossier-art { background:transparent; }
+.dossier-gear-frame[data-rarity="common"] { --gear-edge:#88888c; --gear-fill:linear-gradient(#67676e,#47474e); }
+.dossier-gear-frame[data-rarity="uncommon"] { --gear-edge:#64995e; --gear-fill:linear-gradient(#537d3e,#365e35); }
+.dossier-gear-frame[data-rarity="rare"] { --gear-edge:#6a9cdb; --gear-fill:linear-gradient(#5286c8,#2e5594); }
+.dossier-gear-frame[data-rarity="epic"] { --gear-edge:#a477d9; --gear-fill:linear-gradient(#a77cde,#73439e); }
+.dossier-gear-frame[data-rarity="mythic"] { --gear-edge:#b6893e; --gear-fill:linear-gradient(#d5a649,#9e611d); }
+.dossier-gear-frame[data-rarity="legendary"] { --gear-edge:#d67876; --gear-fill:linear-gradient(#c95958,#96383d); }
 .dossier-hero-gear { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding:0; margin:0; list-style:none; }
 .dossier-hero-gear li { display:grid; align-content:start; gap:4px; padding:6px; border:1px solid var(--line); border-radius:7px; overflow-wrap:anywhere; }
 .dossier-hero-gear strong,.dossier-skills { font-size:12px; }

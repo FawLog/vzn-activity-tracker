@@ -80,7 +80,7 @@ function ChiefGearTile({item}: {item: ChiefGearItem}) {
     {item.strength_level !== null && <small className="player-gear-upgrade">{t("Upgrade +{value}",{value:item.strength_level})}</small>}
     {item.combat !== undefined && <small className="player-gear-upgrade">{t("Gear combat: {value}",{value:item.combat.toLocaleString(getLocale())})}</small>}
     {item.score !== undefined && <small className="player-gear-upgrade">{t("Gear score: {value}",{value:item.score.toLocaleString(getLocale())})}</small>}
-    {!!item.gems?.length && <small className="player-gear-upgrade">{t("Charm IDs: {value}",{value:item.gems.map(g=>g.id).join(", ")})}</small>}
+    {!!item.gems?.length && <small className="player-gear-upgrade">{t("Charm IDs: {value}",{value:item.gems.map(g=>g.slot ? t("Charm slot {slot}: #{id}",{slot:g.slot,id:g.id}) : "#" + g.id).join(" · ")})}</small>}
   </li>;
 }
 

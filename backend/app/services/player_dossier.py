@@ -143,7 +143,10 @@ def normalize_arena_heroes(value: object) -> list[dict]:
             if not (label := short(item.get("name")) or short(item.get("slot"))):
                 continue
             gear.append({
-                "name": label, "slot": short(item.get("slot")), "troop": short(item.get("troop_label")) or short(item.get("troop")),
+                "name": label, "slot": short(item.get("slot")), "troop": short(item.get("troop_label")) or identifier(item.get("troop")),
+                "eid": identifier(item.get("eid")),
+                "sid": whole(item.get("sid")),
+                "quality_key": short(item.get("quality_key")),
                 "quality": short(item.get("quality_label")) or short(item.get("quality_key")) or whole(item.get("quality")),
                 "red": item.get("red") is True,
                 **_metrics(item, "enhancement_level", "refine_level", "gear_level"),

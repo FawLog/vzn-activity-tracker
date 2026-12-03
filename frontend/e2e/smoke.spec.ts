@@ -469,7 +469,11 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const arenaHeroes = [
     {id:"13",name:"Jeronimo",level:80,stars:5,position:1,power:1040000,exclusive_gear_level:10,
       skills:[{id:"501",level:5}],
-      gear:[{name:"Goggles",slot:"helmet",troop:"Infantry",enhancement_level:0,refine_level:4,quality:"Epic"}],
+      gear:[
+        {name:"Warden Goggles",slot:"helmet",troop:"Infantry",enhancement_level:0,refine_level:4,quality:"Epic Gear"},
+        {name:"Guardian Gauntlets",slot:"gloves",troop:"Infantry",enhancement_level:101,quality:5,red:true},
+        {name:"Unknown boots",slot:"boots",troop:"Infantry"},
+      ],
       exclusive_gear:{name:"Dawnbreak",level:10,attributes:[{label:"Attack",value:2.5}]}},
     {id:"20",name:"Logan",level:80,stars:5,position:2,skills:[],gear:[]},
   ];
@@ -525,6 +529,17 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await jeronimo.locator("summary").click();
   await expect(jeronimo.getByText("Dawnbreak",{exact:true})).toBeVisible();
   await expect(jeronimo.getByText("Skill #501",{exact:true})).toBeVisible();
+  const epicGoggles = jeronimo.locator(".dossier-hero-gear li").filter({hasText:"Warden Goggles"});
+  await expect(epicGoggles.locator(".dossier-gear-frame")).toHaveAttribute("data-rarity","epic");
+  await expect(epicGoggles.locator("svg")).toHaveAttribute("viewBox","168 0 56 56");
+  await expect(epicGoggles.locator("image")).toHaveAttribute("href",/hero-gear.*\.webp/);
+  const redGauntlets = jeronimo.locator(".dossier-hero-gear li").filter({hasText:"Guardian Gauntlets"});
+  await expect(redGauntlets.locator(".dossier-gear-frame")).toHaveAttribute("data-rarity","legendary");
+  await expect(redGauntlets.locator("svg")).toHaveAttribute("viewBox","504 56 56 56");
+  const unknownBoots = jeronimo.locator(".dossier-hero-gear li").filter({hasText:"Unknown boots"});
+  await expect(unknownBoots.locator("image")).toHaveCount(0);
+  await expect(jeronimo.locator(".dossier-widget .dossier-gear-frame")).toHaveAttribute("data-rarity","mythic");
+  await jeronimo.screenshot({path:testInfo.outputPath("hero-equipment.png")});
   const moreRanks = page.locator(".dossier-boards");
   await expect(moreRanks.getByText("40-3",{exact:true})).toBeHidden();
   await moreRanks.locator("summary").click();

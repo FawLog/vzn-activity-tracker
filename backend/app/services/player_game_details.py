@@ -76,8 +76,13 @@ _GEAR_SLOTS = {
 _GEAR_TIER_SUFFIX = re.compile(r"(?:\s*[-_ ]?\s*)(?:tier\s*|t\s*)([0-9]{1,2})$", re.I)
 
 
+_PROVIDER_GEAR_SLOTS = {"charm": "watch", "chest": "coat", "legs": "pants", "accessory": "ring"}
+
+
 def _gear_slot(value: object, name: str) -> str | None:
     label = re.sub(r"[\s_-]+", " ", (_text(value) or "").casefold())
+    if label in _PROVIDER_GEAR_SLOTS:
+        return _PROVIDER_GEAR_SLOTS[label]
     if label in _GEAR_SLOTS:
         return _GEAR_SLOTS[label]
     # Some entries only carry the item name; use whole words, not substrings.

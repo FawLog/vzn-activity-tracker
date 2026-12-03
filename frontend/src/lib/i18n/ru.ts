@@ -10,6 +10,8 @@ export const ru = {
   "Hero power: {value}": "Сила героя: {value}",
   "Exclusive weapon": "Эксклюзивное оружие",
   "Hero equipment": "Экипировка героя",
+  "Charm slot {slot}: #{id}": "ячейка {slot}: №{id}",
+  "Uncommon gear": "Необычное снаряжение",
   "Red equipment": "Красная экипировка",
   "Mastery forging: {value}": "Ковка мастерства: {value}",
   "Gear level: {value}": "Уровень предмета: {value}",

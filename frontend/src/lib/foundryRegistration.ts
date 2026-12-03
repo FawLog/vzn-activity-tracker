@@ -26,9 +26,9 @@ export function foundryRegistrationPreview(sessions:RegistrationSession[], roste
 }
 
 /** Match the reviewed unique selected players to both explicit game counts. */
-export function registrationCountsMatch(rows:ManualSession["rows"], details:ManualSession["foundry_details"]):boolean {
+export function registrationCountsMatch(rows:ManualSession["rows"], details:ManualSession["foundry_details"],deriveMissing=false):boolean {
  const selected=rows.filter(r=>r.registration==="registered");
- const main=details?.main_count,sub=details?.substitute_count;
+ const main=details?.main_count??(deriveMissing&&selected.length?selected.filter(r=>r.role==="main").length:undefined),sub=details?.substitute_count??(deriveMissing&&selected.length?selected.filter(r=>r.role==="substitute").length:undefined);
  return typeof main==="number"&&Number.isInteger(main)&&main>=0&&main<=30&&typeof sub==="number"&&Number.isInteger(sub)&&sub>=0&&sub<=10&&new Set(selected.map(r=>r.fid)).size===selected.length&&selected.every(r=>r.role==="main"||r.role==="substitute")&&selected.filter(r=>r.role==="main").length===main&&selected.filter(r=>r.role==="substitute").length===sub;
 }
 
@@ -47,7 +47,7 @@ export function legionEvidenceStatus(session?: Pick<ManualSession,"rows"|"foundr
 }
 
 
-export function legionReview(session?:ManualSession,emptyAttested=false){
+export function legionReview(session?:ManualSession,emptyAttested=false,deriveMissing=false){
  const base=legionEvidenceStatus(session);
  const rows=session?.rows??[];
  const registered=rows.filter(r=>r.registration==="registered");
@@ -62,10 +62,10 @@ export function legionReview(session?:ManualSession,emptyAttested=false){
  const missingRankCoverage=!!size&&(rankedScores.size!==size||Array.from({length:size},(_,i)=>i+1).some(r=>!rankedScores.has(r)));
  const conflicts=scores.filter(r=>r.registration!=="registered").length;
  const contradictory=rows.filter(r=>r.attendance==="confirmed_present"&&!(r.metrics.personal_points>0)).length;
- const countsMatch=!!session&&registrationCountsMatch(rows,session.foundry_details);
+ const countsMatch=!!session&&registrationCountsMatch(rows,session.foundry_details,deriveMissing);
  const canAttestEmpty=!!session&&!size&&!scores.length&&!rankOnly&&!contradictory;
  const emptyConfirmed=canAttestEmpty&&(emptyAttested||!!session?.results_complete);
- const registration= session? main+"/"+(session.foundry_details?.main_count??"—")+" main · "+sub+"/"+(session.foundry_details?.substitute_count??"—")+" substitutes":"Not recorded";
+ const registration= session? main+"/"+(session.foundry_details?.main_count??(deriveMissing&&registered.length?main:"—"))+" main · "+sub+"/"+(session.foundry_details?.substitute_count??(deriveMissing&&registered.length?sub:"—"))+" substitutes":"Not recorded";
  const ranking=!session?"Not recorded":!rows.length?"Save player records":conflicts?conflicts+" results without registration":rankOnly?rankOnly+" ranking rows missing points":badRanks?"Resolve invalid or duplicate ranking positions":missingRankCoverage?"Complete all "+size+" positions in the reviewed ranking":contradictory?contradictory+" present without positive points":scores.length?scores.length+" scores · "+base.present+" positive":emptyConfirmed?"Empty ranking confirmed":"Import personal ranking";
  return {registration,ranking,registrationReady:countsMatch,rankingReady:!!session&&rows.length>0&&!conflicts&&!rankOnly&&!badRanks&&!missingRankCoverage&&!contradictory&&(scores.length>0||emptyConfirmed),canAttestEmpty,emptyConfirmed,scoreCount:scores.length,main,sub,present:base.present,registered:registered.length};
 }

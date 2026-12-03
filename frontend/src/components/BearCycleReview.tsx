@@ -20,11 +20,11 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  const priorRoster=event.previous_publication?.roster??prior.filter(r=>r.roster_member).map(r=>r.fid);
  const defaultReviewed=Object.fromEntries(prior.filter(r=>r.home_alliance_id&&!known[r.fid]&&!conflicts.has(r.fid)).map(r=>[r.fid,r.home_alliance_id!]));
  const defaultHomes={...defaultReviewed,...known};
- const defaults:BearReviewDraft={reviewed:defaultReviewed,roster:[...new Set(previouslyComplete&&priorRoster.length?priorRoster:[...priorRoster,...candidates.filter(p=>known[p.fid]===allianceId||!known[p.fid]&&p.group_status==="active"&&p.primary_alliance_id===allianceId).map(p=>p.fid)].filter(f=>!conflicts.has(f)&&(!defaultHomes[f]||defaultHomes[f]===allianceId)))],excused:prior.filter(r=>r.outcome==="excused").map(r=>r.fid),noDuty:prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid),mode:previouslyComplete?"complete":"partial",adjustExpected:false,expectedInput:plan.expected_keys.map(k=>k.slice(5)).join(", ")};
+ const defaults:BearReviewDraft={reviewed:defaultReviewed,roster:[...new Set(previouslyComplete&&priorRoster.length?priorRoster:[...priorRoster,...candidates.filter(p=>known[p.fid]===allianceId).map(p=>p.fid)].filter(f=>!conflicts.has(f)&&(!defaultHomes[f]||defaultHomes[f]===allianceId)))],excused:prior.filter(r=>r.outcome==="excused").map(r=>r.fid),noDuty:prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid),mode:previouslyComplete?"complete":"auto",adjustExpected:false,expectedInput:plan.expected_keys.map(k=>k.slice(5)).join(", ")};
  const [roster,setRoster]=useState<string[]>(defaults.roster);
  const [excused,setExcused]=useState(prior.filter(r=>r.outcome==="excused").map(r=>r.fid));
  const [noDuty,setNoDuty]=useState(prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid));
- const [mode,setMode]=useState<"partial"|"complete">(previouslyComplete?"complete":"partial");
+ const [modeChoice,setMode]=useState<BearReviewDraft["mode"]>(defaults.mode);
  const [expectedInput,setExpectedInput]=useState(plan.expected_keys.map(k=>k.slice(5)).join(", "));
  const [adjustExpected,setAdjustExpected]=useState(false);
  const [selected,setSelected]=useState<string[]>([]);
@@ -35,11 +35,14 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  const name=(fid:string)=>candidates.find(p=>p.fid===fid)?.nickname??fid;
  const homeName=(id:string)=>id==='outside-tracked-alliances'?t("Outside tracked alliances"):alliances.find(a=>a.id===id)?.tag??id;
  const ordered=(fids:string[])=>[...fids].sort((a,b)=>name(a).localeCompare(name(b)));
+ const autoIssues=bearPlanIssues(plan,event.sessions,expected);
+ const autoReady=!autoIssues.length&&roster.length>0&&roster.every(f=>homes[f]===allianceId&&!conflicts.has(f)&&candidates.some(p=>p.fid===f))&&![...excused,...noDuty].some(f=>roster.includes(f)&&present.has(f));
+ const mode=modeChoice==="auto"?(autoReady?"complete":"partial"):modeChoice;
  const relevant=new Set([...present,...(mode==="complete"?roster:[])]);
  const needsReview=ordered([...relevant].filter(f=>!known[f]));
  const assignable=needsReview.filter(f=>!conflicts.has(f));
  const selectedValid=selected.filter(f=>assignable.includes(f));
- const choices:BearReviewDraft={reviewed,roster,excused,noDuty,adjustExpected,expectedInput,mode};
+ const choices:BearReviewDraft={reviewed,roster,excused,noDuty,adjustExpected,expectedInput,mode:modeChoice};
  const fingerprint=JSON.stringify(choices);
  const initial=useRef(fingerprint);
  const dirty=initial.current!==fingerprint;
@@ -68,7 +71,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  if(!roster.length)issues.push("Review a nonempty primary roster.");
  if(roster.some(f=>homes[f]!==allianceId||conflicts.has(f)||!candidates.some(p=>p.fid===f)))issues.push("Confirm primary home or remove every uncertain or conflicting roster member.");
  if([...excused,...noDuty].some(f=>roster.includes(f)&&present.has(f)))issues.push("Recorded attendance conflicts with a prior exception. Review the exceptions.");
- if(summary.unresolved.length)issues.push("Resolve historical home for every recorded participant.");
+ if(modeChoice!=="auto"&&summary.unresolved.length)issues.push("Resolve historical home for every recorded participant.");
  const rawIssues=summary.conflicts.length?"Positive evidence conflicts with a recorded exception: "+summary.conflicts.map(name).join(", ")+". Correct the session first.":"";
  const changedHomes=[...relevant].filter(f=>reviewed[f]&&(conflicts.has(f)||!validHomeIds.has(reviewed[f])||!!known[f]&&known[f]!==reviewed[f]));
  if(changedHomes.length)issues.push("Historical home changed for "+changedHomes.map(name).join(", ")+". Reconcile the previous review.");
@@ -76,7 +79,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  const publishedHomes=Object.fromEntries([...relevant].filter(f=>validHomeIds.has(homes[f])&&!conflicts.has(f)).map(f=>[f,homes[f]]));
  const publish=()=>{
   if(disabled||!ready)return;
-  onPublish({mode,...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),plan_revisions:plan.revisions,home_alliances:publishedHomes,...(mode==="complete"?{expected_keys:expected!,roster,excused:summary.exceptions,no_duty:summary.ineligible}:{})});
+  onPublish({mode,...(mode==="complete"&&modeChoice==="auto"?{automatic:true}:{}),...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),plan_revisions:plan.revisions,home_alliances:publishedHomes,...(mode==="complete"?{expected_keys:expected!,roster,excused:summary.exceptions,no_duty:summary.ineligible}:{})});
  };
  const planRows=[...new Set([...plan.expected_keys,...plan.slots.map(s=>s.key),...event.sessions.map(s=>s.session_key),...(expected??[])])].sort((a,b)=>Number(a.slice(5))-Number(b.slice(5)));
  const rosterRows=ordered([...new Set([...roster,...candidates.filter(p=>query.trim()&&(!known[p.fid]||known[p.fid]===allianceId)&&!conflicts.has(p.fid)&&(!homes[p.fid]||homes[p.fid]===allianceId)&&((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase())).map(p=>p.fid)])]).filter(f=>!query.trim()||(name(f)+" "+f).toLowerCase().includes(query.toLowerCase()));
@@ -93,18 +96,20 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
    })}
   </div>
   <p>{t("{recorded} recorded sessions · {expected} expected",{recorded:event.sessions.length,expected:expected?.length??"?"})} · {t(plan.slots.length?"Calendar grouping":"Historical / unscheduled cycle")}</p>
+  <p>{t(modeChoice==="auto"?(mode==="complete"?"All planned lists recorded. Publish to calculate attendance automatically.":"Waiting for all planned lists. Missing results are not absences."):"Manual publication mode")}</p>
   <fieldset disabled={disabled}>
    <legend>{t("Publication")}</legend>
    <label><input type="radio" name="bear-publication" checked={mode==="partial"} onChange={()=>setMode("partial")}/> {t("Publish recorded attendance")}</label>
    <p>{previouslyComplete&&mode==="partial"?t("This removes the previous complete-cycle claim. "):""}{t("Unknown homes stay excluded. Missing attendance remains unknown, even when some trap results are available.")}</p>
    <label><input type="radio" name="bear-publication" checked={mode==="complete"} onChange={()=>setMode("complete")}/> {t("Finalize complete cycle")}</label>
    <p>{t("Only complete publication can mark absent players.")}</p>
+   {modeChoice!=="auto"&&<button type="button" className="button button--quiet" onClick={()=>setMode("auto")}>{t("Use automatic publication mode")}</button>}
   </fieldset>
   {mode==="complete"&&!plan.slots.length&&<details><summary>{t("Adjust historical expected traps")}</summary><label><input type="checkbox" checked={adjustExpected} disabled={disabled} onChange={e=>setAdjustExpected(e.target.checked)}/> {t("Explicitly review the expected trap numbers")}</label>{adjustExpected&&<label>{t("Expected trap numbers")}<input value={expectedInput} disabled={disabled} onChange={e=>setExpectedInput(e.target.value)} placeholder="1, 2, 3"/></label>}<p>{t("Both original traps are required unless cancelled explicitly in Calendar. Include all recorded and expected traps.")}</p></details>}
   <div className="bear-cycle-summary" role="status">
    {[[summary.managed.length,"Primary present"],[mode==="complete"?summary.absent.length:summary.eligible.filter(f=>!summary.present.has(f)).length,mode==="complete"?"Would be absent":"Known roster without attendance (unknown)"],[mode==="complete"?summary.exceptions.length:0,"Excused"],[mode==="complete"?summary.ineligible.length:0,"No duty"],[mode==="complete"?summary.unknown.length:summary.unresolved.length,"Unresolved home"],[summary.excluded.length,"Non-primary excluded"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{translateLabel(String(label))}</small></div>)}
   </div>
-  {needsReview.length>0&&<div className="manual-review bear-home-review">
+  {needsReview.length>0&&<details className="manual-review bear-home-review"><summary>{t("Review uncertain historical homes (optional)")}</summary>
    <h4>{t("Historical home review ({count})",{count:needsReview.length})}</h4>
    <p>{t("Current alliance and trap host do not establish historical home. Assign only players whose home on {date} you verified. Conflicting history cannot be overridden here.",{date:occurredOn})}</p>
    {assignable.length>0&&<div className="bear-home-actions">
@@ -115,7 +120,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
    <div className="table-wrap"><table><thead><tr><th>{t("Select")}</th><th>{t("Player")}</th><th>{t("Recorded attendance")}</th><th>{t("Event-date home")}</th></tr></thead><tbody>
     {needsReview.map(f=><tr key={f}><td><input type="checkbox" aria-label={t("Select {player} for home review",{player:name(f)})} checked={selected.includes(f)} disabled={disabled||conflicts.has(f)} onChange={e=>setSelected(old=>e.target.checked?[...new Set([...old,f])]:old.filter(x=>x!==f))}/></td><td>{name(f)}<small className="table-subline mono">{f}</small></td><td>{t(present.has(f)?"Present":"Not recorded")}</td><td>{conflicts.has(f)?t("Conflicting history"):<select aria-label={t("{player} event-date home",{player:name(f)})} value={reviewed[f]??""} disabled={disabled} onChange={e=>setHome([f],e.target.value)}><option value="">{t("Unknown")}</option>{alliances.map(a=><option value={a.id} key={a.id}>{a.tag}</option>)}</select>}</td></tr>)}
    </tbody></table></div>
-  </div>}
+  </details>}
   {mode==="complete"&&<details>
    <summary>{t("Review event roster & exceptions ({count})",{count:roster.length})}</summary>
    <p>{t("Confirm the actual event-date roster, not today's roster. Remove players who were not eligible for this cycle.")}</p>

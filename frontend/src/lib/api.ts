@@ -5,7 +5,7 @@ import type { CalendarOccurrence, CalendarReview } from "./calendar";
 import type { BearSchedulePayload } from "./bear-schedule";
 import type { ScheduleCreate, ScheduleUpdate, FutureChange, FuturePreview, ScheduleTemplate, ScheduleTemplateInput, ScopedEditInfo, ScopedEditPayload, ScopedEditResult } from "./schedule-editor";
 import type { MembershipDetail, MembershipDecision, MembershipReviewItem } from "./membership";
-import type { Alliance, AllianceGroup, AlliancePreview, AuditRecord, EventRecord, ManualEvent, ManualSessionSave, OverviewData, Player, SyncStatus } from "./types";
+import type { Alliance, AllianceGroup, AlliancePreview, AuditRecord, EventRecord, ManualEvent, ManualSessionSave, OverviewData, Player, PlayerGameRefreshState, SyncStatus } from "./types";
 
 interface ErrorEnvelope {
   error?: { message?: string };
@@ -124,7 +124,9 @@ export const api = {
     request<{ items: Player[]; total: number; limit: number; offset: number }>(
       `/api/v1/groups/${encodeURIComponent(groupId)}/players?q=${encodeURIComponent(query)}&sort=${encodeURIComponent(sort)}&direction=${direction}&affiliation=${filter.mode}&limit=${limit}&offset=${offset}${includeAliases?"&technical=true&include_aliases=true":""}${filter.mode === "alliance" ? `&alliance_id=${encodeURIComponent(filter.allianceId)}` : ""}`,
     ),
-  player: (groupId: string, fid: string, gameDetails = false) => request<Player>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}${gameDetails ? "?game_details=true" : ""}`),
+  player: (groupId: string, fid: string, gameDetails = false, signal?: AbortSignal) => request<Player>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}${gameDetails ? "?game_details=true" : ""}`, {signal}),
+  refreshPlayerGame: (groupId: string, fid: string, signal?: AbortSignal) =>
+    request<PlayerGameRefreshState>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}/game-refresh`, {method:"POST", signal}),
   membershipReview: (groupId:string) => request<{items:MembershipReviewItem[]}>(`/api/v1/groups/${encodeURIComponent(groupId)}/membership-review`),
   membership: (groupId:string,fid:string) => request<MembershipDetail>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}/membership`),
   decideMembership: (groupId:string,fid:string,payload:MembershipDecision) => request<MembershipDetail>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}/membership`,{method:"POST",body:JSON.stringify(payload)}),

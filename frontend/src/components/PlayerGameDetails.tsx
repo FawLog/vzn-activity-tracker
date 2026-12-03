@@ -1,11 +1,12 @@
-import {useState} from "react";
+import {useState, type ReactNode} from "react";
 import {Shield} from "lucide-react";
+import troopPortraits from "../assets/troop-portraits.webp";
 import {fireCrystalIconUrl} from "./FurnaceLevel";
 import {ArenaDefense, DossierBoards, DossierRankHighlights} from "./PlayerDossier";
 import {formatTimestamp} from "../lib/format";
 import {getLocale, t} from "../lib/i18n";
 import {dailyGameTrend, type GameMetric} from "../lib/player-profile";
-import {chiefGearIcon, gearSlotOrder, troopClassIcons} from "../lib/player-game-icons";
+import {chiefGearIcon, gearSlotOrder, troopPortraitViewBox} from "../lib/player-game-icons";
 import type {ChiefGearItem, ChiefGearRarity, ChiefGearSlot, Player, PlayerGameDetails as GameDetails} from "../lib/types";
 
 export function PlayerGameTrend({history}: {history: Player["stat_history"]}) {
@@ -83,7 +84,7 @@ function ChiefGearTile({item}: {item: ChiefGearItem}) {
   </li>;
 }
 
-export function PlayerGameDetails({details}: {details?: GameDetails | null}) {
+export function PlayerGameDetails({details, refresh}: {details?: GameDetails | null; refresh?: ReactNode}) {
   const troops = [
     {key:"infantry", label:t("Infantry")},
     {key:"lancer", label:t("Lancers")},
@@ -96,9 +97,9 @@ export function PlayerGameDetails({details}: {details?: GameDetails | null}) {
   });
   const stale = details && Date.now() - Date.parse(details.source_observed_at) > 48 * 60 * 60 * 1000;
   return <section className="data-panel player-extra-game">
-    <div className="section-header"><div><h2>{t("Additional game data")}</h2>
+    <div className="section-header player-extra-header"><div><h2>{t("Additional game data")}</h2>
       <p>Whiteout Stats{details && " · " + t("Snapshot {date}",{date:formatTimestamp(details.source_observed_at)})}</p>
-    </div></div>
+    </div>{refresh}</div>
     {!details ? <p>{t("No additional game data is available yet.")}</p> : <>
       {stale && <p>{t("This snapshot is more than 48 hours old.")}</p>}
       <DossierRankHighlights details={details}/>
@@ -109,8 +110,11 @@ export function PlayerGameDetails({details}: {details?: GameDetails | null}) {
         <dl className="player-troop-strip">{troops.map(({key,label}) => {
           const troop = details.troops[key];
           const fc = fireCrystalIconUrl(troop?.fire_crystal_level);
+          const viewBox = troopPortraitViewBox(key, troop?.tier);
           return <div key={key}>
-            <dt><img src={troopClassIcons[key]} width={38} height={38} alt="" decoding="async" />{label}</dt>
+            <dt>{viewBox && <svg className="troop-portrait" viewBox={viewBox} width={44} height={54} aria-hidden="true">
+              <image href={troopPortraits} width={768} height={237}/>
+            </svg>}{label}</dt>
             <dd>{fc && <img src={fc} width={15} height={15} alt="" decoding="async" />}
               <span>{troop ? "T" + troop.tier + (troop.fire_crystal_level ? " · FC" + troop.fire_crystal_level : "") : "—"}</span>
             </dd>

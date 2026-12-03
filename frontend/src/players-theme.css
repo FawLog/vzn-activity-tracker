@@ -168,7 +168,19 @@
 .player-extra-game dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0 0; }
 .player-extra-game dt { overflow-wrap:anywhere; color:var(--muted); font-size:12px; }
 .player-extra-game dd { margin:4px 0 0; font-weight:650; }
-.player-gear-items { list-style:none; padding:0; margin:8px 0 0; }
-.player-gear-items li { display:grid; gap:4px; padding:8px 0; overflow-wrap:anywhere; }
-.player-gear-items li + li { border-top:1px solid var(--line); }
-.player-gear-items span { font-size:12px; color:var(--muted); }
+/* Small local game images make the actual equipment and troop classes scannable.
+   Keep the surrounding surface neutral, including the no-art fallback. */
+.player-troop-strip > div { min-width:0; border-top:1px solid var(--line); padding-top:9px; }
+.player-extra-game .player-troop-strip dt { display:grid; gap:5px; }
+.player-troop-strip img { display:block; object-fit:contain; }
+.player-extra-game .player-troop-strip dd { display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:clamp(12px,2.2vw,15px); }
+.player-troop-strip dt img { width:38px; height:38px; }
+.player-troop-strip dd img { flex:none; }
+.player-gear-items { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; list-style:none; padding:0; margin:12px 0 0; }
+.player-gear-tile { min-width:0; align-content:start; display:grid; gap:4px; padding:8px; border:1px solid var(--line); border-radius:8px; overflow-wrap:anywhere; }
+.player-gear-image { display:block; width:44px; height:44px; object-fit:contain; margin-bottom:2px; }
+.player-gear-placeholder { display:grid; place-items:center; color:var(--muted); border:1px solid var(--line); border-radius:6px; background:var(--surface-raised); }
+.player-gear-tile strong { font-size:12px; line-height:1.3; }
+.player-gear-slot,.player-gear-meta,.player-gear-upgrade { font-size:11px; color:var(--muted); line-height:1.35; }
+.player-gear-meta { display:flex; flex-wrap:wrap; gap:2px 6px; }
+@media (max-width:350px) { .player-gear-items { grid-template-columns:repeat(2,minmax(0,1fr)); } }

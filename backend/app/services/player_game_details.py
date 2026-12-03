@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import datetime, timedelta
 from typing import Any, Protocol
@@ -51,6 +52,61 @@ def _timestamp(value: object) -> str | None:
     parsed = _parse_timestamp(_source_observed_at(value))
     return parsed.isoformat(timespec="microseconds") if parsed else None
 
+# Whiteout Stats uses quality codes 2–6 for green, blue, purple, gold, red,
+# respectively (see lordGearTier in its public app.js). Match those actual
+# artwork variants from the pinned local catalog, not numeric upgrade levels.
+_GEAR_RARITIES = {
+    "2": "common", "green": "common", "common": "common",
+    "3": "rare", "blue": "rare", "rare": "rare",
+    "4": "epic", "purple": "epic", "epic": "epic",
+    "5": "mythic", "gold": "mythic", "mythic": "mythic",
+    "6": "legendary", "red": "legendary", "legendary": "legendary",
+}
+_GEAR_SLOTS = {
+    "cap": "cap", "hat": "cap", "helmet": "cap", "helm": "cap", "headgear": "cap",
+    "watch": "watch", "pocket watch": "watch",
+    "coat": "coat", "jacket": "coat", "chestplate": "coat",
+    "pants": "pants", "trousers": "pants",
+    "ring": "ring", "weapon": "weapon",
+}
+_GEAR_TIER_SUFFIX = re.compile(r"(?:\s*[-_ ]?\s*)(?:tier\s*|t\s*)([0-9]{1,2})$", re.I)
+
+
+def _gear_slot(value: object, name: str) -> str | None:
+    label = re.sub(r"[\s_-]+", " ", (_text(value) or "").casefold())
+    if label in _GEAR_SLOTS:
+        return _GEAR_SLOTS[label]
+    # Some entries only carry the item name; use whole words, not substrings.
+    normalized = re.sub(r"[^a-z]+", " ", name.casefold()).strip()
+    for alias in reversed(_GEAR_SLOTS):
+        if normalized == alias or normalized.endswith(" " + alias):
+            return _GEAR_SLOTS[alias]
+    return None
+
+
+def _gear_rarity(item: dict[str, Any]) -> str | None:
+    for value in (item.get("quality_key"), item.get("quality")):
+        if isinstance(value, (str, int)) and not isinstance(value, bool):
+            label = str(value).strip().casefold()
+            if label in _GEAR_RARITIES:
+                return _GEAR_RARITIES[label]
+    # The tier fallback is a named tier (e.g. "gold T3"). Plain tier
+    # numbers are upgrades, not the provider's numeric quality codes.
+    tier = _text(item.get("tier"))
+    if tier:
+        label = _GEAR_TIER_SUFFIX.sub("", tier.casefold()).strip()
+        if not label.isdecimal():
+            return _GEAR_RARITIES.get(label)
+    return None
+
+
+def _gear_tier(item: dict[str, Any]) -> int | None:
+    raw = item.get("tier")
+    if isinstance(raw, str) and (match := _GEAR_TIER_SUFFIX.search(raw.strip())):
+        return int(match[1])
+    tier = _number(raw)
+    return tier if tier is not None else _number(item.get("t_level"))
+
 
 def _normalize(entry: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     observed = _timestamp(entry.get("cached_at"))
@@ -92,7 +148,8 @@ def _normalize(entry: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
             if not name:
                 continue
             items.append({
-                "name": name, "tier": _number(item.get("tier")), "star": _number(item.get("star")),
+                "name": name, "slot": _gear_slot(item.get("slot"), name), "rarity": _gear_rarity(item),
+                "tier": _gear_tier(item), "star": _number(item.get("star")),
                 "strength_level": _number(item.get("strength_level")),
             })
         gear = {"hidden": False, "items": items}

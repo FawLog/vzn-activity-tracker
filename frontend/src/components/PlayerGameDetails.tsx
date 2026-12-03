@@ -1,8 +1,11 @@
 import {useState} from "react";
+import {Shield} from "lucide-react";
+import {fireCrystalIconUrl} from "./FurnaceLevel";
 import {formatTimestamp} from "../lib/format";
 import {getLocale, t} from "../lib/i18n";
 import {dailyGameTrend, type GameMetric} from "../lib/player-profile";
-import type {Player, PlayerGameDetails as GameDetails} from "../lib/types";
+import {chiefGearIcon, gearSlotOrder, troopClassIcons} from "../lib/player-game-icons";
+import type {ChiefGearItem, ChiefGearRarity, ChiefGearSlot, Player, PlayerGameDetails as GameDetails} from "../lib/types";
 
 export function PlayerGameTrend({history}: {history: Player["stat_history"]}) {
   const [metric, setMetric] = useState<GameMetric>("power");
@@ -47,6 +50,35 @@ export function PlayerGameTrend({history}: {history: Player["stat_history"]}) {
   </section>;
 }
 
+const gearSlotKeys = {
+  cap: "Gear headwear", coat: "Gear coat", ring: "Gear ring", watch: "Gear watch",
+  pants: "Gear trousers", weapon: "Gear weapon",
+} as const satisfies Record<ChiefGearSlot, Parameters<typeof t>[0]>;
+
+const gearRarityKeys = {
+  common: "Common gear", rare: "Rare gear", epic: "Epic gear",
+  mythic: "Mythic gear", legendary: "Legendary gear",
+} as const satisfies Record<ChiefGearRarity, Parameters<typeof t>[0]>;
+
+function ChiefGearTile({item}: {item: ChiefGearItem}) {
+  const icon = chiefGearIcon(item.slot, item.rarity);
+  const slot = item.slot && gearSlotKeys[item.slot] ? t(gearSlotKeys[item.slot]) : null;
+  const rarity = item.rarity && gearRarityKeys[item.rarity] ? t(gearRarityKeys[item.rarity]) : null;
+  return <li className="player-gear-tile">
+    {icon ? <img className="player-gear-image" src={icon} width={44} height={44}
+      loading="lazy" decoding="async" alt=""/> :
+      <span className="player-gear-image player-gear-placeholder" aria-hidden="true"><Shield size={23}/></span>}
+    {slot && <small className="player-gear-slot">{slot}</small>}
+    <strong>{item.name}</strong>
+    {(rarity || item.tier !== null || item.star !== null) && <span className="player-gear-meta">
+      {rarity && <span>{rarity}</span>}
+      {item.tier !== null && <span aria-label={t("Tier {level}",{level:item.tier})}>T{item.tier}</span>}
+      {item.star !== null && <span aria-label={t("Stars: {value}",{value:item.star})}>★{item.star}</span>}
+    </span>}
+    {item.strength_level !== null && <small className="player-gear-upgrade">{t("Upgrade +{value}",{value:item.strength_level})}</small>}
+  </li>;
+}
+
 export function PlayerGameDetails({details}: {details?: GameDetails | null}) {
   const troops = [
     {key:"infantry", label:t("Infantry")},
@@ -58,6 +90,11 @@ export function PlayerGameDetails({details}: {details?: GameDetails | null}) {
     {value:details?.ranks.kills_rank, label:t("Kills")},
     {value:details?.ranks.furnace_rank, label:t("Furnace")},
   ];
+  const items = (details?.chief_gear?.items ?? []).slice().sort((a,b) => {
+    const order = (item: ChiefGearItem) => item.slot ? gearSlotOrder.indexOf(item.slot) : -1;
+    const ai = order(a), bi = order(b);
+    return (ai < 0 ? gearSlotOrder.length : ai) - (bi < 0 ? gearSlotOrder.length : bi);
+  });
   const stale = details && Date.now() - Date.parse(details.source_observed_at) > 48 * 60 * 60 * 1000;
   return <section className="data-panel player-extra-game">
     <div className="section-header"><div><h2>{t("Additional game data")}</h2>
@@ -72,19 +109,22 @@ export function PlayerGameDetails({details}: {details?: GameDetails | null}) {
       <section>
         <h3>{t("Expedition Arena defense troops")}</h3>
         <p>{t("Observed troop levels, not the player's full army.")}{details.troops_checked_at && " · " + formatTimestamp(details.troops_checked_at)}</p>
-        <dl>{troops.map(({key,label}) => {
+        <dl className="player-troop-strip">{troops.map(({key,label}) => {
           const troop = details.troops[key];
-          return <div key={key}><dt>{label}</dt><dd>{troop ? "T" + troop.tier + (troop.fire_crystal_level ? " · FC" + troop.fire_crystal_level : "") : "—"}</dd></div>;
+          const fc = fireCrystalIconUrl(troop?.fire_crystal_level);
+          return <div key={key}>
+            <dt><img src={troopClassIcons[key]} width={38} height={38} alt="" decoding="async" />{label}</dt>
+            <dd>{fc && <img src={fc} width={15} height={15} alt="" decoding="async" />}
+              <span>{troop ? "T" + troop.tier + (troop.fire_crystal_level ? " · FC" + troop.fire_crystal_level : "") : "—"}</span>
+            </dd>
+          </div>;
         })}</dl>
       </section>
       <details>
         <summary>{t("Chief gear")}</summary>
         {details.chief_gear?.hidden ? <p>{t("Chief gear is hidden in the game.")}</p> :
-          details.chief_gear?.items.length ? <ul className="player-gear-items">
-            {details.chief_gear.items.map((item, index) => <li key={index}><strong>{item.name}</strong><span>
-              {[item.tier !== null && t("Tier {level}",{level:item.tier}), item.star !== null && t("Stars: {value}",{value:item.star}),
-                item.strength_level !== null && t("Upgrade +{value}",{value:item.strength_level})].filter(Boolean).join(" · ") || "—"}
-            </span></li>)}
+          items.length ? <ul className="player-gear-items">
+            {items.map((item, index) => <ChiefGearTile key={(item.slot ?? item.name) + ":" + index} item={item}/>)}
           </ul> : <p>{t("No chief gear data is available.")}</p>}
       </details>
     </>}

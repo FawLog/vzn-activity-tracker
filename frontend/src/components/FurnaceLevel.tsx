@@ -12,10 +12,15 @@ import fc9 from "whiteout-survival-data/images/fire-crystal/fc-9.png";
 import fc10 from "whiteout-survival-data/images/fire-crystal/fc-10.png";
 
 const icons=[fc1,fc2,fc3,fc4,fc5,fc6,fc7,fc8,fc9,fc10];
+export function fireCrystalIconUrl(level?: number | null): string | undefined {
+  return typeof level === "number" && Number.isInteger(level) && level >= 1 && level <= icons.length
+    ? icons[level - 1] : undefined;
+}
+
 // Same provider encoding as formatFurnaceLevel; sublevels retain their base FC artwork.
 export function furnaceIconUrl(level?:number|null):string|undefined {
   if(level==null||!Number.isInteger(level)||level<35||level>80)return;
-  return icons[Math.floor((level-30)/5)-1];
+  return fireCrystalIconUrl(Math.floor((level-30)/5));
 }
 export function FurnaceLevel({level}:{level?:number|null}){
   const url=furnaceIconUrl(level);

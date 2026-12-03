@@ -85,6 +85,12 @@ The scheduler backs off on throttling and retains the last valid snapshot. The c
 membership or activity scoring. Providers do not report the player's full
 army, online status or rally lineups through these sections.
 
+Player profiles bundle their Chief Gear, troop class, and Fire Crystal artwork
+from the pinned [whiteout-survival-data](https://github.com/chiefpansancolt/whiteout-survival-data)
+package. Chief Gear icons require a recognized slot and rarity; missing art
+metadata uses a neutral placeholder and never produces an external image
+request. The existing background API calls supply the icon metadata.
+
 ### Read-only alliance member access
 
 After migration 0025, an administrator can use **Admin → Member access** to set a separate shared password of at least 14 characters for one active alliance group. Members use the same sign-in page and receive read-only access to the selected group's roster, calendar, analytics and published results. Drafts, administration and data changes are blocked on the server. Changing the password or disabling access revokes all member sessions; archiving the group or restoring a historical backup disables member access. Set a new password after a restore if access is needed. Never share the administrator password. The existing administrative credentials are unchanged.

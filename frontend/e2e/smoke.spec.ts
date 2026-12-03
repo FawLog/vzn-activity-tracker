@@ -447,11 +447,20 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect.poll(() => row.locator(".furnace-level img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(row.locator(".roster-rank--r5")).toHaveText("R5");
   await expect.poll(() => row.locator(".roster-avatar img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  let gearHidden = false;
+  const gearItems = [
+    {name:"Royal Coat",slot:"coat",rarity:"legendary",tier:2,star:3,strength_level:5},
+    {name:"Scout Cap",slot:"cap",rarity:"common",tier:0,star:1,strength_level:2},
+    {name:"Quartz Ring",slot:"ring",rarity:"rare",tier:1,star:2,strength_level:3},
+    {name:"Silver Watch",slot:"watch",rarity:"epic",tier:1,star:0,strength_level:4},
+    {name:"Warm Trousers",slot:"pants",rarity:"mythic",tier:2,star:1,strength_level:6},
+    {name:"Old snapshot gear",tier:null,star:null,strength_level:null},
+  ];
   await page.route("**/api/v1/groups/*/players/e2e-roster-fid?game_details=true", async route => {
     const response = await route.fetch();
     const body = await response.json();
     const observed = (daysAgo:number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
-    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", observed_alliance_name: "Academy", stat_history: [1,2,4].map(days=>({ power: 331794134 - days, kills: 33469020 - days, furnace_level: 55, alliance_rank: "4", source_observed_at: observed(days), alliance_id: "test" })), game_details: {source_observed_at: observed(3), ranks:{power_rank:42}, troops:{infantry:{tier:11,fire_crystal_level:5}}, troops_checked_at:observed(3), chief_gear:{hidden:true,items:[]}}, membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
+    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", observed_alliance_name: "Academy", stat_history: [1,2,4].map(days=>({ power: 331794134 - days, kills: 33469020 - days, furnace_level: 55, alliance_rank: "4", source_observed_at: observed(days), alliance_id: "test" })), game_details: {source_observed_at: observed(3), ranks:{power_rank:42}, troops:{infantry:{tier:11,fire_crystal_level:5}}, troops_checked_at:observed(3), chief_gear:{hidden:gearHidden,items:gearHidden?[]:gearItems}}, membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
     await route.fulfill({ response, json: body });
   });
   await rosterPlayer.click();
@@ -475,7 +484,17 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByText("T11 · FC5",{exact:true})).toBeVisible();
   await expect(page.getByText("This snapshot is more than 48 hours old.",{exact:true})).toBeVisible();
   await page.getByText("Chief gear",{exact:true}).click();
-  await expect(page.getByText("Chief gear is hidden in the game.",{exact:true})).toBeVisible();
+  const gearTiles = page.locator(".player-gear-items > li");
+  await expect(gearTiles).toHaveCount(6);
+  await expect(gearTiles.locator("strong")).toHaveText(["Scout Cap","Royal Coat","Quartz Ring","Silver Watch","Warm Trousers","Old snapshot gear"]);
+  const coat = gearTiles.filter({hasText:"Royal Coat"});
+  await coat.scrollIntoViewIfNeeded();
+  await expect(coat.locator("img")).toHaveAttribute("src",/Coat-Legendary/);
+  await expect.poll(()=>coat.locator("img").evaluate((img:HTMLImageElement)=>img.complete && img.naturalWidth>0)).toBe(true);
+  await expect(gearTiles.filter({hasText:"Old snapshot gear"}).locator(".player-gear-placeholder")).toBeVisible();
+  await expect(page.locator(".player-troop-strip dt img")).toHaveCount(3);
+  await expect(page.locator(".player-troop-strip dd img")).toHaveCount(1);
+  await expect(page.locator(".player-troop-strip dd img")).toHaveAttribute("src",/fc-5/);
   await page.getByRole("combobox",{name:"Metric",exact:true}).selectOption("kills");
   await page.getByRole("combobox",{name:"Trend period",exact:true}).selectOption("7");
   await expect(page.getByRole("img",{name:"Kills trend",exact:true})).toBeVisible();
@@ -491,6 +510,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.goBack();
   await expect(profileTabs.getByRole("tab",{name:"Participation",exact:true})).toHaveAttribute("aria-selected","true");
   await profileTabs.getByRole("tab",{name:"Game",exact:true}).click();
+  await page.getByText("Chief gear",{exact:true}).click();
+  await expect(gearTiles).toHaveCount(6);
   await expect.poll(() => page.evaluate(() => {
     if (document.documentElement.scrollWidth <= window.innerWidth + 1) return [];
     return Array.from(document.querySelectorAll("body *")).filter(el => {
@@ -505,8 +526,16 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByRole("tablist",{name:"Разделы профиля игрока"}).getByRole("tab")).toHaveText(["Игра","Участие","История"]);
   await expect(page.getByRole("heading",{name:"Войска защиты на арене экспедиции"})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
-  await page.screenshot({path:testInfo.outputPath("player-profile-ru.png")});
+  await page.getByText("Снаряжение вождя",{exact:true}).click();
+  await expect(coat.getByText("Легендарное",{exact:true})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath("player-profile-ru.png"),fullPage:true});
+  gearHidden = true;
   await page.evaluate(()=>localStorage.setItem("vzn.locale","en"));
+  await page.reload();
+  await page.getByText("Chief gear",{exact:true}).click();
+  await expect(page.getByText("Chief gear is hidden in the game.",{exact:true})).toBeVisible();
+  await expect(gearTiles).toHaveCount(0);
   await page.unroute("**/api/v1/groups/*/players/e2e-roster-fid?game_details=true");
   await page.reload();
   await expect(page.locator(".profile-avatar svg")).toBeVisible();

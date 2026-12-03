@@ -78,8 +78,10 @@ details for active players in connected, sync-enabled primary alliances,
 deduplicated by FID: at most 10 per minute, once per player per 24 hours after
 success. A batch counts as one unit per FID. It checks the uncounted `/usage`
 endpoint and leaves at least 20 minute and 500 daily units for other callers
-when starting a batch. It backs off on throttling and retains the most recent
-snapshot on incomplete or older refreshes. The cache does not drive alliance
+when starting a batch. When the provider queues a refresh, the scheduler
+makes one prioritized follow-up, no sooner than its retry hint and the next
+scheduler tick. If it is still pending, the normal 12-hour backoff applies.
+The scheduler backs off on throttling and retains the last valid snapshot. The cache does not drive alliance
 membership or activity scoring. Providers do not report the player's full
 army, online status or rally lineups through these sections.
 

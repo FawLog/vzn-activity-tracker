@@ -12,6 +12,9 @@ from .whiteoutstats import ProviderResponse, _now, _number, _parse_timestamp, _s
 BATCH_SIZE = 10
 MINUTE_RESERVE = 20
 DAILY_RESERVE = 500
+MIN_PENDING_DELAY = 60
+FAILURE_DELAY = 43_200
+SUCCESS_DELAY = 86_400
 TROOP_TYPES = ("infantry", "lancer", "marksman")
 
 
@@ -113,38 +116,39 @@ def read_cached(database: sqlite3.Connection, group_id: str, fid: str) -> dict[s
 
 def sync_due(database_path: str, client: PlayerDetailsFetcher, now: datetime | None = None) -> datetime | None:
     """At most one small batch per scheduler tick; return an account-wide pause if throttled."""
-    now = now or _now()
+    started_at = now or _now()
     with connection(database_path) as db:
-        due = [row[0] for row in db.execute(
-            f"""SELECT eligible.player_fid FROM (SELECT DISTINCT player_fid FROM ({_ELIGIBLE})) eligible
+        candidates = db.execute(
+            f"""SELECT eligible.player_fid, COALESCE(d.pending_retry, 0) AS pending_retry
+                FROM (SELECT DISTINCT player_fid FROM ({_ELIGIBLE})) eligible
                 LEFT JOIN player_game_details d USING (player_fid)
                 WHERE (d.next_attempt_at IS NULL OR d.next_attempt_at <= ?)
                   AND length(eligible.player_fid) BETWEEN 1 AND 20
                   AND eligible.player_fid NOT GLOB '*[^0-9]*'
-                ORDER BY d.next_attempt_at, eligible.player_fid LIMIT ?""",
-            (now.isoformat(), BATCH_SIZE),
-        )]
-    if not due:
+                ORDER BY pending_retry DESC, COALESCE(d.next_attempt_at, ?), eligible.player_fid LIMIT ?""",
+            (started_at.isoformat(), started_at.isoformat(), BATCH_SIZE),
+        ).fetchall()
+    if not candidates:
         return None
     try:
         usage = client.fetch_usage()
         if usage.status_code == 429:
-            return now + timedelta(seconds=max(60, usage.retry_after or 0))
+            return (now or _now()) + timedelta(seconds=max(60, usage.retry_after or 0))
         if usage.status_code != 200 or usage.body.get("ok") is not True:
-            return now + timedelta(minutes=15)
+            return (now or _now()) + timedelta(minutes=15)
         remaining_minute = _number(_dict(usage.body.get("minute")).get("remaining"))
         remaining_day = _number(_dict(usage.body.get("daily")).get("remaining"))
-        count = min(len(due), (remaining_minute or 0) - MINUTE_RESERVE, (remaining_day or 0) - DAILY_RESERVE)
+        count = min(len(candidates), (remaining_minute or 0) - MINUTE_RESERVE, (remaining_day or 0) - DAILY_RESERVE)
         if count <= 0:
             return None
-        due = due[:count]
-        response = client.fetch_player_details(due)
+        due = {row["player_fid"]: row["pending_retry"] for row in candidates[:count]}
+        response = client.fetch_player_details(list(due))
     except RuntimeError:
-        return now + timedelta(minutes=15)
+        return (now or _now()) + timedelta(minutes=15)
     if response.status_code == 429:
-        return now + timedelta(seconds=max(60, response.retry_after or 0))
-    if response.status_code != 200 or response.body.get("ok") is False:
-        return now + timedelta(minutes=15)
+        return (now or _now()) + timedelta(seconds=max(60, response.retry_after or 0))
+    if response.status_code != 202 and (response.status_code != 200 or response.body.get("ok") is False):
+        return (now or _now()) + timedelta(minutes=15)
 
     def indexed(name: str) -> dict[str, dict]:
         result = {}
@@ -156,17 +160,39 @@ def sync_due(database_path: str, client: PlayerDetailsFetcher, now: datetime | N
         return result
 
     players, pending = indexed("players"), indexed("pending")
+    checked_at = now or _now()
     with transaction(database_path) as db:
-        for fid in due:
+        for fid, is_follow_up in due.items():
             entry = players.get(fid, {})
             clean = _normalize(entry)
-            retry = _number(entry.get("retry_after")) or _number(pending.get(fid, {}).get("retry_after"))
-            delay = 86_400 if clean else max(43_200, retry or 0, response.retry_after or 0)
-            next_attempt = (now + timedelta(seconds=min(delay, 604_800))).isoformat()
+            retry = max(
+                _number(entry.get("retry_after")) or 0,
+                _number(pending.get(fid, {}).get("retry_after")) or 0,
+                response.retry_after or 0,
+            )
+            refresh = entry.get("refresh")
+            still_preparing = (
+                response.status_code == 202 or fid in pending or entry.get("pending") is True
+                or refresh in ("queued", "running")
+                or (entry.get("fresh") is False and refresh is None and retry > 0)
+            )
+            # One expedited follow-up, then the normal failure cooldown if the
+            # provider still isn't ready. Persist this across worker restarts.
+            pending_retry = int(clean is None and still_preparing and not is_follow_up)
+            if clean:
+                delay = SUCCESS_DELAY
+            elif pending_retry:
+                delay = max(MIN_PENDING_DELAY, retry)
+            else:
+                delay = max(FAILURE_DELAY, retry)
+            next_attempt = (checked_at + timedelta(seconds=min(delay, 604_800))).isoformat()
             observed, details = (clean[0], json.dumps(clean[1])) if clean else (None, None)
             db.execute(
-                """INSERT INTO player_game_details VALUES (?, ?, ?, ?)
+                """INSERT INTO player_game_details
+                     (player_fid, source_observed_at, details_json, next_attempt_at, pending_retry)
+                   VALUES (?, ?, ?, ?, ?)
                    ON CONFLICT(player_fid) DO UPDATE SET next_attempt_at = excluded.next_attempt_at,
+                   pending_retry = excluded.pending_retry,
                    source_observed_at = CASE WHEN player_game_details.source_observed_at IS NULL
                      OR excluded.source_observed_at >= player_game_details.source_observed_at
                      THEN COALESCE(excluded.source_observed_at, player_game_details.source_observed_at)
@@ -175,6 +201,6 @@ def sync_due(database_path: str, client: PlayerDetailsFetcher, now: datetime | N
                      OR excluded.source_observed_at >= player_game_details.source_observed_at
                      THEN COALESCE(excluded.details_json, player_game_details.details_json)
                      ELSE player_game_details.details_json END""",
-                (fid, observed, details, next_attempt),
+                (fid, observed, details, next_attempt, pending_retry),
             )
     return None

@@ -444,6 +444,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.reload();
   const row = page.getByRole("row").filter({ has: rosterPlayer });
   await expect(row.getByText("FC5", { exact: true })).toBeVisible();
+  const nickname = row.locator(".roster-player-name");
+  await expect(nickname).toHaveAttribute("title","Roster Scout");
+  await expect(nickname).toHaveCSS("white-space","nowrap");
+  await expect.poll(() => nickname.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await expect.poll(() => row.locator(".furnace-level img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(row.locator(".roster-rank--r5")).toHaveText("R5");
   await expect.poll(() => row.locator(".roster-avatar img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
@@ -569,7 +573,16 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(portraits).toHaveCount(2);
   await expect(page.locator(".player-troop-fc")).toHaveCount(2);
   await expect(page.locator(".player-troop-fc").last()).toHaveAttribute("src",/fc-5/);
-  await expect(page.getByText("No data in this snapshot: Marksmen.",{exact:true})).toBeVisible();
+  const troopCards = page.locator(".player-troop-card");
+  await expect(troopCards.locator("dt")).toHaveText(["Infantry","Lancers","Marksmen"]);
+  const marksman = troopCards.nth(2);
+  await expect(marksman.locator("dd")).toHaveText("No troop data");
+  await expect(marksman.locator("dd svg, dd img")).toHaveCount(0);
+  await expect(page.locator(".player-troop-note time")).toHaveCSS("display","block");
+  await expect.poll(() => troopCards.locator("dt").evaluateAll(nodes =>
+    Math.max(...nodes.map(node => node.getBoundingClientRect().top)) -
+    Math.min(...nodes.map(node => node.getBoundingClientRect().top))
+  )).toBeLessThan(1);
   await page.getByRole("combobox",{name:"Metric",exact:true}).selectOption("kills");
   await page.getByRole("combobox",{name:"Trend period",exact:true}).selectOption("7");
   await expect(page.getByRole("img",{name:"Kills trend",exact:true})).toBeVisible();

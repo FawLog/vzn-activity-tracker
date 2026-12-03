@@ -26,7 +26,11 @@
 .players-theme .roster-table td:nth-child(2) { color:var(--muted); font-size:11px; }
 .players-theme .roster-table .number-cell { white-space:nowrap; font-size:13px; }
 .players-theme .roster-table .roster-player { min-height:44px; gap:12px; }
-.players-theme .roster-table .roster-player > span:last-child { min-width:0; overflow-wrap:anywhere; }
+/* Let the roster scroll inside its own viewport instead of splitting short names. */
+.players-theme .roster-table :is(th,td):first-child { min-inline-size:11.5rem; }
+.players-theme .roster-table .roster-player-name {
+  min-inline-size:0; max-inline-size:14rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
 .players-theme .roster-avatar,.player-dialog-theme .roster-avatar { border-radius:var(--radius); background:var(--surface-raised); }
 .players-theme .roster-table .roster-avatar { width:40px; height:40px; flex-basis:40px; }
 .players-theme .roster-table .roster-furnace { color:var(--text); }
@@ -191,7 +195,11 @@
   position:absolute; inset-block-end:3px; inset-inline-start:50%; transform:translateX(-50%);
   padding:1px 5px; border-radius:4px; background:#141414; color:var(--text); font-size:11px;
 }
-.player-extra-game .player-troop-missing { margin-bottom:0; font-size:12px; }
+.player-troop-note time { display:block; margin-top:3px; white-space:nowrap; }
+.player-extra-game .player-troop-frame--empty {
+  border-style:dashed; background:transparent; color:var(--muted);
+  padding:4px; font-size:11px; font-weight:400;
+}
 .player-extra-header { flex-wrap:wrap; gap:8px; }
 .player-refresh { display:grid; justify-items:start; gap:4px; max-width:100%; }
 .player-refresh .button { min-height:44px; }

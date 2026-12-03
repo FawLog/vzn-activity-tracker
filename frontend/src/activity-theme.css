@@ -117,3 +117,30 @@
 }
 
 .activity-theme .activity-evidence-cell{min-width:215px}
+
+.activity-theme .activity-review-criteria{padding:14px;margin:12px 0}
+.activity-theme .activity-review-criteria summary{cursor:pointer;font-weight:650}
+.activity-theme .activity-review-criteria p{color:var(--muted);font-size:13px}
+.activity-theme .activity-criteria-grid,.activity-theme .activity-matrix-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:12px 0}
+.activity-theme .activity-criteria-grid label:not(.activity-compare-control),.activity-theme .activity-matrix-controls label{display:grid;gap:5px;flex:1 1 190px}
+.activity-theme .activity-criteria-grid input:not([type=checkbox]),.activity-theme .activity-matrix-controls select{width:100%;min-width:0;min-height:44px}
+.activity-theme .activity-matrix-scroll button.activity-matrix-cell{border:0;min-height:44px;min-width:44px;cursor:pointer}
+.activity-theme .activity-matrix-scroll button.state-unresolved{border:1px dashed var(--muted)}
+.activity-theme .calendar-coverage-choice{display:grid;gap:5px;text-align:left;white-space:normal;justify-content:start;min-height:64px;border:1px solid var(--line);border-radius:var(--radius)}
+.activity-theme .calendar-coverage-choice[aria-expanded=true]{border-color:var(--cyan)}
+.activity-theme .calendar-coverage-list{display:grid;gap:6px;margin-top:12px}
+.activity-theme .calendar-coverage-list button{display:flex;justify-content:space-between;text-align:left;white-space:normal;gap:12px;min-height:44px}
+.activity-theme .calendar-coverage-list button small{display:block;color:var(--muted)}
+.matrix-detail-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.matrix-detail-facts dt{color:var(--muted)}
+.matrix-detail-facts dd{margin:0;overflow-wrap:anywhere}
+.matrix-session-list{display:grid;gap:10px;margin:12px 0}
+.matrix-session-list section{border:1px solid var(--line);border-radius:var(--radius);padding:10px}
+.matrix-session-list small{display:block}
+.player-activity-trend{padding:12px 0;max-width:640px}
+.player-activity-trend h3{margin:0;font-size:16px}
+.player-activity-trend p,.trend-week-list small{color:var(--muted);font-size:12px}
+.player-activity-trend svg{display:block;max-height:210px}
+.trend-week-list{display:grid;gap:6px;margin-top:8px}
+.trend-week-list>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:8px;border-bottom:1px solid var(--line)}
+.trend-week-list small{grid-column:1/-1}

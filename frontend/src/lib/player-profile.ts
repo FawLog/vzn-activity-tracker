@@ -1,4 +1,5 @@
 import {period} from "./analytics";
+import {timestampMillis} from "./format";
 import type {Player} from "./types";
 
 export const profileSections = ["game", "participation", "history"] as const;
@@ -37,7 +38,7 @@ export function dailyGameTrend(history: Player["stat_history"], metric: GameMetr
     date: new Date(firstDay + i * dayMs).toISOString().slice(0, 10), timestamp: -Infinity, value: null,
   }));
   for (const snapshot of history ?? []) {
-    const timestamp = Date.parse(snapshot.source_observed_at);
+    const timestamp = timestampMillis(snapshot.source_observed_at);
     if (!Number.isFinite(timestamp) || timestamp > now.getTime()) continue;
     const day = daily[Math.floor((timestamp - firstDay) / dayMs)];
     if (!day || timestamp <= day.timestamp) continue;

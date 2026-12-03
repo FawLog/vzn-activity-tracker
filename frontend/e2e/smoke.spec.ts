@@ -1329,6 +1329,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await low.click();
   await quickView.getByRole("button",{name:"Close player quick view"}).click();
   await expect(quickView).toHaveCount(0);
+  await page.getByLabel("Find player").clear();
+  await expect(overallTable.locator("tr").first()).toContainText("Review High");
+  await expect(overallTable.getByRole("button",{name:"Review Unknown"}).locator("svg")).toBeVisible();
   await low.click();
   const quickRange = (await quickView.locator(".activity-history > .activity-explainer").innerText()).match(/(\d{4}-\d{2}-\d{2}) — (\d{4}-\d{2}-\d{2})/)!;
   await page.route("**/api/v1/groups/*/players/screen-0?game_details=true",route=>route.fulfill({json:{fid:"screen-0",nickname:"Review Low"}}));
@@ -1339,9 +1342,6 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.goBack();
   await expect(page).toHaveURL(/\/rankings$/);
   await page.unroute("**/api/v1/groups/*/players/screen-0?game_details=true");
-  await page.getByLabel("Find player").clear();
-  await expect(overallTable.locator("tr").first()).toContainText("Review High");
-  await expect(overallTable.getByRole("button",{name:"Review Unknown"}).locator("svg")).toBeVisible();
   await page.route("**/api/v1/groups/*/calendar?*",route=>{
     const start=new URL(route.request().url()).searchParams.get("start")!;
     const review={publication:"published",scope:"session",session_count:1,roster:"reviewed",registration:"not_applicable",attendance:"reviewed",results:"reviewed",final_attendance_review:true};

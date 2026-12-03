@@ -18,7 +18,7 @@ describe("game trend", () => {
       source_observed_at,power,kills,received_at:"2026-12-03",alliance_id:"a",alliance_rank:null,state_id:null,furnace_level:null,
     });
     const data = [
-      point("2026-12-03T23:59:00Z",15,15), point("2026-12-02T08:00:00Z",55,0),
+      point("2026-12-03T23:59:00Z",15,15), point("2026-12-02 08:00:00",55,0),
       point("2026-11-30T12:00:00Z",50,null), point("2026-11-30T10:00:00Z",40,6),
       point("2026-11-28T00:00:00Z",30,3), point("2026-11-26T23:59:00Z",20,2),
       point("not a date",1,1),

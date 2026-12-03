@@ -33,7 +33,7 @@ def entry(fid=101, **changes):
         "player": {
             "x": 120, "online": True, "kills": 8000, "last_login": NOW.isoformat(),
             "ranks": {"power_rank": 31, "kills_rank": 0, "furnace_rank": "4"},
-            "chief_gear": {"hidden": False, "items": [{"name": "Helmet", "tier": 2, "star": 0, "strength_level": 5, "gems": [1]}]},
+            "chief_gear": {"hidden": False, "items": [{"name": "Helmet", "slot": "Headgear", "quality": 6, "tier": "Red T2", "star": 0, "strength_level": 5, "icon": "https://example.test/untrusted.png", "gems": [1]}]},
             "troops": [{"type": "infantry", "tier": 11, "fire_crystal_level": 5, "count": 16},
                        {"type": "lancer", "tier": 8, "fire_crystal_level": 0},
                        {"type": "marksman", "tier": 99}],
@@ -64,7 +64,7 @@ def test_cache_saves_only_allowlisted_fields_without_changing_roster(settings):
         "ranks": {"power_rank": 31, "furnace_rank": 4},
         "troops": {"infantry": {"tier": 11, "fire_crystal_level": 5}, "lancer": {"tier": 8, "fire_crystal_level": 0}},
         "troops_checked_at": "2026-12-03T10:00:00.000000+00:00",
-        "chief_gear": {"hidden": False, "items": [{"name": "Helmet", "tier": 2, "star": 0, "strength_level": 5}]},
+        "chief_gear": {"hidden": False, "items": [{"name": "Helmet", "slot": "cap", "rarity": "legendary", "tier": 2, "star": 0, "strength_level": 5}]},
     }
     player_game_details.sync_due(settings.database_path, client, NOW + timedelta(hours=23))
     assert client.usage_calls == 1
@@ -196,3 +196,19 @@ def test_not_found_and_cooldown_do_not_get_a_fast_follow_up(settings):
     player_game_details.sync_due(path, client, NOW + timedelta(hours=12))
     player_game_details.sync_due(path, client, NOW + timedelta(hours=12, minutes=1))
     assert client.calls == [["101"], ["101"]]
+
+
+def test_visible_gear_validates_slot_and_art_variant_and_preserves_legacy_fields(settings):
+    settings, gid, _ = setup(settings)
+    client = Client(ProviderResponse(200, {"players": [entry(chief_gear={"hidden": False, "items": [
+        {"slot": "pocket_watch", "name": "Trail Watch", "quality": "4", "tier": "PurpleT1", "star": 3},
+        {"slot": 4, "name": "Artisan Coat", "tier": "gold T3", "star": 2},
+        {"slot": "ring", "name": "Engraved Ring", "quality_key": " BLUE ", "quality": 999, "t_level": 0},
+        {"slot": "unrecognized", "name": "Mystery", "quality": 99, "tier": 2, "icon": "https://example.test/image.png"},
+    ]})]}))
+    player_game_details.sync_due(settings.database_path, client, NOW)
+    gear = records.get_player(settings.database_path, gid, "101", game_details=True)["game_details"]["chief_gear"]
+    assert [(item["slot"], item["rarity"], item["tier"]) for item in gear["items"]] == [
+        ("watch", "epic", 1), ("coat", "mythic", 3), ("ring", "rare", 0), (None, None, 2),
+    ]
+    assert "icon" not in gear["items"][-1]

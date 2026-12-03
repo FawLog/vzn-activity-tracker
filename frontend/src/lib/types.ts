@@ -1,11 +1,24 @@
 export type EventStatus = "draft" | "published";
 
+export type ChiefGearSlot = "cap" | "watch" | "coat" | "pants" | "ring" | "weapon";
+export type ChiefGearRarity = "common" | "rare" | "epic" | "mythic" | "legendary";
+
+export interface ChiefGearItem {
+  name: string;
+  // Older cached snapshots omit these until the next successful refresh.
+  slot?: ChiefGearSlot | null;
+  rarity?: ChiefGearRarity | null;
+  tier: number | null;
+  star: number | null;
+  strength_level: number | null;
+}
+
 export interface PlayerGameDetails {
   source_observed_at: string;
   ranks: Partial<Record<"power_rank" | "kills_rank" | "furnace_rank", number>>;
   troops: Partial<Record<"infantry" | "lancer" | "marksman", {tier: number; fire_crystal_level: number | null}>>;
   troops_checked_at: string | null;
-  chief_gear: {hidden: boolean; items: Array<{name: string; tier: number | null; star: number | null; strength_level: number | null}>} | null;
+  chief_gear: {hidden: boolean; items: ChiefGearItem[]} | null;
 }
 
 export interface Player {

@@ -2018,6 +2018,7 @@ test("member access renders read-only views and denies direct mutations", async 
     expect(stored.sessions[0].rows.find((r:{fid:string})=>r.fid===fid).registration).toBe("registered");
     // Membership controls are admin-only and never preselect a departure.
     await page.goto("/players/"+fid);
+    await page.getByRole("tab",{name:"History",exact:true}).click();
     const membershipPanel=page.getByRole("region",{name:"Membership management",exact:true});
     await page.getByText("Manage membership",{exact:true}).click();
     await expect(membershipPanel.getByRole("heading",{name:"Membership management",exact:true})).toBeVisible();
@@ -2076,6 +2077,8 @@ test("member access renders read-only views and denies direct mutations", async 
     await viewer.goto("/players/"+fid);
     await expect(viewer.getByRole("heading",{name:nickname,exact:true})).toBeVisible();
     await expect(viewer.locator(".profile-header")).toHaveCSS("border-radius","16px");
+    await viewer.getByRole("tab",{name:"History",exact:true}).click();
+    await expect(viewer.getByRole("tabpanel",{name:"History",exact:true})).toBeVisible();
     await expect(viewer.getByText("Manage membership",{exact:true})).toHaveCount(0);
     expect((await viewer.request.get(root+"/players/"+fid+"/membership")).status()).toBe(403);
     await viewer.goto("/calendar");

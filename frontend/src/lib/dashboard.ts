@@ -35,13 +35,13 @@ export function heatmapEvents(report:AnalyticsReport,kind:DashboardKind){
 }
 export function overallDistribution(rows:OverallRow[]){
  const bins=[{label:"0–<25",count:0},{label:"25–<50",count:0},{label:"50–<75",count:0},{label:"75–100",count:0}];
- let covered=0,provisional=0,unscored=0;
+ let scored=0,unscored=0;
  for(const row of rows){
   if(row.score===null){unscored++;continue}
   bins[Math.min(3,Math.max(0,Math.floor(row.score/25)))].count++;
-  if(row.provisional)provisional++;else covered++;
+  scored++;
  }
- return {bins,covered,provisional,unscored};
+ return {bins,scored,unscored};
 }
 
 

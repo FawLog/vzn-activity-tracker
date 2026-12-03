@@ -133,3 +133,6 @@
  .rankings-theme .ranking-mobile-summary{height:auto;min-height:0;max-height:none;overflow:visible;line-height:1.55;overflow-wrap:anywhere;white-space:normal}
  .rankings-theme .ranking-mobile-summary>span{display:block;min-width:0;white-space:normal}
 }
+
+.rankings-theme .rankings-summary--overall{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:620px){.rankings-theme .rankings-summary--overall{grid-template-columns:repeat(3,minmax(0,1fr))}.rankings-theme .rankings-summary--overall .rankings-summary-card{padding:10px;overflow-wrap:break-word}.rankings-theme .rankings-summary--overall .rankings-summary-card small{font-size:12px}}

@@ -2,7 +2,7 @@ import type {ActivityPlayer,AnalyticsReport,Counts} from "./analytics";
 
 export const overallWeights={attendance:70,reliability:30} as const;
 export type Dimension=keyof typeof overallWeights;
-export type OverallRow={player:ActivityPlayer;score:number|null;attendance:number|null;reliability:number|null;missed:number;noShows:number;excused:number;unknown:number;unobserved:number;lastActivity:string|null;lastParticipation:string|null;lastRegistration:string|null;observed:number;expected:number;weight:number;provisional:boolean;outside:number;unresolvedHome:number;unverifiedEvidence:number;coverageAvailable:boolean;coverageExcused:number;effectiveWeights:Record<Dimension,number>;knownAttendance:number;knownReliability:number;registeredReliability:number;reasons:string[]};
+export type OverallRow={player:ActivityPlayer;score:number|null;attendance:number|null;reliability:number|null;missed:number;noShows:number;excused:number;unknown:number;unobserved:number;lastActivity:string|null;lastParticipation:string|null;lastRegistration:string|null;observed:number;expected:number;weight:number;outside:number;unresolvedHome:number;unverifiedEvidence:number;coverageAvailable:boolean;coverageExcused:number;effectiveWeights:Record<Dimension,number>;knownAttendance:number;knownReliability:number;registeredReliability:number;reasons:string[]};
 const attendanceKinds=["bear_trap","foundry","canyon","alliance_championship"] as const;
 const sum=(values:Array<Counts|undefined>,key:"positive"|"negative"|"unknown"|"excused")=>values.reduce((n,c)=>n+(c?.[key]??0),0);
 const rate=(values:Array<Counts|undefined>)=>{const p=sum(values,"positive"),n=sum(values,"negative");return p+n?100*p/(p+n):null};
@@ -41,10 +41,10 @@ export function overallRows(report:AnalyticsReport):OverallRow[]{
   if(unresolvedHome>0)reasons.push("Unresolved historical membership");
   if(knownAttendance<3)reasons.push("Fewer than three attendance or registration observations");
   if(unknownReliability>0)reasons.push("Unknown registered-legion outcomes");
-  return {player,...values,score:weight?total/weight:null,weight,effectiveWeights,knownAttendance,knownReliability,registeredReliability,missed:sum(attendanceCounts.slice(0,3),"negative"),noShows:sum(reliabilityCounts,"negative"),excused:sum(attendanceCounts,"excused"),unknown,unobserved,lastActivity,lastParticipation,lastRegistration,observed,expected,outside,unresolvedHome,unverifiedEvidence,coverageAvailable:!!coverage,coverageExcused:coverage?.excused??0,reasons,provisional:reasons.length>0};
+  return {player,...values,score:weight?total/weight:null,weight,effectiveWeights,knownAttendance,knownReliability,registeredReliability,missed:sum(attendanceCounts.slice(0,3),"negative"),noShows:sum(reliabilityCounts,"negative"),excused:sum(attendanceCounts,"excused"),unknown,unobserved,lastActivity,lastParticipation,lastRegistration,observed,expected,outside,unresolvedHome,unverifiedEvidence,coverageAvailable:!!coverage,coverageExcused:coverage?.excused??0,reasons};
  });
 }
-export type OverallSort="score"|"name"|"attendance"|"reliability"|"missed"|"noShows"|"excused"|"lastActivity"|"coverage";
+export type OverallSort="score"|"name"|"attendance"|"reliability"|"missed"|"noShows"|"excused"|"lastActivity"|"lastParticipation"|"coverage";
 export function sortOverall(rows:OverallRow[],key:OverallSort,descending:boolean){
  const value=(r:OverallRow)=>key==="name"?(r.player.nickname??r.player.fid):key==="coverage"?(r.expected?r.observed/r.expected:null):r[key];
  return [...rows].sort((a,b)=>{

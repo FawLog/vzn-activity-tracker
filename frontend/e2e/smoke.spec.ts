@@ -590,9 +590,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await calendar.getByRole("button",{name:"Back to calendar"}).click();
   await searchCalendar.clear();
   await calendar.getByRole("button",{name:"Filters",exact:true}).click();
-  await calendar.getByLabel("Event type",{exact:true}).selectOption("svs_preparation");
+  const eventTypeFilter=calendar.getByRole("combobox",{name:"Event type",exact:true});
+  await expect(eventTypeFilter).toBeVisible();
+  await eventTypeFilter.selectOption("svs_preparation");
   await expect(calendar.getByRole("button",{name:/Bear Trap/})).toHaveCount(0);
-  await calendar.getByLabel("Event type",{exact:true}).selectOption("all");
+  await eventTypeFilter.selectOption("all");
+  await expect(eventTypeFilter).toHaveValue("all");
   await calendar.getByRole("button",{name:"Filters",exact:true}).click();
   for(const mode of ["Agenda","Week","Month"]){
     await calendar.getByRole("button",{name:mode,exact:true}).click();

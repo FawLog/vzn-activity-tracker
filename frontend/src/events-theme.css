@@ -19,23 +19,8 @@
 .events-theme .event-history-filters :is(input,select) { width:100%; min-width:0; min-height:44px; border-radius:var(--radius); background:var(--surface-raised); color:var(--text); font-size:14px; padding:10px 12px; }
 .events-theme .event-history-filters select { padding-right:24px; }
 .events-theme .event-history-list { margin:0; min-width:0; max-width:100%; }
-.events-theme .event-history-table { max-width:100%; min-width:0; overflow-x:auto; }
-.events-theme .event-history-table:focus-visible { outline:2px solid var(--cyan-bright); outline-offset:-2px; }
-.events-theme .event-history-table table { min-width:620px; border-collapse:separate; border-spacing:0; }
-.events-theme .event-history-table th { padding:10px 16px; height:48px; }
-.events-theme .event-history-table td { padding:10px 16px; height:66px; vertical-align:middle; }
-.events-theme .event-history-table .event-name { min-height:44px; gap:10px; white-space:normal; }
-.events-theme .event-history-table .event-name > span:not(.event-icon) { overflow-wrap:anywhere; }
-.events-theme .event-history-table .event-name .event-icon,.events-theme .event-history-table .event-name .event-icon img { width:32px; height:32px; }
-.events-theme .event-history-table .event-name .event-icon { flex:0 0 32px; }
-.events-theme .event-history-table .number-cell { font-variant-numeric:tabular-nums; }
 .events-theme .table-subline { font-size:11px; color:var(--muted); line-height:1.45; }
 .events-theme .event-partial { color:var(--amber); font-weight:600; }
-.events-theme .event-history-table .row-arrow { color:var(--muted); }
-.events-theme .event-history-table tr:hover .row-arrow { color:var(--cyan); }
-.events-theme .event-history-table th:first-child,.events-theme .event-history-table td:first-child { position:sticky; left:0; z-index:1; min-width:165px; background:var(--surface); border-right:1px solid var(--line); }
-.events-theme .event-history-table th:first-child { z-index:2; background:var(--surface-raised); }
-.events-theme .event-history-table tr:hover td:first-child { background:var(--surface-hover); }
 .events-theme :is(.events-page,.event-detail-page) > .empty-state { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-lg); margin-top:16px; }
 
 /* Detail header, linked schedules and administrative actions. */
@@ -93,31 +78,9 @@
   .events-theme .event-history-stat small { font-size:12px; }
   .events-theme .event-history-filters { padding:12px; gap:12px; }
   .events-theme .event-history-filters :is(input,select) { font-size:16px; }
-  .events-theme .event-history-table th,.events-theme .event-history-table td { padding-inline:10px; }
-  .events-theme .event-history-table th:first-child,.events-theme .event-history-table td:first-child { min-width:135px; width:135px; max-width:135px; }
-  .events-theme .event-history-table .event-name .event-icon,.events-theme .event-history-table .event-name .event-icon img { width:24px; height:24px; }
-  .events-theme .event-history-table .event-name .event-icon { flex-basis:24px; }
   .events-theme .event-header,.events-theme .event-management,.events-theme .event-detail-page > .calendar-stage-timeline { padding:14px; }
 }
 
 .events-theme .calendar-destination-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
 .events-theme .calendar-destination-tabs .button{flex:1 1 auto;min-height:44px;white-space:normal;text-align:center}
 
-/* Do not squeeze a five-column desktop table into a phone viewport. */
-@media(max-width:620px){
- .events-theme .event-history-table{overflow-x:visible}
- .events-theme .event-history-table table,.events-theme .event-history-table tbody{display:block;width:100%;min-width:0;max-width:100%}
- .events-theme .event-history-table thead{display:none}
- .events-theme .event-history-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%);gap:6px 12px;width:100%;height:auto;min-height:0;padding:12px 14px;border-bottom:1px solid var(--line);align-items:start}
- .events-theme .event-history-table td{display:block;height:auto;min-height:0;min-width:0;width:auto;max-width:none;padding:0;border:0;white-space:normal;overflow-wrap:normal;position:static;background:transparent}
- .events-theme .event-history-table td:first-child{grid-column:1/-1;position:static;min-width:0;width:100%;max-width:none;z-index:auto;padding:0;border:0;background:transparent}
- .events-theme .event-history-table .event-name{display:flex;width:100%;min-width:0;min-height:44px;align-items:center;text-align:left;gap:10px}
- .events-theme .event-history-table .event-history-name-text{flex:1;min-width:0;white-space:normal;overflow-wrap:break-word;word-break:normal;font-size:15px;line-height:1.4}
- .events-theme .event-history-table .event-history-date{grid-column:1;grid-row:2;font-size:13px;color:var(--text-soft)}
- .events-theme .event-history-table .event-history-status{grid-column:1;grid-row:3}
- .events-theme .event-history-table .status{display:inline-block;white-space:normal;overflow-wrap:break-word;max-width:100%;font-size:12px}
- .events-theme .event-history-table .number-cell{grid-column:2;grid-row:2/4;text-align:right;min-width:0;width:100%;max-width:100%;font-size:16px}
- .events-theme .event-history-table .number-cell small{white-space:normal;overflow-wrap:break-word;word-break:normal}
- .events-theme .event-history-table .row-arrow{display:none}
- .events-theme .event-history-table tr:last-child{border-bottom:0}
-}

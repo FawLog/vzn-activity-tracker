@@ -1,0 +1,41 @@
+/* Shared event record presentation. Choose the layout by actual panel width,
+ * not device width: the Overview can have a narrow column on desktop too.
+ * The minimum desktop table width is a scrolling fallback for old browsers. */
+.app-shell .event-records-table{width:100%;max-width:100%;min-width:0;overflow-x:auto;container-name:event-records;container-type:inline-size}
+.app-shell .event-records-table:focus-visible{outline:2px solid var(--cyan-bright);outline-offset:-2px}
+.app-shell .event-records-table table{min-width:680px;border-collapse:separate;border-spacing:0}
+.app-shell .event-records-table th{padding:10px 16px;height:48px}
+.app-shell .event-records-table td{padding:10px 16px;height:66px;vertical-align:middle}
+.app-shell .event-records-table :is(th,td):first-child{min-width:190px}
+.app-shell .event-records-table .event-name{display:flex;width:100%;min-width:0;min-height:44px;align-items:center;text-align:left;gap:10px;white-space:normal}
+.app-shell .event-records-table .event-name .event-icon,.app-shell .event-records-table .event-name .event-icon img{width:32px;height:32px}
+.app-shell .event-records-table .event-name .event-icon{flex:0 0 32px}
+.app-shell .event-records-table .event-history-name-text{flex:1;min-width:0;white-space:normal;overflow-wrap:break-word;word-break:normal;line-height:1.4}
+.app-shell .event-records-table .event-record-count{white-space:nowrap;font-variant-numeric:tabular-nums}
+.app-shell .event-records-table .status>svg{flex:0 0 13px}
+.app-shell .event-records-table .table-subline{font-size:11px;color:var(--muted);line-height:1.45;overflow-wrap:break-word;word-break:normal}
+.app-shell .event-records-table .event-partial{color:var(--amber);font-weight:600}
+.app-shell .event-records-table .row-arrow{color:var(--muted)}
+.app-shell .event-records-table tr:hover .row-arrow{color:var(--cyan)}
+.app-shell .event-history-table th:first-child,.app-shell .event-history-table td:first-child{position:sticky;left:0;z-index:1;background:var(--surface);border-right:1px solid var(--line)}
+.app-shell .event-history-table th:first-child{z-index:2;background:var(--surface-raised)}
+.app-shell .event-history-table tr:hover td:first-child{background:var(--surface-hover)}
+
+@container event-records (max-width:680px){
+ .app-shell .event-records-table table,.app-shell .event-records-table tbody{display:block;width:100%;min-width:0;max-width:100%}
+ .app-shell .event-records-table thead{display:none}
+ .app-shell .event-records-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%);gap:6px 12px;width:100%;height:auto;min-height:0;padding:12px 14px;border-bottom:1px solid var(--line);align-items:start}
+ .app-shell .event-records-table td{display:block;height:auto;min-height:0;min-width:0;width:auto;max-width:none;padding:0;border:0;white-space:normal;overflow-wrap:normal;position:static;background:transparent}
+ .app-shell .event-records-table td:first-child,.app-shell .event-history-table tr:hover td:first-child{grid-column:1/-1;position:static;min-width:0;width:100%;max-width:none;z-index:auto;padding:0;border:0;background:transparent}
+ .app-shell .event-records-table .event-name .event-icon,.app-shell .event-records-table .event-name .event-icon img{width:24px;height:24px}
+ .app-shell .event-records-table .event-name .event-icon{flex-basis:24px}
+ .app-shell .event-records-table .event-history-name-text{font-size:15px}
+ .app-shell .event-records-table .event-history-date{grid-column:1;grid-row:2;font-size:13px;color:var(--text-soft)}
+ .app-shell .event-records-table .event-history-status{grid-column:1;grid-row:3}
+ .app-shell .event-records-table .status{display:inline-flex;white-space:normal;max-width:100%;font-size:12px}
+ .app-shell .event-records-table .status>span{min-width:0;overflow-wrap:break-word}
+ .app-shell .event-records-table .number-cell{grid-column:2;grid-row:2/4;text-align:right;min-width:0;width:100%;max-width:100%;font-size:16px}
+ .app-shell .event-records-table .number-cell small{white-space:normal}
+ .app-shell .event-records-table .row-arrow{display:none}
+ .app-shell .event-records-table tr:last-child{border-bottom:0}
+}

@@ -16,6 +16,7 @@ import "./admin-theme.css";
 import "./login-theme.css";
 import "./action-dialog.css";
 import "./editor-theme.css";
+import "./event-records.css";
 
 function SessionWorkspace(){
   const {role}=useAuth();

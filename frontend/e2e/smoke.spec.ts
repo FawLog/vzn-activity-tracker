@@ -1,4 +1,4 @@
-import { expect, test, type Dialog } from "@playwright/test";
+import { expect, test, type Dialog, type Locator } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { basename, resolve, dirname } from "node:path";
 import { existsSync,readFileSync } from "node:fs";
@@ -36,6 +36,36 @@ function confirmLocalFixture(fid:string){
     "    db.execute(\"INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,source_type) SELECT ?,?,?,CURRENT_TIMESTAMP,'manual' WHERE NOT EXISTS (SELECT 1 FROM player_primary_alliance_history WHERE group_id=? AND player_fid=? AND alliance_id=?)\",(sys.argv[1],gid,aid,gid,sys.argv[1],aid))",
   ].join("\n");
   execFileSync("python",["-c",code,fid]);
+}
+
+async function checkEventRecordLayout(region:Locator){
+  await expect(region).toBeVisible();
+  await expect(region.locator("tbody tr").first()).toBeVisible();
+  await expect.poll(()=>region.locator("tbody tr").evaluateAll(rows=>{
+    if(!rows.length)return ["No rendered event rows"];
+    return rows.flatMap((row,i)=>{
+      const title=row.querySelector(".event-history-name-text"),button=row.querySelector(".event-name");
+      if(!title||!button)return [`Row ${i}: missing title/button`];
+      const r=row.getBoundingClientRect(),t=title.getBoundingClientRect(),b=button.getBoundingClientRect();
+      const lineHeight=Number.parseFloat(getComputedStyle(title).lineHeight);
+      const issues:string[]=[];
+      if(!(t.width>=100&&t.height<=lineHeight*3+1))issues.push(`title width ${t.width}, height ${t.height}, line height ${lineHeight}`);
+      if(!(t.left>=r.left&&t.right<=r.right+1&&b.bottom<=r.bottom+1))issues.push("title outside row");
+      if(i&&rows[i-1].getBoundingClientRect().bottom>r.top+1)issues.push("overlapping previous row");
+      for(const el of row.querySelectorAll("td")){
+        if(getComputedStyle(el).display==="none")continue;
+        const box=el.getBoundingClientRect();
+        if(!(box.left>=r.left-1&&box.right<=r.right+1&&box.bottom<=r.bottom+1))issues.push(`cell outside row: ${el.className} (${box.width}px)`);
+      }
+      return issues.map(issue=>`${title.textContent}: ${issue}`);
+    });
+  })).toEqual([]);
+}
+
+async function checkCompactEventRecords(region:Locator){
+  await expect(region.locator("thead")).toBeHidden();
+  await expect.poll(()=>region.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await checkEventRecordLayout(region);
 }
 
 test("protected group workspace redirects anonymous visitors", async ({ page }, testInfo) => {
@@ -138,6 +168,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.route("**/api/v1/groups/*/overview*", async route=>{
     const response=await route.fetch();
     const body=await response.json();
+    body.recent_events=[{id:"overview-test-bear",event_type:"bear_trap",occurred_on:"2026-12-02",status:"published",participant_count:40,participant_label:"Attended",participant_complete:true},{id:"overview-test-foundry",event_type:"foundry",occurred_on:"2026-11-29",status:"published",participant_count:48,registered_count:59,participant_complete:true},{id:"overview-test-canyon",event_type:"canyon",occurred_on:"2026-11-28",status:"draft",participant_count:45,registered_count:60,participant_complete:false}];
     body.alliance={external_name:"WZN",external_tag:"WZN",state_id:"1001",power:16761986250,member_count:100,power_rank:1,leader_name:"Scout",flag_url:"https://gof-formal-avatar.akamaized.net/test-flag.png",source_observed_at:"2026-11-26T04:00:00Z",previous_source_observed_at:"2026-11-25T22:00:00Z",received_at:"2026-11-26T04:01:00Z",power_change:60406175};
     await route.fulfill({response,json:body});
   });
@@ -164,6 +195,40 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByLabel("Schedule scope")).toHaveCount(0);
   await expect(page.getByLabel("Current alliance",{exact:true})).toHaveCount(0);
   await expect(page.locator(".overview-shortcuts .button--primary")).toHaveCSS("background-color","rgb(36, 95, 168)");
+  const recent=page.getByRole("region",{name:"Recent event records",exact:true}).locator(".event-records-table");
+  await expect(recent.locator("tbody tr")).toHaveCount(3);
+  await expect(recent.getByRole("button",{name:"Foundry Battle",exact:true})).toBeVisible();
+  await expect(recent.locator(".event-record-count").nth(1)).toHaveText("48 / 59");
+  await expect(recent.locator(".status--published")).toHaveCount(2);
+  await expect(recent.locator(".status--draft")).toHaveCount(1);
+  // A narrow Overview column must use the shared list even on a desktop.
+  if(await recent.evaluate(el=>el.clientWidth<=680))await checkCompactEventRecords(recent);
+  else await checkEventRecordLayout(recent);
+  await recent.screenshot({path:testInfo.outputPath("overview-recent-en.png")});
+  if(testInfo.project.name==="mobile-390"){
+    const viewport=page.viewportSize()!;
+    for(const width of [320,430]){
+      await page.setViewportSize({width,height:viewport.height});
+      await checkCompactEventRecords(recent);
+    }
+    await page.setViewportSize(viewport);
+    await page.evaluate(()=>localStorage.setItem("vzn.locale","ru"));
+    await page.reload();
+    const ruRecent=page.getByRole("region",{name:"Последние записи событий",exact:true}).locator(".event-records-table");
+    await expect(ruRecent.locator("tbody tr")).toHaveCount(3);
+    await expect(ruRecent.getByRole("button",{name:"Битва за литейную",exact:true})).toBeVisible();
+    await expect(ruRecent.getByRole("button",{name:"Охота на зверя",exact:true})).toBeVisible();
+    await expect(ruRecent.locator(".status--published").first()).toHaveText(/^опубликовано$/i);
+    for(const width of [320,390,430]){
+      await page.setViewportSize({width,height:viewport.height});
+      await checkCompactEventRecords(ruRecent);
+    }
+    await page.setViewportSize(viewport);
+    await ruRecent.screenshot({path:testInfo.outputPath("overview-recent-mobile-ru.png")});
+    await page.evaluate(()=>localStorage.setItem("vzn.locale","en"));
+    await page.reload();
+    await expect(recent.locator("tbody tr")).toHaveCount(3);
+  }
   await page.screenshot({path:testInfo.outputPath("overview-redesign-viewport.png")});
   await page.screenshot({path:testInfo.outputPath("overview-intelligence.png"),fullPage:true});
   await page.unroute("https://gof-formal-avatar.akamaized.net/test-flag.png");
@@ -1439,36 +1504,13 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(eventRecords).toHaveCSS("border-radius","16px");
   if(testInfo.project.name!=="mobile-390")await expect(eventRecords.getByRole("columnheader",{name:"Event",exact:true})).toHaveCSS("position","sticky");
   else {
-    async function checkHistoryLayout(region:typeof eventRecords){
-      await expect(region).toBeVisible();
-      await expect(region.locator("tbody tr").first()).toBeVisible();
-      await expect.poll(()=>region.locator("tbody tr").evaluateAll(rows=>{
-        if(!rows.length)return ["No rendered event rows"];
-        return rows.flatMap((row,i)=>{
-          const title=row.querySelector(".event-history-name-text"),button=row.querySelector(".event-name");
-          if(!title||!button)return [`Row ${i}: missing title/button`];
-          const r=row.getBoundingClientRect(),t=title.getBoundingClientRect(),b=button.getBoundingClientRect();
-          const lineHeight=Number.parseFloat(getComputedStyle(title).lineHeight);
-          const issues:string[]=[];
-          if(!(t.width>=100&&t.height<=lineHeight*3+1))issues.push(`title width ${t.width}, height ${t.height}, line height ${lineHeight}`);
-          if(!(t.left>=r.left&&t.right<=r.right+1&&b.bottom<=r.bottom+1))issues.push("title outside row");
-          if(i&&rows[i-1].getBoundingClientRect().bottom>r.top+1)issues.push("overlapping previous row");
-          for(const el of row.querySelectorAll("td")){
-            if(getComputedStyle(el).display==="none")continue;
-            const box=el.getBoundingClientRect();
-            if(!(box.left>=r.left-1&&box.right<=r.right+1&&box.bottom<=r.bottom+1))issues.push(`cell outside row: ${el.className} (${box.width}px)`);
-          }
-          return issues.map(issue=>`${title.textContent}: ${issue}`);
-        });
-      })).toEqual([]);
-    }
-    await checkHistoryLayout(eventRecords);
+    await checkCompactEventRecords(eventRecords.locator(".event-records-table"));
     await page.evaluate(()=>localStorage.setItem("vzn.locale","ru"));
     await page.reload();
     const ruRecords=page.getByRole("region",{name:"Записи событий",exact:true});
     await expect(ruRecords.getByRole("button",{name:"Битва за литейную",exact:true}).first()).toBeVisible();
     await expect(ruRecords.locator(".status--draft").first()).toHaveText(/^черновик$/i);
-    await checkHistoryLayout(ruRecords);
+    await checkCompactEventRecords(ruRecords.locator(".event-records-table"));
     await ruRecords.screenshot({path:testInfo.outputPath("event-history-mobile-ru.png")});
     await page.evaluate(()=>localStorage.setItem("vzn.locale","en"));
     await page.reload();

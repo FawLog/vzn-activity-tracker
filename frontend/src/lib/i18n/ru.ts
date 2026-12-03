@@ -82,6 +82,8 @@ export const ru = {
   "This snapshot is more than 48 hours old.": "Этому снимку больше 48 часов.",
   "State rankings": "Места в рейтингах штата",
   "Expedition Arena defense troops": "Войска защиты на арене экспедиции",
+  "No data in this snapshot: {classes}.": "Нет данных в этом снимке: {classes}.",
+  "No troop levels in this snapshot.": "В этом снимке нет данных об уровнях войск.",
   "Observed troop levels, not the player's full army.": "Уровни войск в защите, а не состав всей армии.",
   "Chief gear": "Снаряжение вождя",
   "Gear headwear": "Головной убор",

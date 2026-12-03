@@ -170,17 +170,27 @@
 .player-extra-game dd { margin:4px 0 0; font-weight:650; }
 /* Small local game images make the actual equipment and troop classes scannable.
    Keep the surrounding surface neutral, including the no-art fallback. */
-.player-troop-strip > div { min-width:0; border-top:1px solid var(--line); padding-top:9px; }
-.player-extra-game .player-troop-strip dt { display:grid; gap:5px; }
-.player-troop-strip img { display:block; object-fit:contain; }
-.player-extra-game .player-troop-strip dd { display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:clamp(12px,2.2vw,15px); }
-.player-troop-strip dt { align-content:end; min-height:76px; }
-.player-troop-strip .troop-portrait { display:block; overflow:hidden; }
+/* Shape and overlay match the troop cards without changing what we know about the player. */
+.player-extra-game .player-troop-strip { column-gap:12px; }
+.player-troop-card { display:grid; justify-items:center; align-content:start; gap:5px; min-width:0; text-align:center; }
+.player-troop-card dt { grid-row:2; color:var(--text-soft); }
+.player-extra-game .player-troop-frame {
+  position:relative; grid-row:1; display:grid; place-items:center;
+  width:82px; max-width:100%; aspect-ratio:1; margin:0;
+  border:1px solid var(--line); border-radius:12px;
+  background:linear-gradient(145deg,var(--surface-hover),var(--surface));
+}
+.player-troop-frame .troop-portrait { display:block; width:84%; height:86%; overflow:hidden; }
+.player-troop-fc { position:absolute; inset-block-start:2px; inset-inline-end:2px; object-fit:contain; }
+.player-troop-tier {
+  position:absolute; inset-block-end:3px; inset-inline-start:50%; transform:translateX(-50%);
+  padding:1px 5px; border-radius:4px; background:#141414; color:var(--text); font-size:11px;
+}
+.player-extra-game .player-troop-missing { margin-bottom:0; font-size:12px; }
 .player-extra-header { flex-wrap:wrap; gap:8px; }
 .player-refresh { display:grid; justify-items:start; gap:4px; max-width:100%; }
 .player-refresh .button { min-height:44px; }
 .player-refresh .table-subline { margin:0; }
-.player-troop-strip dd img { flex:none; }
 .player-gear-items { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; list-style:none; padding:0; margin:12px 0 0; }
 .player-gear-tile { min-width:0; align-content:start; display:grid; gap:4px; padding:8px; border:1px solid var(--line); border-radius:8px; overflow-wrap:anywhere; }
 .player-gear-image { display:block; width:44px; height:44px; object-fit:contain; margin-bottom:2px; }

@@ -1,3 +1,4 @@
+import {useActionDialog} from "../lib/action-dialog";
 import {displayError,displayReview} from "../lib/i18n/errors";
 import {t,translateLabel} from "../lib/i18n";
 import {useEffect,useRef,useState} from "react";
@@ -8,6 +9,7 @@ import type {LegionPublication,ManualEvent,Player} from "../lib/types";
 import {legionCyclePreview,legionReview,legionRegistrationConflicts} from "../lib/foundryRegistration";
 
 export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,disabled:parentDisabled,hasUnsavedChanges,publicationError,onEditLegion,onPublish,reviewScope,onReviewDirty}:{event:ManualEvent;candidates:Player[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges?:boolean;publicationError?:string;onEditLegion:(id:string,stage:"registration"|"results",fid?:string)=>void;onPublish:(payload:LegionPublication)=>void;reviewScope:string;onReviewDirty:(dirty:boolean)=>void}){
+ const {confirmAction}=useActionDialog(reviewScope);
  const historical=event.historical_homes??{};
  const conflicts=new Set(event.historical_conflicts??[]);
  const allowed=(fid:string)=>candidates.some(p=>p.fid===fid)&&!conflicts.has(fid)&&(!historical[fid]||historical[fid]===allianceId);
@@ -72,13 +74,13 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
      <div className="legion-evidence-action"><span className={l.registrationReady&&l.rankingReady?"legion-ready":"legion-pending"}>{l.registrationReady&&l.rankingReady?t("Ready"):t("Needs review")}</span></div>
    </div>)}</div>
    <p>{t(modeChoice==="auto"?(mode==="complete"?"All planned lists recorded. Publish to calculate attendance automatically.":"Waiting for all planned lists. Missing results are not absences."):"Manual publication mode")}</p>
-   <fieldset disabled={disabled} className="legion-mode"><legend>{t("Publication")}</legend>
+   <details open={modeChoice!=="auto"?true:undefined}><summary>{t("Advanced settings")}</summary>  <fieldset disabled={disabled} className="legion-mode"><legend>{t("Publication")}</legend>
      <label><input type="radio" name="legion-publication" checked={mode==="partial"} onChange={()=>setMode("partial")}/> {t("Publish recorded results")}</label>
      <p>{previouslyComplete&&mode==="partial"?t("This removes the previous complete-cycle claim. "):""}{t("No new automatic cycle absences. Previously verified per-legion evidence remains unchanged.")}</p>
      <label><input type="radio" name="legion-publication" checked={mode==="complete"} onChange={()=>setMode("complete")}/> {t("Publish complete battle")}</label>
      <p>{t("Confirm both registration lists, complete rankings and the historical roster.")}</p>
     {modeChoice!=="auto"&&<button type="button" className="button button--quiet" onClick={()=>setMode("auto")}>{t("Use automatic publication mode")}</button>}
-   </fieldset>
+   </fieldset></details>
    {mode==="complete"&&legions.filter(l=>l.session&&l.canAttestEmpty&&!l.session.results_complete).map(l=><label key={l.key}><input type="checkbox" checked={emptyConfirmed(l.session!.id)} disabled={disabled} onChange={e=>setEmptyRankings(old=>{const next={...old};if(e.target.checked)next[l.session!.id]=l.session!.revision;else delete next[l.session!.id];return next})}/>{t("{legion}: I verified the complete game ranking contains no personal scores.",{legion:l.label})}</label>)}
    <div className="bear-cycle-summary" role="status">{[[summary.registered.length,"Recorded unique registered"],[summary.present.length,"Recorded unique attendees"],[previewReady?summary.noShows.length:"—","Legion no-shows"],[previewReady?summary.notRegistered.length:"—","Not registered"],[previewReady?exceptions.length:"—","Excused"],[previewReady?ineligible.length:"—","No duty"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{translateLabel(String(label))}</small></div>)}</div>
    {previewReady?<><p>{t("Registration and attendance are unique per event across both legions. Each player can be assigned to only one legion.")}</p><details><summary>{t("Legion no-shows ({count})",{count:summary.noShows.length})}</summary><p>{summary.noShows.map(r=>name(r.fid)+" · "+translateLabel(r.session_key.replace("_"," "))).join(", ")||t("None")}</p></details><details><summary>{t("Not registered ({count})",{count:summary.notRegistered.length})}</summary><p>{summary.notRegistered.map(name).join(", ")||t("None")}</p></details></>:<p>{t("Missing registrations and attendance are not classified as new absences until the full evidence and roster are confirmed.")}</p>}
@@ -101,6 +103,6 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
    {hasUnsavedChanges&&<p role="status">{t("Save the current draft before publishing.")}</p>}
    {publicationError&&<div className="notice notice--error" role="alert">{displayError(publicationError)}</div>}
    <p>{t(mode==="complete"?"Confirming publishes both full lists and rankings and attests the reviewed event-date roster. Missing or zero points for selected players establish no-shows; no zero score is fabricated.":"Publish only the recorded evidence. Use complete publication when both legions and the historical roster are ready.")}</p>
-   <button type="button" className="button button--primary" disabled={disabled||(mode==="complete"?!fullReady:!partialReady)} onClick={publish}>{mode==="complete"?t("Confirm & publish"):t("Publish recorded results")}</button>
+   <button type="button" className="button button--primary" disabled={disabled||(mode==="complete"?!fullReady:!partialReady)} onClick={async()=>{if(await confirmAction({title:t("Publish event?"),message:t(mode==="complete"?"Unmarked players in the event roster count as absent. Explicit exceptions are preserved.":"Publish the recorded results only. Missing attendance will remain unknown."),confirmLabel:t("Confirm & publish")}))publish();}}>{mode==="complete"?t("Publish event"):t("Publish recorded results")}</button>
  </section>;
 }

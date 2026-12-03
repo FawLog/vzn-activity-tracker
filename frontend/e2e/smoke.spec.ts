@@ -1116,8 +1116,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await expect(cycleReview.getByText("1 recorded sessions · 2 expected · Calendar grouping")).toBeVisible();
     await expect(cycleReview.getByRole("radio",{name:"Publish recorded attendance",exact:true})).toBeChecked();
     await expect(cycleReview.getByRole("button",{name:"Publish recorded attendance",exact:true})).toBeDisabled();
+    await cycleReview.getByText("Advanced settings",{exact:true}).click();
     await cycleReview.getByRole("radio",{name:"Finalize complete cycle",exact:true}).check();
-    await expect(cycleReview.getByRole("button",{name:"Confirm & publish",exact:true})).toBeDisabled();
+    await expect(cycleReview.getByRole("button",{name:"Publish event",exact:true})).toBeDisabled();
     await expect(cycleReview.getByText(/Record missing traps: Trap 2/)).toBeVisible();
     await expect(bearData.getByRole("button",{name:"Review completeness",exact:true})).toHaveCount(0);
     await expect(bearData.getByText(/Legacy manual attendance confirmation/)).toHaveCount(0);
@@ -1982,6 +1983,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await registrationImport.getByRole("button",{name:"Clear screenshots",exact:true}).click();
   await expect(publishRecorded).toBeDisabled();
   await page.unroute("**/api/v1/ocr/status");
+  await battlePublication.getByText("Advanced settings",{exact:true}).click();
   await battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true}).check();
   // Review choices survive a reload, but require an explicit recovery action.
   page.on("dialog",acceptReload);
@@ -1990,7 +1992,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(battlePublication.getByRole("button",{name:"Publish recorded results",exact:true})).toBeDisabled();
   await battlePublication.getByRole("button",{name:"Restore local review",exact:true}).click();
   await expect(battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true})).toBeChecked();
-  await expect(battlePublication.getByRole("button",{name:"Confirm & publish",exact:true})).toBeDisabled();
+  await expect(battlePublication.getByRole("button",{name:"Publish event",exact:true})).toBeDisabled();
   await expect(page.getByRole("button",{name:"Review completeness",exact:true})).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Save & verify registration",exact:true})).toHaveCount(0);
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
@@ -2031,7 +2033,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await battlePublication.getByLabel("Find roster player",{exact:true}).fill(reserveFid);
   await battlePublication.getByLabel(reserveFid+" in event roster",{exact:true}).check();
   await expect(battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true})).toBeChecked();
-  const confirmBattle=battlePublication.getByRole("button",{name:"Confirm & publish",exact:true});
+  const confirmBattle=battlePublication.getByRole("button",{name:"Publish event",exact:true});
   await expect(confirmBattle).toBeDisabled();
   const emptyAttestation=battlePublication.getByLabel("Legion 2: I verified the complete game ranking contains no personal scores.",{exact:true});
   await emptyAttestation.check();
@@ -2045,7 +2047,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(confirmBattle).toBeEnabled();
   await expect(battlePublication.getByText("Legion no-shows (1)",{exact:true})).toBeVisible();
   await page.screenshot({path:testInfo.outputPath("legion-complete-publication.png")});
-  const [publishedBattle]=await Promise.all([page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/publish-legions")),confirmBattle.click()]);
+  await confirmBattle.click();
+  const [publishedBattle]=await Promise.all([page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/publish-legions")),page.getByRole("dialog",{name:"Publish event?",exact:true}).getByRole("button",{name:"Confirm & publish",exact:true}).click()]);
   expect(publishedBattle.status(),await publishedBattle.text()).toBe(200);
   expect((await publishedBattle.json()).status).toBe("published");
   await expect(battlePublication).toHaveCount(0);
@@ -2130,6 +2133,14 @@ test("member access renders read-only views and denies direct mutations", async 
     expect(response.status(),await response.text()).toBe(201);
     return (await response.json()).id as string;
   };
+  const extras=[["e2e-champ-excused","Championship Excused"],["e2e-champ-unmarked","Championship Unmarked"]];
+  for(const [id,name] of extras){
+    if((await page.request.get(root+"/players/"+id)).status()===404){
+      const response=await page.request.post(root+"/players",{headers,data:{fid:id,nickname:name}});
+      expect(response.status(),await response.text()).toBe(201);
+      confirmLocalFixture(id);
+    }
+  }
   const draftId=await make("foundry");
   const publishedId=await make("alliance_championship");
   const context=await browser.newContext({baseURL:testInfo.project.use.baseURL,viewport:page.viewportSize()??undefined});
@@ -2138,19 +2149,38 @@ test("member access renders read-only views and denies direct mutations", async 
     // Publish unsaved Championship edits directly from the simplified editor.
     // The existing member flow still verifies the actual published result.
     await page.goto("/events/"+publishedId);
-    const publish=page.getByRole("button",{name:/^(Publish event|Confirm & publish)$/});
+    const publish=page.getByRole("button",{name:"Publish event",exact:true});
     await expect(publish).toBeDisabled();
-    await expect(page.getByRole("radio",{name:"Publish recorded results",exact:true})).toBeChecked();
+    await expect(page.getByRole("radio",{name:"Publish recorded results",exact:true})).toHaveCount(0);
     await expect(page.getByRole("button",{name:"Review completeness",exact:true})).toHaveCount(0);
     await page.getByLabel(nickname+" Registered",{exact:true}).check();
+    await page.getByLabel("Championship Excused excused",{exact:true}).check();
+    await expect(page.getByRole("region",{name:"Publication",exact:true}).getByRole("status")).toHaveText(/^1 registered · [1-9]\d* not registered · 1 excused$/);
+    const countField=page.getByLabel("Registered in game",{exact:true});
+    await expect(countField).toBeHidden();
+    await page.getByText("Registration count check (optional)",{exact:true}).click();
+    await countField.fill("2");
+    await expect(publish).toBeDisabled();
+    await expect(page.getByRole("alert")).toContainText("Game shows 2 registered, but 1 are marked in the event roster.");
+    await countField.clear();
+    await page.getByText("Registration count check (optional)",{exact:true}).click();
     await expect(publish).toBeEnabled();
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await page.screenshot({path:testInfo.outputPath("championship-single-publication.png")});
+    const dialog=page.getByRole("dialog",{name:"Publish event?",exact:true});
     await publish.click();
+    await expect(dialog).toContainText(/1 registered, [1-9]\d* not registered, and 1 excused/);
+    await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
+    expect((await (await page.request.get(root+"/events/"+publishedId)).json()).status).toBe("draft");
+    await publish.click();
+    await dialog.getByRole("button",{name:"Confirm & publish",exact:true}).click();
     await expect.poll(async()=> (await (await page.request.get(root+"/events/"+publishedId)).json()).status).toBe("published");
     await expect(publish).toHaveCount(0);
     const stored=await (await page.request.get(root+"/events/"+publishedId+"/editor")).json();
-    expect(stored.sessions[0].rows.find((r:{fid:string})=>r.fid===fid).registration).toBe("registered");
+    const registration=(id:string)=>stored.sessions[0].rows.find((r:{fid:string})=>r.fid===id).registration;
+    expect(registration(fid)).toBe("registered");
+    expect(registration(extras[0][0])).toBe("excused");
+    expect(registration(extras[1][0])).toBe("not_registered");
     // Membership controls are admin-only and never preselect a departure.
     await page.goto("/players/"+fid);
     await page.getByRole("tab",{name:"History",exact:true}).click();

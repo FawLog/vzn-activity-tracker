@@ -268,7 +268,7 @@ def read(path, group_id, event_id, *, published_only=False):
             previous=_previous_publication(db,event)
             if previous:
                 result["previous_publication"]=previous
-        if not published_only and event["status"]=="draft" and event["event_type"] in ("bear_trap","foundry","canyon"):
+        if not published_only and event["status"]=="draft" and event["event_type"] in SESSION_KEYS:
             result["historical_conflicts"] = sorted(fid for fid,ids in historical_home_sets(db,group_id,event["occurred_on"]).items() if len(ids)>1)
             if event["event_type"]=="bear_trap":
                 result["bear_plan"] = bear_plan(db,group_id,event)

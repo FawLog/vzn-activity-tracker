@@ -2,10 +2,10 @@ import {expect,it} from "vitest";
 import type {ManualRow,ManualSession} from "./types";
 import {championshipRows,championshipSummary,invalidateChampionship} from "./championship";
 const row=(fid:string,registration:ManualRow["registration"]="unknown",eligibility:ManualRow["eligibility"]="unknown"):ManualRow=>({fid,nickname:fid,registration,eligibility,role:null,registered_by:null,attendance:"unknown",metrics:{}});
-it("keeps a partial list unknown and marks the 11 missing players only after explicit complete review",()=>{
- const rows=Array.from({length:100},(_,i)=>row(String(i),i<89?"registered":"unknown"));
- expect(championshipSummary(rows,false)).toEqual({registered:89,notRegistered:0,unknown:11,excused:0});
- expect(championshipSummary(rows,true)).toEqual({registered:89,notRegistered:11,unknown:0,excused:0});
+it("keeps a partial list unknown and marks the 14 missing players only after explicit complete review",()=>{
+ const rows=Array.from({length:103},(_,i)=>row(String(i),i<89?"registered":"unknown"));
+ expect(championshipSummary(rows,false)).toEqual({registered:89,notRegistered:0,unknown:14,excused:0});
+ expect(championshipSummary(rows,true)).toEqual({registered:89,notRegistered:14,unknown:0,excused:0});
  expect(championshipRows(rows,true).every(r=>r.eligibility==="confirmed")).toBe(true);
 });
 it("preserves exceptions and invalidates derived negatives on edits",()=>{

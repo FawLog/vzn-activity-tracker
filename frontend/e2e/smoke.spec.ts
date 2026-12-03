@@ -1889,7 +1889,7 @@ test("member access renders read-only views and denies direct mutations", async 
     // Publish unsaved Championship edits directly from the simplified editor.
     // The existing member flow still verifies the actual published result.
     await page.goto("/events/"+publishedId);
-    const publish=page.getByRole("button",{name:"Publish event",exact:true});
+    const publish=page.getByRole("button",{name:/^(Publish event|Confirm & publish)$/});
     await expect(publish).toBeDisabled();
     await expect(page.getByRole("radio",{name:"Publish recorded results",exact:true})).toBeChecked();
     await expect(page.getByRole("button",{name:"Review completeness",exact:true})).toHaveCount(0);
@@ -1899,7 +1899,7 @@ test("member access renders read-only views and denies direct mutations", async 
     await page.screenshot({path:testInfo.outputPath("championship-single-publication.png")});
     await publish.click();
     await expect.poll(async()=> (await (await page.request.get(root+"/events/"+publishedId)).json()).status).toBe("published");
-    await expect(page.getByRole("button",{name:"Publish event",exact:true})).toHaveCount(0);
+    await expect(publish).toHaveCount(0);
     const stored=await (await page.request.get(root+"/events/"+publishedId+"/editor")).json();
     expect(stored.sessions[0].rows.find((r:{fid:string})=>r.fid===fid).registration).toBe("registered");
     // Membership controls are admin-only and never preselect a departure.

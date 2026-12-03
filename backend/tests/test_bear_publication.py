@@ -230,3 +230,27 @@ def test_bear_three_traps_full_cycle_counts_primary_members_once(authenticated_c
     assert summary["activity_cells"]=={"present":"positive","absent":"positive","excused":"negative","no-duty":"excused"}
     assert summary["metrics"]["damage"]["total"]=="600"
     assert c.get(root+f"/alliances/{aid}/events").json()["items"][0]["participant_count"]==2
+
+
+def test_automatic_three_traps_needs_no_individual_home_review(authenticated_client,settings):
+    c=authenticated_client
+    root,aid,host=fixture(c,settings)
+    event=create_event(c,root,aid)
+    first=create_trap(c,event,"trap_1",aid)
+    save(c,event,first,[row("present",100),row("unknown",50)])
+    second=create_trap(c,event,"trap_2",aid)
+    save(c,event,second,[row("present",200)])
+    third=create_trap(c,event,"trap_3",host)
+    editor=c.get(event+"/editor").json()
+    args=dict(mode="complete",automatic=True,expected_keys=["trap_1","trap_2","trap_3"],
+              roster=["present","absent","excused","no-duty"],excused=["excused"],no_duty=["no-duty"])
+    assert c.post(event+"/publish-bear",json=payload(editor,**args)).status_code==409
+    assert c.get(event+"/editor").json()==editor
+    editor=save(c,event,third,[row("visitor",500)])
+    res=c.post(event+"/publish-bear",json=payload(editor,**args))
+    assert res.status_code==200,res.text
+    data=res.json()
+    assert data["bear_cycle_complete"] is True
+    assert data["sessions"]==editor["sessions"]
+    assert report(c,root)["activity_cells"]=={"present":"positive","absent":"negative","excused":"excused","no-duty":"excused"}
+    assert report(c,root)["metrics"]["damage"]["total"]=="300"

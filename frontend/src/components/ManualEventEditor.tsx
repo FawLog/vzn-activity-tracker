@@ -205,7 +205,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const champSummary=championshipSummary(visibleRows,!!draft?.roster_complete&&!!draft?.registration_complete);
   const proposedIds=new Set(currentRoster.map(p=>p.fid));
   const allowedRoster=(fid:string)=>trackedIds.has(fid)&&(!historical[fid]||historical[fid]===record.alliance_id);
-  const reviewedRoster=visibleRows.filter(r=>rosterOverrides[r.fid]??(previousComplete?priorRoster.has(r.fid):allowedRoster(r.fid)&&(proposedIds.has(r.fid)||r.eligibility==="confirmed"||r.eligibility==="no_duty"))).map(r=>r.fid);
+  const reviewedRoster=visibleRows.filter(r=>rosterOverrides[r.fid]??(previousComplete?priorRoster.has(r.fid):allowedRoster(r.fid)&&(publicationChoice==="auto"?(historical[r.fid]===record.alliance_id||r.eligibility==="confirmed"||r.eligibility==="no_duty"||championship&&r.registration==="registered"):proposedIds.has(r.fid)||r.eligibility==="confirmed"||r.eligibility==="no_duty"))).map(r=>r.fid);
   const invalidRoster=[...new Set([...reviewedRoster.filter(fid=>!allowedRoster(fid)),...Object.keys(rosterOverrides).filter(fid=>rosterOverrides[fid]&&!visibleRows.some(r=>r.fid===fid))])];
   const reviewedIds=new Set(reviewedRoster);
   const fullChampSummary=championshipSummary(visibleRows.filter(r=>reviewedIds.has(r.fid)),true);
@@ -215,7 +215,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const fullPublicationReady=reviewedRoster.length>0&&invalidRoster.length===0&&outsideEvidence.length===0&&(championship?(expectedRegistered===""?fullChampSummary.registered>0:/^\d+$/.test(expectedRegistered)&&Number(expectedRegistered)===fullChampSummary.registered):missingScores.length===0&&scoredRows.length>0);
   const publicationMode=publicationChoice==="auto"?(fullPublicationReady?"complete":"partial"):publicationChoice;
   const partialPublicationReady=championship?champSummary.registered+champSummary.excused>0:scoredRows.length>0;
-  const showRosterReview=single&&publicationMode==="complete";
+  const showRosterReview=single&&publicationMode==="complete"&&publicationChoice!=="auto";
   const materialize=(rows:ManualRow[])=>{if(draft)change({...draft,rows})};
   const patchVisible=(fid:string,patch:Partial<ManualRow>)=>{
     if(legionBattle&&draft){const previous=visibleRows.find(r=>r.fid===fid);const reg=("registration" in patch&&patch.registration!==previous?.registration)||("role" in patch&&patch.role!==previous?.role);const score="metrics" in patch&&JSON.stringify(patch.metrics)!==JSON.stringify(previous?.metrics);change({...draft,rows:visibleRows.map(r=>r.fid===fid?{...r,...patch}:r),registration_complete:reg?false:draft.registration_complete,results_complete:reg||score?false:draft.results_complete,attendance_complete:reg||score?false:draft.attendance_complete});return}

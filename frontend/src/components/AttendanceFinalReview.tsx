@@ -12,7 +12,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const conflicts=new Set(event.historical_conflicts??[]);
  const allowed=(fid:string)=>candidates.some(p=>p.fid===fid)&&!conflicts.has(fid)&&(!historical[fid]||historical[fid]===allianceId);
  const prior=event.completion??[];
- const suggested=candidates.filter(p=>allowed(p.fid)&&(historical[p.fid]===allianceId||p.group_status==="active"&&p.primary_alliance_id===allianceId)).map(p=>p.fid);
+ const suggested=candidates.filter(p=>allowed(p.fid)&&(historical[p.fid]===allianceId)).map(p=>p.fid);
  const selected=new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered").map(r=>r.fid)));
  const present=new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.metrics.personal_points>0).map(r=>r.fid)));
  const previouslyComplete=event.previous_publication?.mode==="complete";

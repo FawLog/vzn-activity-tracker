@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 from ..database import connection, transaction
+from .player_dossier import array, fid as public_id, identifier, normalize_arena_heroes, normalize_player_boards, whole
 from .whiteoutstats import ProviderResponse, _now, _number, _parse_timestamp, _source_observed_at
 
 BATCH_SIZE = 10
@@ -25,8 +26,8 @@ class PlayerDetailsFetcher(Protocol):
 
 
 # Use exactly the same eligibility for background collection and profile reads.
-_ELIGIBLE = """
-    SELECT pgp.player_fid FROM player_group_profiles pgp
+ELIGIBLE_PRIMARY_FROM = """
+    FROM player_group_profiles pgp
     JOIN alliances a ON a.id = pgp.primary_alliance_id AND a.group_id = pgp.group_id
     JOIN alliance_groups g ON g.id = pgp.group_id
     JOIN alliance_sync_settings s ON s.alliance_id = a.id
@@ -34,6 +35,7 @@ _ELIGIBLE = """
       AND a.status = 'active' AND a.alliance_type = 'primary'
       AND s.sync_enabled = 1 AND s.whiteoutstats_alliance_id IS NOT NULL
 """
+_ELIGIBLE = "SELECT pgp.player_fid " + ELIGIBLE_PRIMARY_FROM
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -117,9 +119,12 @@ def _normalize(entry: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     def field(name: str) -> Any:
         return entry.get(name, player.get(name))
 
+    raw_ranks = _dict(field("ranks"))
+    boards = normalize_player_boards(raw_ranks)
+    heroes = normalize_arena_heroes(field("heroes"))
     ranks = {}
     for key in ("power_rank", "kills_rank", "furnace_rank"):
-        rank = _number(_dict(field("ranks")).get(key))
+        rank = _number(raw_ranks.get(key))
         if rank:
             ranks[key] = rank
 
@@ -151,24 +156,54 @@ def _normalize(entry: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
                 "name": name, "slot": _gear_slot(item.get("slot"), name), "rarity": _gear_rarity(item),
                 "tier": _gear_tier(item), "star": _number(item.get("star")),
                 "strength_level": _number(item.get("strength_level")),
+                **{key: n for key in ("score", "combat") if (n := whole(item.get(key))) is not None},
+                **({"gems": gems} if (gems := [
+                    {"id": gem_id, "slot": identifier(g.get("slot"))}
+                    for g in map(_dict, array(item.get("gems"), 8)) if (gem_id := identifier(g.get("id")))
+                ]) else {}),
             })
         gear = {"hidden": False, "items": items}
 
-    if not ranks and not troops and not troop_time and gear is None:
+    if not (ranks or troops or troop_time or gear is not None or heroes or boards):
         return None
-    return observed, {"ranks": ranks, "troops": troops, "troops_checked_at": troop_time, "chief_gear": gear}
+    return observed, {
+        "ranks": ranks, "troops": troops, "troops_checked_at": troop_time, "chief_gear": gear,
+        "arena_heroes": heroes, "boards": boards, "state_id": public_id(player.get("kid")),
+    }
 
 
 def read_cached(database: sqlite3.Connection, group_id: str, fid: str) -> dict[str, Any] | None:
     row = database.execute(
-        f"""SELECT source_observed_at, details_json FROM player_game_details
-            WHERE player_fid IN ({_ELIGIBLE} AND pgp.group_id = ? AND pgp.player_fid = ?)
-              AND details_json IS NOT NULL""",
-        (group_id, fid),
+        f"""SELECT d.source_observed_at, d.details_json, a.state_id AS alliance_state
+            FROM player_game_details d
+            JOIN player_group_profiles pgp ON pgp.player_fid = d.player_fid AND pgp.group_id = ?
+            JOIN alliances a ON a.id = pgp.primary_alliance_id AND a.group_id = pgp.group_id
+            WHERE d.player_fid IN ({_ELIGIBLE} AND pgp.group_id = ? AND pgp.player_fid = ?)
+              AND d.details_json IS NOT NULL""",
+        (group_id, group_id, fid),
     ).fetchone()
     if not row:
         return None
-    return {**json.loads(row["details_json"]), "source_observed_at": row["source_observed_at"]}
+    details = json.loads(row["details_json"])
+    state_id = details.get("state_id") or public_id(row["alliance_state"])
+    details["state_id"] = state_id
+    by_key = {item["key"]: item for item in details.get("boards", [])}
+    board_rows = database.execute(
+        """SELECT r.board, r.value_json, r.standing, s.checked_at FROM state_player_board_rows r
+           JOIN state_player_board_cache s USING (state_id) WHERE r.state_id = ? AND r.player_fid = ?""",
+        (state_id, fid),
+    )
+    for board in board_rows:
+        # Do not combine a score and a standing from different timestamps.
+        # If the player result only has a position, use the complete board row.
+        if by_key.get(board["board"], {}).get("value") is None:
+            by_key[board["board"]] = {
+                "key": board["board"], "label": None, "value": json.loads(board["value_json"]),
+                "rank": board["standing"], "state_board_checked_at": board["checked_at"],
+            }
+    details["boards"] = list(by_key.values())
+    return {**details, "source_observed_at": row["source_observed_at"]}
+
 
 
 def sync_due(database_path: str, client: PlayerDetailsFetcher, now: datetime | None = None) -> datetime | None:

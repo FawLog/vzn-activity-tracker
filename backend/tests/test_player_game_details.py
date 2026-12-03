@@ -61,6 +61,7 @@ def test_cache_saves_only_allowlisted_fields_without_changing_roster(settings):
     assert result == old
     assert details == {
         "source_observed_at": "2026-12-03T10:00:00.000000+00:00",
+        "arena_heroes": [], "boards": [], "state_id": "1001",
         "ranks": {"power_rank": 31, "furnace_rank": 4},
         "troops": {"infantry": {"tier": 11, "fire_crystal_level": 5}, "lancer": {"tier": 8, "fire_crystal_level": 0}},
         "troops_checked_at": "2026-12-03T10:00:00.000000+00:00",

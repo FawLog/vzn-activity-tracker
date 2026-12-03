@@ -11,10 +11,42 @@ export interface ChiefGearItem {
   tier: number | null;
   star: number | null;
   strength_level: number | null;
+  score?: number;
+  combat?: number;
+  gems?: {id: string; slot?: string | null}[];
+}
+
+export interface PlayerGameBoard {
+  key: string;
+  label?: string | null;
+  value: number | string | null;
+  rank: number | null;
+  state_board_checked_at?: string;
+}
+
+export interface ArenaHero {
+  id?: string | null;
+  name: string;
+  level?: number;
+  stars?: number;
+  star?: number;
+  star_label?: string | null;
+  position?: number;
+  power?: number;
+  quality?: string | number | null;
+  exclusive_gear_level?: number;
+  skills: {id: string; name?: string | null; level: number}[];
+  gear: {name: string; slot?: string | null; troop?: string | null; quality?: string | number | null; red?: boolean;
+    enhancement_level?: number; refine_level?: number; gear_level?: number}[];
+  exclusive_gear?: {name?: string | null; slot?: string | null; level?: number; atk_ratio?: number;
+    hp_ratio?: number; def_ratio?: number; power_ratio?: number; attributes: {label: string; value: number}[]} | null;
 }
 
 export interface PlayerGameDetails {
   source_observed_at: string;
+  state_id?: string | null;
+  boards?: PlayerGameBoard[];
+  arena_heroes?: ArenaHero[];
   ranks: Partial<Record<"power_rank" | "kills_rank" | "furnace_rank", number>>;
   troops: Partial<Record<"infantry" | "lancer" | "marksman", {tier: number; fire_crystal_level: number | null}>>;
   troops_checked_at: string | null;

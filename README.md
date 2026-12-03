@@ -91,6 +91,16 @@ package. Chief Gear icons require a recognized slot and rarity; missing art
 metadata uses a neutral placeholder and never produces an external image
 request. The existing background API calls supply the icon metadata.
 
+The same player batch includes arena defense (not the full roster or rally
+lineup), migration score, Labyrinth, and per-player ranked facts. Additional
+top-100 boards are refreshed in one shared state request per eligible state
+per day after a successful refresh, with the same account quota reserves.
+Profiles prefer a player-specific result and only read the cached board
+row for the matching chief ID and state. A missing row is not a zero.
+Hero portraits and equipment are served from a small WebP atlas derived
+from the pinned game-data package; regenerate using
+`python frontend/build/build-arena-atlas.py` with Pillow in a development environment.
+
 ### Read-only alliance member access
 
 After migration 0025, an administrator can use **Admin → Member access** to set a separate shared password of at least 14 characters for one active alliance group. Members use the same sign-in page and receive read-only access to the selected group's roster, calendar, analytics and published results. Drafts, administration and data changes are blocked on the server. Changing the password or disabling access revokes all member sessions; archiving the group or restoring a historical backup disables member access. Set a new password after a restore if access is needed. Never share the administrator password. The existing administrative credentials are unchanged.

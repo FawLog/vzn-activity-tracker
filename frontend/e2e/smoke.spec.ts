@@ -481,11 +481,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const response = await route.fetch();
     const body = await response.json();
     const observed = (daysAgo:number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
-    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", observed_alliance_name: "Academy", stat_history: [1,2,4].map(days=>({ power: 331794134 - days, kills: 33469020 - days, furnace_level: 55, alliance_rank: "4", source_observed_at: observed(days), alliance_id: "test" })), game_details: {source_observed_at: observed(3), state_id:"4284", ranks:{power_rank:42}, boards:dossierBoards, arena_heroes:arenaHeroes, troops:{infantry:{tier:11,fire_crystal_level:5},lancer:{tier:10,fire_crystal_level:0},marksman:{tier:11,fire_crystal_level:null}}, troops_checked_at:observed(3), chief_gear:{hidden:gearHidden,items:gearHidden?[]:gearItems}}, membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
+    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", observed_alliance_name: "Academy", stat_history: [1,2,4].map(days=>({ power: 331794134 - days, kills: 33469020 - days, furnace_level: 55, alliance_rank: "4", source_observed_at: observed(days), alliance_id: "test" })), game_details: {source_observed_at: observed(3), state_id:"4284", ranks:{power_rank:42}, boards:dossierBoards, arena_heroes:arenaHeroes, troops:{infantry:{tier:11,fire_crystal_level:5},lancer:{tier:10,fire_crystal_level:5},marksman:{tier:11,fire_crystal_level:null}}, troops_checked_at:observed(3), chief_gear:{hidden:gearHidden,items:gearHidden?[]:gearItems}}, membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
     body.game_refresh = {status:manualRefreshes ? "updated" : null, allowed_at:manualRefreshes ? new Date(Date.now()+900_000).toISOString() : null};
     if (manualRefreshes) {
       body.game_details.source_observed_at = observed(0);
       body.game_details.troops.infantry.tier = 12;
+      delete body.game_details.troops.marksman;
       refreshChecked = true;
     }
     await route.fulfill({ response, json: body });
@@ -525,7 +526,6 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await moreRanks.locator("summary").click();
   await expect(moreRanks.getByText("40-3",{exact:true})).toBeVisible();
   await expect(moreRanks.getByText("192,800,000",{exact:true})).toBeVisible();
-  await expect(page.getByText("T11 · FC5",{exact:true})).toBeVisible();
   await expect(page.getByText("This snapshot is more than 48 hours old.",{exact:true})).toBeVisible();
   await page.getByText("Chief gear",{exact:true}).click();
   const gearTiles = page.locator(".player-gear-items > li");
@@ -538,6 +538,18 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(gearTiles.filter({hasText:"Old snapshot gear"}).locator(".player-gear-placeholder")).toBeVisible();
   const portraits = page.locator(".player-troop-strip .troop-portrait");
   await expect(portraits).toHaveCount(3);
+  const troopFrames = page.locator(".player-troop-frame");
+  await expect(troopFrames).toHaveCount(3);
+  await expect(troopFrames.first()).toHaveCSS("aspect-ratio","1 / 1");
+  await expect(troopFrames.first()).toHaveCSS("border-radius","12px");
+  await expect(portraits.first()).toHaveAttribute("preserveAspectRatio","none");
+  await expect.poll(async () => portraits.first().evaluate(portrait => {
+    const {width,height} = portrait.getBoundingClientRect();
+    return Math.abs(width / height - 64 / 79);
+  })).toBeLessThan(0.01);
+  await expect(troopFrames.first().getByRole("img",{name:"FC5",exact:true})).toHaveCSS("position","absolute");
+  await expect(troopFrames.first().locator(".player-troop-tier")).toHaveText("T11");
+  await expect(troopFrames.nth(2).locator(".player-troop-fc")).toHaveCount(0);
   for (const [index, box] of ["640 0 64 79","576 79 64 79","640 158 64 79"].entries()) {
     await expect(portraits.nth(index)).toHaveAttribute("viewBox",box);
   }
@@ -554,8 +566,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   expect(refreshChecked).toBe(true);
   await expect(portraits.first()).toHaveAttribute("viewBox","704 0 64 79");
   await expect(page.getByText("This snapshot is more than 48 hours old.",{exact:true})).toHaveCount(0);
-  await expect(page.locator(".player-troop-strip dd img")).toHaveCount(1);
-  await expect(page.locator(".player-troop-strip dd img")).toHaveAttribute("src",/fc-5/);
+  await expect(portraits).toHaveCount(2);
+  await expect(page.locator(".player-troop-fc")).toHaveCount(2);
+  await expect(page.locator(".player-troop-fc").last()).toHaveAttribute("src",/fc-5/);
+  await expect(page.getByText("No data in this snapshot: Marksmen.",{exact:true})).toBeVisible();
   await page.getByRole("combobox",{name:"Metric",exact:true}).selectOption("kills");
   await page.getByRole("combobox",{name:"Trend period",exact:true}).selectOption("7");
   await expect(page.getByRole("img",{name:"Kills trend",exact:true})).toBeVisible();

@@ -93,6 +93,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const [pasteKind,setPasteKind]=useState("registration");
   const [expectedRegistered,setExpectedRegistered]=useState("");
   const [publicationChoice,setPublicationMode]=useState<SingleReviewDraft["mode"]>("auto");
+  const [showRosterColumn,setShowRosterColumn]=useState(false);
   const [rosterOverrides,setRosterOverrides]=useState<Record<string,boolean>>({});
   const [sort,setSort]=useState("nickname");
   const [showExcluded,setShowExcluded]=useState(false);
@@ -104,7 +105,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     // apply() also selects newly created sessions, bypassing switchSession().
     if(value.event_id!==editor?.event_id||session?.id!==draft?.id)setQuery("");
     setSelected(session?.id ?? "");setDraft(session);setDirty(false);setPaste("");
-    if(resetReview){setReviewEpoch(v=>v+1);setReviewDirty(false);setPublicationMode(value.previous_publication?.mode??"auto");setRosterOverrides({});setExpectedRegistered(value.previous_publication?.expected_registered?.toString()??"");}
+    if(resetReview){setReviewEpoch(v=>v+1);setReviewDirty(false);setPublicationMode(value.previous_publication?.mode??"auto");setRosterOverrides({});setExpectedRegistered("");}
   };
   useEffect(()=>{
     let active=true;
@@ -119,13 +120,13 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     }).catch(e=>{if(active)setRefreshError(e instanceof Error?e.message:"Unable to refresh the editor")});
     return ()=>{active=false};
   },[requestKey]);
-  const singleReviewChanged=single&&editor?.status==="draft"&&(publicationChoice!==(editor.previous_publication?.mode??"auto")||expectedRegistered!==(editor.previous_publication?.expected_registered?.toString()??"")||Object.keys(rosterOverrides).length>0);
+  const singleReviewChanged=single&&editor?.status==="draft"&&(publicationChoice!==(editor.previous_publication?.mode??"auto")||expectedRegistered!==""||Object.keys(rosterOverrides).length>0);
   const checkpointScope=reviewStorageScope(reviewScope,record.alliance_id,record.occurred_on);
   const singleCheckpoint=useReviewCheckpoint(checkpointScope,"single",editor,{mode:publicationChoice,expectedRegistered,rosterOverrides},singleReviewChanged,single);
   const singleReviewPending=editor?.status==="draft"&&!!singleCheckpoint.pending;
   const singleReviewDirty=singleReviewChanged||singleReviewPending;
   const applySingleReview=(v:SingleReviewDraft)=>{setPublicationMode(v.mode);setExpectedRegistered(v.expectedRegistered);setRosterOverrides(v.rosterOverrides)};
-  const resetSingleReview=()=>{singleCheckpoint.discard();applySingleReview({mode:editor?.previous_publication?.mode??"auto",expectedRegistered:editor?.previous_publication?.expected_registered?.toString()??"",rosterOverrides:{}})};
+  const resetSingleReview=()=>{singleCheckpoint.discard();applySingleReview({mode:editor?.previous_publication?.mode??"auto",expectedRegistered:"",rosterOverrides:{}})};
   const clearPublishedReview=()=>{clearReviewCheckpoint(checkpointScope,single?"single":bear?"bear":"legions");removeRecovery(scope)};
   const checkOtherGuards=useNavigationGuard(dirty||!!paste.trim()||!!recovery,operationBusy);
   useNavigationGuard(singleReviewDirty,false,reviewScope);
@@ -194,6 +195,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   },[groupId,single]);
   const blank=(p:Player):ManualRow=>({fid:p.fid,nickname:p.nickname??p.fid,eligibility:"unknown",registration:"unknown",role:null,registered_by:null,attendance:"unknown",metrics:{}});
   const historical=editor?.historical_homes??{};
+  const historicalConflicts=new Set(editor?.historical_conflicts??[]);
   const previousComplete=editor?.previous_publication?.mode==="complete";
   const priorRoster=new Set(editor?.previous_publication?.roster??[]);
   const currentRoster=candidates.filter(p=>historical[p.fid]===record.alliance_id||!historical[p.fid]&&p.primary_alliance_id===record.alliance_id&&p.group_status==="active");
@@ -202,20 +204,24 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const excludedRows=bear?visibleRows.filter(r=>historical[r.fid]&&historical[r.fid]!==record.alliance_id):[];
   const excludedIds=new Set(excludedRows.map(r=>r.fid));
   const displayRows=showExcluded?visibleRows:visibleRows.filter(r=>!excludedIds.has(r.fid));
-  const champSummary=championshipSummary(visibleRows,!!draft?.roster_complete&&!!draft?.registration_complete);
   const proposedIds=new Set(currentRoster.map(p=>p.fid));
-  const allowedRoster=(fid:string)=>trackedIds.has(fid)&&(!historical[fid]||historical[fid]===record.alliance_id);
-  const reviewedRoster=visibleRows.filter(r=>rosterOverrides[r.fid]??(previousComplete?priorRoster.has(r.fid):allowedRoster(r.fid)&&(publicationChoice==="auto"?(historical[r.fid]===record.alliance_id||r.eligibility==="confirmed"||r.eligibility==="no_duty"||championship&&r.registration==="registered"):proposedIds.has(r.fid)||r.eligibility==="confirmed"||r.eligibility==="no_duty"))).map(r=>r.fid);
+  const allowedRoster=(fid:string)=>trackedIds.has(fid)&&!historicalConflicts.has(fid)&&(!historical[fid]||historical[fid]===record.alliance_id);
+  const reviewedRoster=visibleRows.filter(r=>championship
+    ? rosterOverrides[r.fid]??(previousComplete?priorRoster.has(r.fid):allowedRoster(r.fid)&&(proposedIds.has(r.fid)||r.eligibility==="confirmed"||r.eligibility==="no_duty"||r.registration==="registered"||r.registration==="excused"))
+    : rosterOverrides[r.fid]??(previousComplete?priorRoster.has(r.fid):allowedRoster(r.fid)&&(publicationChoice==="auto"?(historical[r.fid]===record.alliance_id||r.eligibility==="confirmed"||r.eligibility==="no_duty"):proposedIds.has(r.fid)||r.eligibility==="confirmed"||r.eligibility==="no_duty"))).map(r=>r.fid);
   const invalidRoster=[...new Set([...reviewedRoster.filter(fid=>!allowedRoster(fid)),...Object.keys(rosterOverrides).filter(fid=>rosterOverrides[fid]&&!visibleRows.some(r=>r.fid===fid))])];
   const reviewedIds=new Set(reviewedRoster);
   const fullChampSummary=championshipSummary(visibleRows.filter(r=>reviewedIds.has(r.fid)),true);
   const scoredRows=visibleRows.filter(r=>r.metrics.points!==undefined);
   const missingScores=visibleRows.filter(r=>reviewedIds.has(r.fid)&&r.eligibility!=="no_duty"&&r.metrics.points===undefined);
   const outsideEvidence=visibleRows.filter(r=>!reviewedIds.has(r.fid)&&(championship?r.registration==="registered"&&r.eligibility!=="no_duty":r.metrics.points!==undefined));
-  const fullPublicationReady=reviewedRoster.length>0&&invalidRoster.length===0&&outsideEvidence.length===0&&(championship?(expectedRegistered===""?fullChampSummary.registered>0:/^\d+$/.test(expectedRegistered)&&Number(expectedRegistered)===fullChampSummary.registered):missingScores.length===0&&scoredRows.length>0);
-  const publicationMode=publicationChoice==="auto"?(fullPublicationReady?"complete":"partial"):publicationChoice;
-  const partialPublicationReady=championship?champSummary.registered+champSummary.excused>0:scoredRows.length>0;
-  const showRosterReview=single&&publicationMode==="complete"&&publicationChoice!=="auto";
+  const registrationCountWarning=expectedRegistered!==""&&Number(expectedRegistered)!==fullChampSummary.registered
+    ? t("Game shows {expected} registered, but {recorded} are marked in the event roster.",{expected:expectedRegistered,recorded:fullChampSummary.registered}):"";
+  const fullPublicationReady=reviewedRoster.length>0&&invalidRoster.length===0&&outsideEvidence.length===0&&(championship?(fullChampSummary.registered+fullChampSummary.excused>0||expectedRegistered==="0"):missingScores.length===0&&scoredRows.length>0);
+  const publicationMode=championship?"complete":publicationChoice==="auto"?(fullPublicationReady?"complete":"partial"):publicationChoice;
+  const partialPublicationReady=scoredRows.length>0;
+  const showRosterReview=single&&publicationMode==="complete"&&(championship||publicationChoice!=="auto");
+  const showRosterMembership=showRosterReview&&(!championship||showRosterColumn||outsideEvidence.length>0||invalidRoster.length>0);
   const materialize=(rows:ManualRow[])=>{if(draft)change({...draft,rows})};
   const patchVisible=(fid:string,patch:Partial<ManualRow>)=>{
     if(legionBattle&&draft){const previous=visibleRows.find(r=>r.fid===fid);const reg=("registration" in patch&&patch.registration!==previous?.registration)||("role" in patch&&patch.role!==previous?.role);const score="metrics" in patch&&JSON.stringify(patch.metrics)!==JSON.stringify(previous?.metrics);change({...draft,rows:visibleRows.map(r=>r.fid===fid?{...r,...patch}:r),registration_complete:reg?false:draft.registration_complete,results_complete:reg||score?false:draft.results_complete,attendance_complete:reg||score?false:draft.attendance_complete});return}
@@ -391,8 +397,14 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     const complete=publicationMode==="complete";
     if(complete?!fullPublicationReady:!partialPublicationReady)throw new Error("Resolve the publication review issues first.");
     const rows=previousComplete?draftSavePayload({...draft,rows:visibleRows},editor?.sessions.find(s=>s.id===draft.id),new Set([...explicitRows.current,...reviewedRoster]),record.event_type).rows:visibleRows;
-    const result=await api.publishSingleEvent(groupId,record.id,{session_id:draft.id,revision:draft.revision,mode:publicationMode,rows,...(!complete&&previousComplete?{allow_downgrade:true}:{}),...(complete?{roster:reviewedRoster,...(championship?{expected_registered:expectedRegistered===""?fullChampSummary.registered:Number(expectedRegistered)}:{})}:{})});
+    const result=await api.publishSingleEvent(groupId,record.id,{session_id:draft.id,revision:draft.revision,mode:publicationMode,rows,...(!complete&&previousComplete?{allow_downgrade:true}:{}),...(complete?{roster:reviewedRoster,...(championship?{expected_registered:fullChampSummary.registered}:{})}:{})});
     clearPublishedReview();apply(result,draft.id);onPublished();setMessage("Event published.");
+  };
+  const confirmSinglePublication=async()=>{
+    const complete=publicationMode==="complete";
+    const message=championship?t("Publish {registered} registered, {notRegistered} not registered, and {excused} excused?",fullChampSummary)
+      : t(complete?"Confirm the event-date roster and publish the recorded scores.":"Publish the recorded scores only. Missing scores will remain unknown.");
+    if(await confirmAction({title:t("Publish event?"),message:championship&&registrationCountWarning?registrationCountWarning+" "+message:message,confirmLabel:t("Confirm & publish")}))void run(publishSingle);
   };
   const openLegionBlock=(id:string,stage:"registration"|"results")=>switchSession(id,stage);
   const jumpToLegion=(id:string,stage:"registration"|"results",fid?:string)=>{
@@ -400,7 +412,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     document.getElementById("legion-evidence")?.scrollIntoView({block:"start"});
   };
   return <section className="data-panel data-panel--page manual-editor">
-    <div className="section-header"><div><h2>{calendarMode?t("Event data workspace"):t("Manual results")}</h2><p>{t("Session records, reviewed by an officer. Missing data remains unknown.")}</p></div></div>
+    <div className="section-header"><div><h2>{calendarMode?t("Event data workspace"):t("Manual results")}</h2><p>{t(championship?"Mark registrations and exceptions, then publish.":"Session records, reviewed by an officer. Missing data remains unknown.")}</p></div></div>
     {error&&<div className="notice notice--error" role="alert">{displayError(error)}</div>}{message&&<div className="notice notice--success" role="status">{displayFeedback(message)}</div>}
     {refreshError&&<div role="alert" className="notice notice--error"><p>{displayError(refreshError)}</p><button type="button" className="button button--secondary" disabled={operationBusy||externalBusy} onClick={()=>setLoadAttempt(v=>v+1)}>{t("Retry loading editor")}</button></div>}
     {!editor&&!error&&!refreshError&&<p className="manual-help">{t("Loading editor…")}</p>}
@@ -437,31 +449,40 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
         {editable&&!calendarMode&&!single&&<button type="button" className="button button--quiet manual-delete-session" disabled={busy||dirty||saveState==="conflict"} onClick={async()=>{if(!pendingOcr&&allowNavigation(undefined,reviewScope)&&await confirmAction({title:t("Delete session?"),message:t("Delete this {session} and all its results?",{session:title(draft.session_key)}),confirmLabel:t("Delete session"),danger:true}))void run(async()=>{await api.manageEvent(groupId,record.id,{action:"delete_session",confirmed:true,session_id:draft.id});apply(await api.eventEditor(groupId,record.id),undefined,false)})}}><Trash2 size={15}/>{t("Delete {session}",{session:title(draft.session_key)})}</button>}
       </div>}
     </div>
-    {draft&&<>{championship&&<div className="manual-review"><h3>{t("Registration summary")}</h3><p role="status">{t("{registered} registered · {notRegistered} not registered · {unknown} unknown · {excused} excused / no duty",{registered:champSummary.registered,notRegistered:champSummary.notRegistered,unknown:champSummary.unknown,excused:champSummary.excused})}</p><p>{t(draft.roster_complete&&draft.registration_complete?"Complete registration list and event roster confirmed.":"Partial registration list — unlisted players remain unknown.")}</p></div>}
-    {single&&editable&&<div className="manual-review" aria-label={t("Publication")}>
-      <h3>{t("Review & publish")}</h3>
-      <ReviewRecoveryNotice pending={singleReviewPending} stale={singleCheckpoint.stale} warning={singleCheckpoint.warning} disabled={busy||!loaded} dirty={singleReviewChanged} onRestore={()=>{const v=singleCheckpoint.restore();if(v)applySingleReview(v)}} onDiscard={()=>{singleCheckpoint.discard()}} onReset={resetSingleReview}/>
-      {!championship&&<p role="status">{t("{recorded} recorded scores · {missing} without scores",{recorded:scoredRows.length,missing:visibleRows.length-scoredRows.length})}</p>}
+    {draft&&<>
+    {single&&editable&&<section className="manual-review" aria-label={t("Publication")}>
+      <h3>{t(championship?"Registration summary":"Review & publish")}</h3>
+      {(singleReviewPending||singleCheckpoint.warning||!championship)&&<ReviewRecoveryNotice pending={singleReviewPending} stale={singleCheckpoint.stale} warning={singleCheckpoint.warning} disabled={busy||!loaded} dirty={singleReviewChanged} onRestore={()=>{const v=singleCheckpoint.restore();if(v)applySingleReview(v)}} onDiscard={()=>{singleCheckpoint.discard()}} onReset={resetSingleReview}/>}
+      {championship?<><p role="status">{t("{registered} registered · {notRegistered} not registered · {excused} excused",fullChampSummary)}</p>
+      <p className="manual-help">{t("Unmarked players in the event roster count as not registered. Mark excused players in the table.")}</p>
+      {invalidRoster.length>0&&<div role="alert"><p>{t("Previous roster membership now conflicts for {players}. Review these players before complete publication.",{players:invalidRoster.join(", ")})}</p><button type="button" className="button button--quiet" disabled={busy||singleReviewPending} onClick={()=>setRosterOverrides(old=>({...old,...Object.fromEntries(invalidRoster.map(fid=>[fid,false]))}))}>{t("Remove conflicting roster entries")}</button></div>}
+      {outsideEvidence.length>0&&<div role="alert"><p>{t("Registrations outside the event roster: {players}. Check the match or the event roster.",{players:outsideEvidence.map(r=>r.nickname).join(", ")})}</p>
+        {outsideEvidence.map(r=><button type="button" key={r.fid} className="button button--quiet" disabled={busy} onClick={()=>{setQuery(r.fid);document.getElementById("manual-event-player-tools")?.scrollIntoView({block:"start"});}}>{t("Review {player}",{player:r.nickname})}</button>)}
+      </div>}
+      {registrationCountWarning&&<p role="status">{registrationCountWarning}</p>}
+      <button type="button" className="button button--quiet" aria-pressed={showRosterMembership} disabled={busy||!loaded||outsideEvidence.length>0||invalidRoster.length>0} onClick={()=>setShowRosterColumn(v=>!v)}>{t("Adjust event roster")}</button>
+      <details><summary>{t("Registration count check (optional)")}</summary><label>{t("Registered in game")}<input type="number" min={0} max={500} step={1} value={expectedRegistered} placeholder={String(fullChampSummary.registered)} disabled={busy||singleReviewPending} onChange={e=>setExpectedRegistered(e.target.value)}/></label></details>
+      </>:<>
+      <p role="status">{t("{recorded} recorded scores · {missing} without scores",{recorded:scoredRows.length,missing:visibleRows.length-scoredRows.length})}</p>
       <p>{t(publicationChoice==="auto"?(publicationMode==="complete"?"All planned lists recorded. Publish to calculate attendance automatically.":"Waiting for all planned lists. Missing results are not absences."):"Manual publication mode")}</p>
-      <fieldset disabled={busy||!loaded||singleReviewPending}><legend>{t("Publication")}</legend>
+      <details open={publicationChoice!=="auto"?true:undefined}><summary>{t("Advanced settings")}</summary><fieldset disabled={busy||!loaded||singleReviewPending}><legend>{t("Publication")}</legend>
         <label><input type="radio" name="single-publication" checked={publicationMode==="partial"} onChange={()=>setPublicationMode("partial")}/> {t("Publish recorded results")}</label>
-        <p className="manual-help">{previousComplete&&publicationMode==="partial"?t("This replaces the previous complete publication with partial evidence. "):""}{t(championship?"Missing registrations remain unknown.":"Missing scores remain unknown.")}</p>
-        <label><input type="radio" name="single-publication" checked={publicationMode==="complete"} onChange={()=>setPublicationMode("complete")}/> {t(championship?"Publish complete registration":"Publish complete results")}</label>
+        <p className="manual-help">{previousComplete&&publicationMode==="partial"?t("This replaces the previous complete publication with partial evidence. "):""}{t("Missing scores remain unknown.")}</p>
+        <label><input type="radio" name="single-publication" checked={publicationMode==="complete"} onChange={()=>setPublicationMode("complete")}/> {t("Publish complete results")}</label>
         {publicationChoice!=="auto"&&<button type="button" className="button button--quiet" onClick={()=>setPublicationMode("auto")}>{t("Use automatic publication mode")}</button>}
-      </fieldset>
+      </fieldset></details>
       {publicationMode==="complete"&&<>
-        {championship&&<label>{t("Registered in game")}<input type="number" min={0} max={500} step={1} value={expectedRegistered} placeholder={String(fullChampSummary.registered)} disabled={busy||singleReviewPending} onChange={e=>setExpectedRegistered(e.target.value)}/></label>}
         <p>{t("Review the event-date roster using the table below. The proposed roster is not historical proof. Only tracked primary players without a known conflicting home can be included.")}</p>
-        <p role="status">{t("{count} reviewed players",{count:reviewedRoster.length})}{" · "}{championship?t("{registered} registered · {notRegistered} would be not registered · {excused} excused / no duty",{registered:fullChampSummary.registered,notRegistered:fullChampSummary.notRegistered,excused:fullChampSummary.excused}):t("{count} missing eligible scores",{count:missingScores.length})}</p>
+        <p role="status">{t("{count} reviewed players",{count:reviewedRoster.length})}{" · "}{t("{count} missing eligible scores",{count:missingScores.length})}</p>
         {invalidRoster.length>0&&<div role="alert"><p>{t("Previous roster membership now conflicts for {players}. Review these players before complete publication.",{players:invalidRoster.join(", ")})}</p><button type="button" className="button button--quiet" disabled={busy||singleReviewPending} onClick={()=>setRosterOverrides(old=>({...old,...Object.fromEntries(invalidRoster.map(fid=>[fid,false]))}))}>{t("Remove conflicting roster entries")}</button></div>}
         {outsideEvidence.length>0&&<p role="alert">{t("{n} players with recorded evidence are outside the reviewed roster. Resolve the roster or publish partial results: {players}.",{n:outsideEvidence.length,players:outsideEvidence.map(r=>r.nickname).join(", ")})}</p>}
-        {championship&&expectedRegistered!==""&&Number(expectedRegistered)!==fullChampSummary.registered&&<p role="alert">{t("Game registration count does not match the reviewed registered players.")}</p>}
-        {!championship&&missingScores.length>0&&<p className="manual-help">{t("Enter actual points for every eligible player or publish recorded results. Missing scores never become zero.")}</p>}
-        <p className="manual-help">{t(championship?"By publishing complete results, you confirm the event-date roster and the complete registration list.":"By publishing complete results, you confirm the event-date roster and the complete results list.")}</p>
+        {missingScores.length>0&&<p className="manual-help">{t("Enter actual points for every eligible player or publish recorded results. Missing scores never become zero.")}</p>}
+        <p className="manual-help">{t("By publishing complete results, you confirm the event-date roster and the complete results list.")}</p>
       </>}
-      <div className="manual-controls"><button className="button button--secondary" disabled={busy||!loaded||saveState==="conflict"||!!validation||!visibleRows.length} onClick={()=>void run(save)}>{t("Save draft")}</button><button className="button button--primary" disabled={busy||!loaded||saveState==="conflict"||!!validation||!!paste.trim()||pendingOcr||singleReviewPending||(publicationMode==="complete"?!fullPublicationReady:!partialPublicationReady)} onClick={()=>void run(publishSingle)}>{publicationMode==="complete"?t("Confirm & publish"):t("Publish event")}</button>{dirty&&<span>{t("Unsaved changes")}</span>}</div>
-    </div>}
-    {editable&&<><div className="manual-player-tools">
+      </>}
+      <div className="manual-controls"><button className="button button--secondary" disabled={busy||!loaded||saveState==="conflict"||!!validation||!visibleRows.length} onClick={()=>void run(save)}>{t("Save draft")}</button><button className="button button--primary" disabled={busy||!loaded||saveState==="conflict"||!!validation||!!paste.trim()||pendingOcr||singleReviewPending||(publicationMode==="complete"?!fullPublicationReady:!partialPublicationReady)} onClick={()=>void confirmSinglePublication()}>{t("Publish event")}</button>{dirty&&<span>{t("Unsaved changes")}</span>}</div>
+    </section>}
+    {editable&&<><div className="manual-player-tools" id="manual-event-player-tools">
       <h3>{t("Player tools")}</h3><div className="manual-session-fields"><label>{t("Find player")}<input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Name or ID")}/></label>
       <label>{t("Sort")}<select aria-label={t("Sort")} value={sort} onChange={e=>setSort(e.target.value)}><option value="nickname">{t("Name")}</option>{definition.metrics.map(([key,label])=><option key={key} value={key}>{translateLabel(label)} ({t("highest first")})</option>)}</select></label></div>
       {definition.registration&&<div className="manual-bulk-actions"><button className="button button--quiet" disabled={busy||!loaded} onClick={()=>bulk(true)}>{t("Register all")}</button><button className="button button--quiet" disabled={busy||!loaded} onClick={()=>bulk(false)}>{t("Clear registrations")}</button><span>{t("{count} registered",{count:visibleRows.filter(r=>r.registration==="registered").length})}</span></div>}
@@ -490,15 +511,15 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     {query.trim()&&<div className="manual-controls">{candidates.filter(p=>!visibleRows.some(r=>r.fid===p.fid)&&((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase())).slice(0,15).map(p=><button className="button button--quiet" key={p.fid} disabled={busy} onClick={()=>add(p)}>{t("Add {player}",{player:p.nickname??p.fid})}</button>)}</div>}
     </>}
     {bear&&excludedRows.length>0&&<label className="manual-help"><input type="checkbox" checked={showExcluded} onChange={e=>setShowExcluded(e.target.checked)}/>{t("Show {count} non-primary historical players (raw trap evidence; excluded from managed analytics)",{count:excludedRows.length})}</label>}
-    <div className="table-wrap"><table><thead><tr><th>{t("Player / ID")}</th>{definition.registration&&<th>{t("Registered")}</th>}{definition.battle&&<th>{t("Role")}</th>}{definition.attendance&&(bear||definition.battle||!editable)&&<th>{t("Attendance")}</th>}{definition.metrics.map(([k,l])=><th key={k}>{translateLabel(l)}</th>)}{legionBattle&&(!editable||foundryStage==="results")&&<th>{t("Rank (optional)")}</th>}{editable&&single&&showRosterReview&&<th>{t("Event roster")}</th>}{editable&&showRosterReview&&<th>{t("Roster exception")}</th>}</tr></thead><tbody>
+    <div className="table-wrap"><table><thead><tr><th>{t("Player / ID")}</th>{definition.registration&&<th>{t("Registered")}</th>}{definition.battle&&<th>{t("Role")}</th>}{definition.attendance&&(bear||definition.battle||!editable)&&<th>{t("Attendance")}</th>}{definition.metrics.map(([k,l])=><th key={k}>{translateLabel(l)}</th>)}{legionBattle&&(!editable||foundryStage==="results")&&<th>{t("Rank (optional)")}</th>}{editable&&single&&showRosterMembership&&<th>{t("Event roster")}</th>}{editable&&showRosterReview&&<th>{t(championship?"Excused":"Roster exception")}</th>}</tr></thead><tbody>
     {displayRows.filter(r=>!query.trim()|| (r.nickname+" "+r.fid).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==="nickname"?a.nickname.localeCompare(b.nickname):(b.metrics[sort]??-1)-(a.metrics[sort]??-1)).map(row=><tr key={row.fid}><td>{row.nickname}<small className="table-subline mono">{row.fid}</small></td>
-    {definition.registration&&<td><input type="checkbox" aria-label={row.nickname+" "+t("Registered")} checked={row.registration==="registered"} disabled={!editable||busy} onChange={e=>patchVisible(row.fid,regPatch(row,e.target.checked))}/>{championship?" "+t(row.eligibility==="no_duty"||row.registration==="excused"?"Excused / no duty":row.registration==="registered"?"Registered":row.registration==="not_registered"?"Not registered":"Unknown"):row.registration==="unknown"&&!editable?" "+t("Unknown"):row.registration==="excused"?" "+t("Excused"):""}</td>}
+    {definition.registration&&<td><input type="checkbox" aria-label={row.nickname+" "+t("Registered")} checked={row.registration==="registered"} disabled={!editable||busy} onChange={e=>patchVisible(row.fid,{...regPatch(row,e.target.checked),...(championship&&e.target.checked&&row.eligibility==="no_duty"?{eligibility:"unknown" as const}:{})})}/>{championship?" "+t(row.eligibility==="no_duty"||row.registration==="excused"?"Excused / no duty":row.registration==="registered"?"Registered":(row.registration==="not_registered"||reviewedIds.has(row.fid))?"Not registered":"Unknown"):row.registration==="unknown"&&!editable?" "+t("Unknown"):row.registration==="excused"?" "+t("Excused"):""}</td>}
     {definition.battle&&<td>{selectField(row,"role")}</td>}
     {definition.attendance&&(bear||definition.battle||!editable)&&<td>{bear&&editable?<select aria-label={row.nickname+" "+t("Attendance")} value={row.attendance} disabled={busy} onChange={e=>patchVisible(row.fid,{attendance:e.target.value as ManualRow["attendance"],...(e.target.value==="confirmed_present"&&row.eligibility==="no_duty"?{eligibility:"unknown" as const}:{})})}><option value="unknown">{t("Unknown")}</option><option value="confirmed_present">{t("Present")}</option>{!["unknown","confirmed_present"].includes(row.attendance)&&<option value={row.attendance} disabled>{title(row.attendance)} ({t("legacy")})</option>}</select>:selectField(row,"attendance")}</td>}
     {definition.metrics.map(([key,label])=><td key={key}><input type="number" min={0} max={Number.MAX_SAFE_INTEGER} step={1} aria-label={row.nickname+" "+translateLabel(label)} disabled={!editable||busy} value={row.metrics[key]??""} onChange={e=>{const next=metricPatch(row,key,e.target.value);if(definition.attendance&&Number(e.target.value)>0)next.attendance="confirmed_present";patchVisible(row.fid,next)}}/></td>)}
     {legionBattle&&(!editable||foundryStage==="results")&&<td><input type="number" min={1} max={40} step={1} aria-label={row.nickname+" "+t("Rank")} value={row.metrics.rank??""} disabled={!editable||busy} onChange={e=>patchVisible(row.fid,metricPatch(row,"rank",e.target.value))}/></td>}
-    {editable&&single&&showRosterReview&&<td><input type="checkbox" aria-label={t("{player} in event roster",{player:row.nickname})} checked={reviewedIds.has(row.fid)} disabled={busy||singleReviewPending||!reviewedIds.has(row.fid)&&!allowedRoster(row.fid)} onChange={e=>setRosterOverrides(old=>({...old,[row.fid]:e.target.checked}))}/></td>}
-    {editable&&showRosterReview&&<td><label><input type="checkbox" checked={row.eligibility==="no_duty"} disabled={busy||singleReviewPending||single&&!reviewedIds.has(row.fid)} onChange={e=>patchVisible(row.fid,{eligibility:e.target.checked?"no_duty":draft.roster_complete?"confirmed":"unknown",registration:championship&&row.eligibility==="no_duty"&&!e.target.checked&&row.registration==="excused"?"unknown":championship&&e.target.checked&&row.registration==="registered"?"excused":row.registration==="not_registered"?"unknown":row.registration,registered_by:championship&&e.target.checked?null:row.registered_by,attendance:row.attendance==="confirmed_absent"?"unknown":row.attendance})}/>{t("Not eligible")}</label></td>}
+    {editable&&single&&showRosterMembership&&<td><input type="checkbox" aria-label={t("{player} in event roster",{player:row.nickname})} checked={reviewedIds.has(row.fid)} disabled={busy||singleReviewPending||!reviewedIds.has(row.fid)&&!allowedRoster(row.fid)} onChange={e=>setRosterOverrides(old=>({...old,[row.fid]:e.target.checked}))}/></td>}
+    {editable&&showRosterReview&&<td>{championship?<input type="checkbox" aria-label={t("{player} excused",{player:row.nickname})} checked={row.registration==="excused"||row.eligibility==="no_duty"} disabled={busy||singleReviewPending||(!reviewedIds.has(row.fid)&&row.registration!=="excused"&&row.eligibility!=="no_duty")} onChange={e=>patchVisible(row.fid,{...regPatch(row,false),eligibility:"unknown",registration:e.target.checked?"excused":"unknown"})}/>:<label><input type="checkbox" checked={row.eligibility==="no_duty"} disabled={busy||singleReviewPending||single&&!reviewedIds.has(row.fid)} onChange={e=>patchVisible(row.fid,{eligibility:e.target.checked?"no_duty":draft.roster_complete?"confirmed":"unknown",registration:championship&&row.eligibility==="no_duty"&&!e.target.checked&&row.registration==="excused"?"unknown":championship&&e.target.checked&&row.registration==="registered"?"excused":row.registration==="not_registered"?"unknown":row.registration,registered_by:championship&&e.target.checked?null:row.registered_by,attendance:row.attendance==="confirmed_absent"?"unknown":row.attendance})}/>{t("Not eligible")}</label>}</td>}
     </tr>)}
     </tbody></table></div>
     {editable&&!single&&<><div className="manual-controls"><button className="button button--primary" disabled={busy||!loaded||saveState==="conflict"||!!validation||(!dirty&&draft.rows.length===0&&visibleRows.length===0)} onClick={()=>void run(save)}>{t("Save draft")}</button>{dirty&&<span>{t("Unsaved changes")}</span>}</div>

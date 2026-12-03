@@ -1,3 +1,4 @@
+import {useActionDialog} from "../lib/action-dialog";
 import {t,translateLabel} from "../lib/i18n";
 import {displayReview,displayTrap} from "../lib/i18n/errors";
 import {useEffect,useRef,useState} from "react";
@@ -8,6 +9,7 @@ import type {Alliance,BearPublication,ManualEvent,Player} from "../lib/types";
 import {bearCycleSummary,bearPlanIssues,bearPresent,parseExpectedTraps,trapLabel} from "../lib/bearCycle";
 
 export function BearCycleReview({event,candidates,alliances,allianceId,occurredOn,disabled:parentDisabled,hasUnsavedChanges,onPublish,reviewScope,onReviewDirty}:{event:ManualEvent;candidates:Player[];alliances:Alliance[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges:boolean;onPublish:(payload:BearPublication)=>void;reviewScope:string;onReviewDirty:(dirty:boolean)=>void}){
+ const {confirmAction}=useActionDialog(reviewScope);
  const plan=event.bear_plan!;
  const known=Object.fromEntries(Object.entries(event.historical_homes??{}).filter(([,h])=>!!h));
  const conflicts=new Set(event.historical_conflicts??[]);
@@ -97,14 +99,14 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
   </div>
   <p>{t("{recorded} recorded sessions · {expected} expected",{recorded:event.sessions.length,expected:expected?.length??"?"})} · {t(plan.slots.length?"Calendar grouping":"Historical / unscheduled cycle")}</p>
   <p>{t(modeChoice==="auto"?(mode==="complete"?"All planned lists recorded. Publish to calculate attendance automatically.":"Waiting for all planned lists. Missing results are not absences."):"Manual publication mode")}</p>
-  <fieldset disabled={disabled}>
+  <details open={modeChoice!=="auto"?true:undefined}><summary>{t("Advanced settings")}</summary>  <fieldset disabled={disabled}>
    <legend>{t("Publication")}</legend>
    <label><input type="radio" name="bear-publication" checked={mode==="partial"} onChange={()=>setMode("partial")}/> {t("Publish recorded attendance")}</label>
    <p>{previouslyComplete&&mode==="partial"?t("This removes the previous complete-cycle claim. "):""}{t("Unknown homes stay excluded. Missing attendance remains unknown, even when some trap results are available.")}</p>
    <label><input type="radio" name="bear-publication" checked={mode==="complete"} onChange={()=>setMode("complete")}/> {t("Finalize complete cycle")}</label>
    <p>{t("Only complete publication can mark absent players.")}</p>
    {modeChoice!=="auto"&&<button type="button" className="button button--quiet" onClick={()=>setMode("auto")}>{t("Use automatic publication mode")}</button>}
-  </fieldset>
+  </fieldset></details>
   {mode==="complete"&&!plan.slots.length&&<details><summary>{t("Adjust historical expected traps")}</summary><label><input type="checkbox" checked={adjustExpected} disabled={disabled} onChange={e=>setAdjustExpected(e.target.checked)}/> {t("Explicitly review the expected trap numbers")}</label>{adjustExpected&&<label>{t("Expected trap numbers")}<input value={expectedInput} disabled={disabled} onChange={e=>setExpectedInput(e.target.value)} placeholder="1, 2, 3"/></label>}<p>{t("Both original traps are required unless cancelled explicitly in Calendar. Include all recorded and expected traps.")}</p></details>}
   <div className="bear-cycle-summary" role="status">
    {[[summary.managed.length,"Primary present"],[mode==="complete"?summary.absent.length:summary.eligible.filter(f=>!summary.present.has(f)).length,mode==="complete"?"Would be absent":"Known roster without attendance (unknown)"],[mode==="complete"?summary.exceptions.length:0,"Excused"],[mode==="complete"?summary.ineligible.length:0,"No duty"],[mode==="complete"?summary.unknown.length:summary.unresolved.length,"Unresolved home"],[summary.excluded.length,"Non-primary excluded"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{translateLabel(String(label))}</small></div>)}
@@ -137,6 +139,6 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
   {!summary.present.size&&<p>{t("Record actual participants before publication.")}</p>}
   {hasUnsavedChanges&&<p role="status">{t("Save the selected trap draft before publishing the cycle.")}</p>}
   <p>{t(mode==="complete"?"By confirming, you attest the complete actual trap attendance and the reviewed event-date roster.":"By publishing, you attest the recorded participants and any explicitly reviewed historical homes.")}</p>
-  <div className="manual-controls"><button type="button" className="button button--primary" disabled={disabled||!ready} onClick={publish}>{t(mode==="complete"?"Confirm & publish":"Publish recorded attendance")}</button></div>
+  <div className="manual-controls"><button type="button" className="button button--primary" disabled={disabled||!ready} onClick={async()=>{if(await confirmAction({title:t("Publish event?"),message:t(mode==="complete"?"Unmarked players in the event roster count as absent. Explicit exceptions are preserved.":"Publish the recorded results only. Missing attendance will remain unknown."),confirmLabel:t("Confirm & publish")}))publish();}}>{mode==="complete"?t("Publish event"):t("Publish recorded attendance")}</button></div>
  </section>;
 }

@@ -603,7 +603,20 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await expect(schedule).toBeVisible();
     await expect(schedule).toHaveCSS("background-color","rgb(29, 29, 29)");
     await expect(schedule).toHaveCSS("border-radius","16px");
-    if(mode==="Month"&&testInfo.project.name==="mobile-390")await schedule.locator(".calendar-mobile-day").filter({has:schedule.locator("small")}).first().click();
+    if(mode==="Month"&&testInfo.project.name==="mobile-390"){
+      // Fixture day has three entries (including the enabled cancelled entry).
+      // Scope the accessible day name to the month; a nested locator must not
+      // repeat the enclosing schedule selector inside each candidate button.
+      const grid=schedule.locator(".calendar-mobile-grid");
+      await expect(grid.getByRole("button")).toHaveCount(42);
+      await expect.poll(()=>grid.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+      await expect.poll(()=>schedule.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+      const eventDay=grid.getByRole("button",{name:/ · 3 events$/});
+      await expect(eventDay).toHaveCount(1);
+      await eventDay.click();
+      await expect(eventDay).toHaveAttribute("aria-pressed","true");
+      await expect(schedule.locator(".calendar-mobile-events .calendar-entry")).toHaveCount(3);
+    }
     const confirmedEntry=schedule.getByRole("button",{name:/Bear Trap.*Trap 1/}).first();
     await expect(confirmedEntry).toHaveCSS("border-radius","12px");
     await expect(confirmedEntry.locator(".calendar-entry-status")).toHaveText("Confirmed");
@@ -648,10 +661,19 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.screenshot({path:testInfo.outputPath("calendar-redesign-"+mode.toLowerCase()+"-viewport.png")});
   }
   await calendar.getByRole("button",{name:"Next period"}).click();
-  if(testInfo.project.name==="mobile-390")await calendar.locator(".calendar-mobile-day").filter({has:calendar.locator("small")}).first().click();
+  if(testInfo.project.name==="mobile-390"){
+    const eventDay=calendar.locator(".calendar-mobile-grid").getByRole("button",{name:/ · 3 events$/});
+    await eventDay.click();
+    await expect(eventDay).toHaveAttribute("aria-pressed","true");
+  }
   await expect(calendar.getByRole("button",{name:/Bear Trap.*Trap 1/})).toBeVisible();
   await calendar.getByRole("button",{name:"Today",exact:true}).click();
-  if(testInfo.project.name==="mobile-390"){await calendar.locator(".calendar-mobile-day").filter({has:calendar.locator("small")}).first().click();await calendar.getByRole("button",{name:"Week",exact:true}).click()}
+  if(testInfo.project.name==="mobile-390"){
+    const eventDay=calendar.locator(".calendar-mobile-grid").getByRole("button",{name:/ · 3 events$/});
+    await eventDay.click();
+    await expect(eventDay).toHaveAttribute("aria-pressed","true");
+    await calendar.getByRole("button",{name:"Week",exact:true}).click();
+  }
   await expect(calendar.getByRole("button",{name:/Bear Trap.*Trap 1/})).toBeVisible();
   // A calendar workspace is exclusive, and cancelling a transition preserves its fields.
   await calendar.getByRole("button",{name:"Add event",exact:true}).click();

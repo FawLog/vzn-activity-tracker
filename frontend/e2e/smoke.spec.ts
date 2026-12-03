@@ -456,11 +456,24 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     {name:"Warm Trousers",slot:"pants",rarity:"mythic",tier:2,star:1,strength_level:6},
     {name:"Old snapshot gear",tier:null,star:null,strength_level:null},
   ];
+  const dossierBoards = [
+    {key:"migrant_score",value:1431848,rank:2},
+    {key:"labyrinth",value:1398,rank:5},
+    {key:"troop_power",value:192800000,rank:7,state_board_checked_at:"2026-12-03T18:00:00Z"},
+    {key:"land_of_heroes",value:"40-3",rank:2},
+  ];
+  const arenaHeroes = [
+    {id:"13",name:"Jeronimo",level:80,stars:5,position:1,power:1040000,exclusive_gear_level:10,
+      skills:[{id:"501",level:5}],
+      gear:[{name:"Goggles",slot:"helmet",troop:"Infantry",enhancement_level:0,refine_level:4,quality:"Epic"}],
+      exclusive_gear:{name:"Dawnbreak",level:10,attributes:[{label:"Attack",value:2.5}]}},
+    {id:"20",name:"Logan",level:80,stars:5,position:2,skills:[],gear:[]},
+  ];
   await page.route("**/api/v1/groups/*/players/e2e-roster-fid?game_details=true", async route => {
     const response = await route.fetch();
     const body = await response.json();
     const observed = (daysAgo:number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
-    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", observed_alliance_name: "Academy", stat_history: [1,2,4].map(days=>({ power: 331794134 - days, kills: 33469020 - days, furnace_level: 55, alliance_rank: "4", source_observed_at: observed(days), alliance_id: "test" })), game_details: {source_observed_at: observed(3), ranks:{power_rank:42}, troops:{infantry:{tier:11,fire_crystal_level:5}}, troops_checked_at:observed(3), chief_gear:{hidden:gearHidden,items:gearHidden?[]:gearItems}}, membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
+    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", observed_alliance_name: "Academy", stat_history: [1,2,4].map(days=>({ power: 331794134 - days, kills: 33469020 - days, furnace_level: 55, alliance_rank: "4", source_observed_at: observed(days), alliance_id: "test" })), game_details: {source_observed_at: observed(3), state_id:"4284", ranks:{power_rank:42}, boards:dossierBoards, arena_heroes:arenaHeroes, troops:{infantry:{tier:11,fire_crystal_level:5}}, troops_checked_at:observed(3), chief_gear:{hidden:gearHidden,items:gearHidden?[]:gearItems}}, membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
     await route.fulfill({ response, json: body });
   });
   await rosterPlayer.click();
@@ -481,6 +494,23 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.locator(".profile-stats")).toContainText("ValiantZenith");
   await expect(page.getByRole("heading",{name:"State rankings"})).toBeVisible();
   await expect(page.getByText("#42",{exact:true})).toBeVisible();
+  await expect(page.getByText("1,431,848",{exact:true})).toBeVisible();
+  await expect(page.getByText("1,398",{exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Arena defense heroes",exact:true})).toBeVisible();
+  const heroes = page.locator(".dossier-hero");
+  await expect(heroes).toHaveCount(2);
+  const jeronimo = heroes.filter({hasText:"Jeronimo"});
+  await expect(jeronimo.locator("summary image")).toHaveAttribute("href",/arena-art.*\.webp/);
+  await expect(jeronimo.getByText("Widget 10",{exact:true})).toBeVisible();
+  await expect(jeronimo.getByText("Dawnbreak",{exact:true})).toBeHidden();
+  await jeronimo.locator("summary").click();
+  await expect(jeronimo.getByText("Dawnbreak",{exact:true})).toBeVisible();
+  await expect(jeronimo.getByText("Skill #501",{exact:true})).toBeVisible();
+  const moreRanks = page.locator(".dossier-boards");
+  await expect(moreRanks.getByText("40-3",{exact:true})).toBeHidden();
+  await moreRanks.locator("summary").click();
+  await expect(moreRanks.getByText("40-3",{exact:true})).toBeVisible();
+  await expect(moreRanks.getByText("192,800,000",{exact:true})).toBeVisible();
   await expect(page.getByText("T11 · FC5",{exact:true})).toBeVisible();
   await expect(page.getByText("This snapshot is more than 48 hours old.",{exact:true})).toBeVisible();
   await page.getByText("Chief gear",{exact:true}).click();
@@ -526,6 +556,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByRole("tablist",{name:"Разделы профиля игрока"}).getByRole("tab")).toHaveText(["Игра","Участие","История"]);
   await expect(page.getByRole("heading",{name:"Войска защиты на арене экспедиции"})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await expect(page.getByRole("heading",{name:"Герои защиты арены",exact:true})).toBeVisible();
+  await page.locator(".dossier-boards summary").click();
+  await expect(page.getByText("Земля героев",{exact:true})).toBeVisible();
   await page.getByText("Снаряжение вождя",{exact:true}).click();
   await expect(coat.getByText("Легендарное",{exact:true})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);

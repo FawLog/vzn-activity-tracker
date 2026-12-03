@@ -1,6 +1,7 @@
 import {useState} from "react";
 import {Shield} from "lucide-react";
 import {fireCrystalIconUrl} from "./FurnaceLevel";
+import {ArenaDefense, DossierBoards, DossierRankHighlights} from "./PlayerDossier";
 import {formatTimestamp} from "../lib/format";
 import {getLocale, t} from "../lib/i18n";
 import {dailyGameTrend, type GameMetric} from "../lib/player-profile";
@@ -76,6 +77,9 @@ function ChiefGearTile({item}: {item: ChiefGearItem}) {
       {item.star !== null && <span aria-label={t("Stars: {value}",{value:item.star})}>★{item.star}</span>}
     </span>}
     {item.strength_level !== null && <small className="player-gear-upgrade">{t("Upgrade +{value}",{value:item.strength_level})}</small>}
+    {item.combat !== undefined && <small className="player-gear-upgrade">{t("Gear combat: {value}",{value:item.combat.toLocaleString(getLocale())})}</small>}
+    {item.score !== undefined && <small className="player-gear-upgrade">{t("Gear score: {value}",{value:item.score.toLocaleString(getLocale())})}</small>}
+    {!!item.gems?.length && <small className="player-gear-upgrade">{t("Charm IDs: {value}",{value:item.gems.map(g=>g.id).join(", ")})}</small>}
   </li>;
 }
 
@@ -85,11 +89,6 @@ export function PlayerGameDetails({details}: {details?: GameDetails | null}) {
     {key:"lancer", label:t("Lancers")},
     {key:"marksman", label:t("Marksmen")},
   ] as const;
-  const ranks = [
-    {value:details?.ranks.power_rank, label:t("Power")},
-    {value:details?.ranks.kills_rank, label:t("Kills")},
-    {value:details?.ranks.furnace_rank, label:t("Furnace")},
-  ];
   const items = (details?.chief_gear?.items ?? []).slice().sort((a,b) => {
     const order = (item: ChiefGearItem) => item.slot ? gearSlotOrder.indexOf(item.slot) : -1;
     const ai = order(a), bi = order(b);
@@ -102,10 +101,8 @@ export function PlayerGameDetails({details}: {details?: GameDetails | null}) {
     </div></div>
     {!details ? <p>{t("No additional game data is available yet.")}</p> : <>
       {stale && <p>{t("This snapshot is more than 48 hours old.")}</p>}
-      <section>
-        <h3>{t("State rankings")}</h3>
-        <dl>{ranks.map(({value,label}) => <div key={label}><dt>{label}</dt><dd>{value ? "#" + value : "—"}</dd></div>)}</dl>
-      </section>
+      <DossierRankHighlights details={details}/>
+      <ArenaDefense heroes={details.arena_heroes}/>
       <section>
         <h3>{t("Expedition Arena defense troops")}</h3>
         <p>{t("Observed troop levels, not the player's full army.")}{details.troops_checked_at && " · " + formatTimestamp(details.troops_checked_at)}</p>
@@ -127,6 +124,7 @@ export function PlayerGameDetails({details}: {details?: GameDetails | null}) {
             {items.map((item, index) => <ChiefGearTile key={(item.slot ?? item.name) + ":" + index} item={item}/>)}
           </ul> : <p>{t("No chief gear data is available.")}</p>}
       </details>
+      <DossierBoards details={details}/>
     </>}
   </section>;
 }

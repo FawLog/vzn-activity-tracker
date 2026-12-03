@@ -1,0 +1,523 @@
+{
+  "cell": 64,
+  "width": 768,
+  "height": 704,
+  "positions": {
+    "hero:ahmose": [
+      0,
+      0
+    ],
+    "widget:ahmose": [
+      64,
+      0
+    ],
+    "hero:aiden": [
+      128,
+      0
+    ],
+    "widget:aiden": [
+      192,
+      0
+    ],
+    "hero:aisling": [
+      256,
+      0
+    ],
+    "widget:aisling": [
+      320,
+      0
+    ],
+    "hero:alonso": [
+      384,
+      0
+    ],
+    "widget:alonso": [
+      448,
+      0
+    ],
+    "hero:bahiti": [
+      512,
+      0
+    ],
+    "hero:bertha": [
+      576,
+      0
+    ],
+    "widget:bertha": [
+      640,
+      0
+    ],
+    "hero:blanchette": [
+      704,
+      0
+    ],
+    "widget:blanchette": [
+      0,
+      64
+    ],
+    "hero:bradley": [
+      64,
+      64
+    ],
+    "widget:bradley": [
+      128,
+      64
+    ],
+    "hero:cara": [
+      192,
+      64
+    ],
+    "widget:cara": [
+      256,
+      64
+    ],
+    "hero:charlie": [
+      320,
+      64
+    ],
+    "hero:cloris": [
+      384,
+      64
+    ],
+    "hero:dominic": [
+      448,
+      64
+    ],
+    "widget:dominic": [
+      512,
+      64
+    ],
+    "hero:edith": [
+      576,
+      64
+    ],
+    "widget:edith": [
+      640,
+      64
+    ],
+    "hero:eleanor": [
+      704,
+      64
+    ],
+    "widget:eleanor": [
+      0,
+      128
+    ],
+    "hero:eleonora": [
+      64,
+      128
+    ],
+    "widget:eleonora": [
+      128,
+      128
+    ],
+    "hero:elif": [
+      192,
+      128
+    ],
+    "widget:elif": [
+      256,
+      128
+    ],
+    "hero:estrella": [
+      320,
+      128
+    ],
+    "widget:estrella": [
+      384,
+      128
+    ],
+    "hero:eugene": [
+      448,
+      128
+    ],
+    "hero:flint": [
+      512,
+      128
+    ],
+    "widget:flint": [
+      576,
+      128
+    ],
+    "hero:flora": [
+      640,
+      128
+    ],
+    "widget:flora": [
+      704,
+      128
+    ],
+    "hero:fred": [
+      0,
+      192
+    ],
+    "widget:fred": [
+      64,
+      192
+    ],
+    "hero:freya": [
+      128,
+      192
+    ],
+    "widget:freya": [
+      192,
+      192
+    ],
+    "hero:gatot": [
+      256,
+      192
+    ],
+    "widget:gatot": [
+      320,
+      192
+    ],
+    "hero:gina": [
+      384,
+      192
+    ],
+    "hero:gisela": [
+      448,
+      192
+    ],
+    "widget:gisela": [
+      512,
+      192
+    ],
+    "hero:gordon": [
+      576,
+      192
+    ],
+    "widget:gordon": [
+      640,
+      192
+    ],
+    "hero:greg": [
+      704,
+      192
+    ],
+    "widget:greg": [
+      0,
+      256
+    ],
+    "hero:gregory": [
+      64,
+      256
+    ],
+    "widget:gregory": [
+      128,
+      256
+    ],
+    "hero:gwen": [
+      192,
+      256
+    ],
+    "widget:gwen": [
+      256,
+      256
+    ],
+    "hero:hank": [
+      320,
+      256
+    ],
+    "widget:hank": [
+      384,
+      256
+    ],
+    "hero:hector": [
+      448,
+      256
+    ],
+    "widget:hector": [
+      512,
+      256
+    ],
+    "hero:hendrik": [
+      576,
+      256
+    ],
+    "widget:hendrik": [
+      640,
+      256
+    ],
+    "hero:hervor": [
+      704,
+      256
+    ],
+    "widget:hervor": [
+      0,
+      320
+    ],
+    "hero:jasser": [
+      64,
+      320
+    ],
+    "hero:jeronimo": [
+      128,
+      320
+    ],
+    "widget:jeronimo": [
+      192,
+      320
+    ],
+    "hero:jessie": [
+      256,
+      320
+    ],
+    "hero:karol": [
+      320,
+      320
+    ],
+    "widget:karol": [
+      384,
+      320
+    ],
+    "hero:ligeia": [
+      448,
+      320
+    ],
+    "widget:ligeia": [
+      512,
+      320
+    ],
+    "hero:lingxue": [
+      576,
+      320
+    ],
+    "hero:lloyd": [
+      640,
+      320
+    ],
+    "widget:lloyd": [
+      704,
+      320
+    ],
+    "hero:logan": [
+      0,
+      384
+    ],
+    "widget:logan": [
+      64,
+      384
+    ],
+    "hero:lumakbokan": [
+      128,
+      384
+    ],
+    "hero:lynn": [
+      192,
+      384
+    ],
+    "widget:lynn": [
+      256,
+      384
+    ],
+    "hero:magnus": [
+      320,
+      384
+    ],
+    "widget:magnus": [
+      384,
+      384
+    ],
+    "hero:mia": [
+      448,
+      384
+    ],
+    "widget:mia": [
+      512,
+      384
+    ],
+    "hero:molly": [
+      576,
+      384
+    ],
+    "widget:molly": [
+      640,
+      384
+    ],
+    "hero:natalia": [
+      704,
+      384
+    ],
+    "widget:natalia": [
+      0,
+      448
+    ],
+    "hero:norah": [
+      64,
+      448
+    ],
+    "widget:norah": [
+      128,
+      448
+    ],
+    "hero:patrick": [
+      192,
+      448
+    ],
+    "hero:philly": [
+      256,
+      448
+    ],
+    "widget:philly": [
+      320,
+      448
+    ],
+    "hero:reina": [
+      384,
+      448
+    ],
+    "widget:reina": [
+      448,
+      448
+    ],
+    "hero:renee": [
+      512,
+      448
+    ],
+    "widget:renee": [
+      576,
+      448
+    ],
+    "hero:rufus": [
+      640,
+      448
+    ],
+    "widget:rufus": [
+      704,
+      448
+    ],
+    "hero:seigel": [
+      0,
+      512
+    ],
+    "widget:seigel": [
+      64,
+      512
+    ],
+    "hero:seoyoon": [
+      128,
+      512
+    ],
+    "hero:sergey": [
+      192,
+      512
+    ],
+    "hero:smith": [
+      256,
+      512
+    ],
+    "hero:sonya": [
+      320,
+      512
+    ],
+    "widget:sonya": [
+      384,
+      512
+    ],
+    "hero:ursar": [
+      448,
+      512
+    ],
+    "widget:ursar": [
+      512,
+      512
+    ],
+    "hero:viveca": [
+      576,
+      512
+    ],
+    "widget:viveca": [
+      640,
+      512
+    ],
+    "hero:vulcanus": [
+      704,
+      512
+    ],
+    "widget:vulcanus": [
+      0,
+      576
+    ],
+    "hero:wayne": [
+      64,
+      576
+    ],
+    "widget:wayne": [
+      128,
+      576
+    ],
+    "hero:wuming": [
+      192,
+      576
+    ],
+    "widget:wuming": [
+      256,
+      576
+    ],
+    "hero:xura": [
+      320,
+      576
+    ],
+    "widget:xura": [
+      384,
+      576
+    ],
+    "hero:zinman": [
+      448,
+      576
+    ],
+    "widget:zinman": [
+      512,
+      576
+    ],
+    "gear:goggles:infantry": [
+      576,
+      576
+    ],
+    "gear:goggles:lancer": [
+      640,
+      576
+    ],
+    "gear:goggles:marksman": [
+      704,
+      576
+    ],
+    "gear:gloves:infantry": [
+      0,
+      640
+    ],
+    "gear:gloves:lancer": [
+      64,
+      640
+    ],
+    "gear:gloves:marksman": [
+      128,
+      640
+    ],
+    "gear:belt:infantry": [
+      192,
+      640
+    ],
+    "gear:belt:lancer": [
+      256,
+      640
+    ],
+    "gear:belt:marksman": [
+      320,
+      640
+    ],
+    "gear:boots:infantry": [
+      384,
+      640
+    ],
+    "gear:boots:lancer": [
+      448,
+      640
+    ],
+    "gear:boots:marksman": [
+      512,
+      640
+    ]
+  }
+}

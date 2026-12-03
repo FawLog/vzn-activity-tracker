@@ -166,8 +166,12 @@ class WhiteoutStatsClient:
         return self._get("/usage")
 
     def fetch_player_details(self, fids: list[str]) -> ProviderResponse:
-        query = urlencode({"ids": ",".join(fids), "include": "base,ranks,chief_gear,troops", "max_age": "43200"})
+        query = urlencode({"ids": ",".join(fids), "include": "base,heroes,ranks,chief_gear,troops", "max_age": "43200"})
         return self._get(f"/players?{query}")
+
+    def fetch_state_boards(self, state_id: str) -> ProviderResponse:
+        return self._get(f"/states/{quote(state_id, safe='')}/ranks?limit=100")
+
 
 
 @dataclass(frozen=True)
@@ -898,8 +902,10 @@ class WhiteoutStatsScheduler:
 
     async def _run(self) -> None:
         from .player_game_details import sync_due
+        from .state_player_boards import sync_due_state_boards
 
         details_pause_until = None
+        client = WhiteoutStatsClient(self._settings)
         while True:
             for group_id, alliance_id in due_alliances(self._database_path):
                 await asyncio.to_thread(sync_alliance, self._database_path, self._settings, group_id, alliance_id, trigger_type="scheduled")
@@ -907,6 +913,8 @@ class WhiteoutStatsScheduler:
                 await asyncio.to_thread(state_calendar.sync_state, self._database_path, WhiteoutStatsClient(self._settings), state_id)
             if details_pause_until is None or _now() >= details_pause_until:
                 details_pause_until = await asyncio.to_thread(
-                    sync_due, self._database_path, WhiteoutStatsClient(self._settings)
+                    sync_due, self._database_path, client
                 )
+                if details_pause_until is None:
+                    details_pause_until = await asyncio.to_thread(sync_due_state_boards, self._database_path, client)
             await asyncio.sleep(60)

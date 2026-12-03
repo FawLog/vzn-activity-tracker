@@ -180,7 +180,12 @@
   border:1px solid var(--line); border-radius:12px;
   background:linear-gradient(145deg,var(--surface-hover),var(--surface));
 }
-.player-troop-frame .troop-portrait { display:block; width:84%; height:86%; overflow:hidden; }
+/* The atlas viewport must follow the sprite aspect ratio; letterboxing
+   the whole atlas in a square SVG would expose adjacent portraits. */
+.player-troop-frame .troop-portrait {
+  position:absolute; inset-block-start:4%; inset-inline-start:50%; transform:translateX(-50%);
+  display:block; height:92%; width:auto; aspect-ratio:64 / 79; overflow:hidden;
+}
 .player-troop-fc { position:absolute; inset-block-start:2px; inset-inline-end:2px; object-fit:contain; }
 .player-troop-tier {
   position:absolute; inset-block-end:3px; inset-inline-start:50%; transform:translateX(-50%);

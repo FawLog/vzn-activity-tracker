@@ -542,6 +542,11 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(troopFrames).toHaveCount(3);
   await expect(troopFrames.first()).toHaveCSS("aspect-ratio","1 / 1");
   await expect(troopFrames.first()).toHaveCSS("border-radius","12px");
+  await expect(portraits.first()).toHaveAttribute("preserveAspectRatio","none");
+  await expect.poll(async () => portraits.first().evaluate(portrait => {
+    const {width,height} = portrait.getBoundingClientRect();
+    return Math.abs(width / height - 64 / 79);
+  })).toBeLessThan(0.01);
   await expect(troopFrames.first().getByRole("img",{name:"FC5",exact:true})).toHaveCSS("position","absolute");
   await expect(troopFrames.first().locator(".player-troop-tier")).toHaveText("T11");
   await expect(troopFrames.nth(2).locator(".player-troop-fc")).toHaveCount(0);

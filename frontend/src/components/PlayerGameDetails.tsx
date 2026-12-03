@@ -116,7 +116,7 @@ export function PlayerGameDetails({details, refresh}: {details?: GameDetails | n
             return [<div key={key} className="player-troop-card">
               <dt>{label}</dt>
               <dd className="player-troop-frame">
-                {viewBox && <svg className="troop-portrait" viewBox={viewBox} width={64} height={79} aria-hidden="true">
+                {viewBox && <svg className="troop-portrait" viewBox={viewBox} preserveAspectRatio="none" width={64} height={79} aria-hidden="true">
                   <image href={troopPortraits} width={768} height={237}/>
                 </svg>}
                 {fc && <img className="player-troop-fc" src={fc} alt={"FC" + troop.fire_crystal_level}

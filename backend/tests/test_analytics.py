@@ -370,6 +370,14 @@ def test_personal_overall_coverage_uses_event_date_home_and_saved_evidence(authe
     r=players["returner"]["overall_coverage"]
     assert (r["expected"],r["resolved"],r["outside"],r["unresolved_home"],r["unverified_evidence"])==(2,2,1,1,1)
     assert r["last_activity"]=="2026-01-25"
+    cells=[e["personal_activity"]["returner"] for e in report["events"]]
+    assert [v["home"] for v in cells]==["primary","outside","unresolved","primary"]
+    assert [v["outcome"] for v in cells]==["positive","unknown","positive","positive"]
+    assert cells[1]["recorded"] is False
+    assert cells[2]["registration"]=="positive"
+    assert players["returner"]["current_home_since"]=="2026-01-20"
+    assert players["missing"]["current_home_since"]=="2026-01-01"
+    assert report["events"][0]["personal_activity"]["missing"]=={"home":"primary","outcome":"unknown","recorded":False,"registration":"unknown","partial_battle":False}
     l=players["late"]["overall_coverage"]
     assert (l["expected"],l["resolved"],l["unresolved_home"],l["unverified_evidence"],l["unobserved"])==(1,1,3,1,0)
     assert players["late"]["metrics"]["alliance_championship"]["registration"]["positive"]==2

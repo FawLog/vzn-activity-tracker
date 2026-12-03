@@ -95,3 +95,34 @@
   .rankings-theme .rankings-table-scroll .roster-avatar { width:28px; height:28px; flex-basis:28px; border-radius:8px; }
   .rankings-theme .rankings-table-scroll .roster-player { gap:6px; font-size:12px; }
 }
+
+.rankings-theme .ranking-evidence-filter{display:grid;gap:6px;margin:10px 0;max-width:300px}
+.rankings-theme .ranking-evidence-filter select{min-height:44px}
+.rankings-theme .ranking-mobile-summary{display:none}
+.rankings-theme .rankings-panel--overall tr[data-evidence=provisional]:not(:first-child):not(tr[data-evidence=provisional]+tr),.rankings-theme .rankings-panel--overall tr[data-evidence=none]:not(:first-child):not(tr[data-evidence=none]+tr){border-top:2px solid var(--line)}
+@media(max-width:620px){
+ .rankings-theme .rankings-panel--overall table{min-width:0;width:100%;display:block}
+ .rankings-theme .rankings-panel--overall thead{display:none}
+ .rankings-theme .rankings-panel--overall tbody,.rankings-theme .rankings-panel--overall tr{display:block;width:100%}
+ .rankings-theme .rankings-panel--overall td{display:none}
+ .rankings-theme .rankings-panel--overall td:first-child,.rankings-theme .rankings-panel--overall td.ranking-score-cell{display:block;position:static;width:100%;min-width:0;max-width:none;border-right:0;padding:10px 12px}
+ .rankings-theme .ranking-mobile-summary{display:grid;gap:5px;margin-top:8px;color:var(--text-soft);font-size:12px}
+ .rankings-theme .rankings-panel--overall .rankings-scroll-hint{display:none}
+}
+
+.rankings-theme .ranking-mobile-sort{display:none}
+@media(max-width:620px){.rankings-theme .ranking-mobile-sort{display:block;margin:10px 0}.rankings-theme .ranking-mobile-sort label{display:grid;gap:6px}.rankings-theme .ranking-mobile-sort select{min-height:44px;width:100%}}
+
+.rankings-theme .ranking-group-heading{font-size:11px;color:var(--muted);font-weight:650;padding:4px 0 6px;white-space:normal}
+.rankings-theme .ranking-group-start td{border-top:2px solid var(--line)}
+@media(max-width:620px){
+ .rankings-theme .rankings-panel--metric table{min-width:0;width:100%;display:block}
+ .rankings-theme .rankings-panel--metric thead{display:none}
+ .rankings-theme .rankings-panel--metric tbody,.rankings-theme .rankings-panel--metric tr{display:block;width:100%}
+ .rankings-theme .rankings-panel--metric td{display:none}
+ .rankings-theme .rankings-panel--metric td:nth-child(2){display:block;position:static;width:100%;min-width:0;max-width:none;height:auto;border-right:0;padding:12px}
+ .rankings-theme .rankings-panel--metric .rankings-scroll-hint{display:none}
+ .rankings-theme .metric-mobile-summary strong{font-size:15px;color:var(--text)}
+ .rankings-theme .rankings-panel--overall td.ranking-score-cell{height:auto}
+ .rankings-theme .rankings-panel--overall td:first-child{height:auto}
+}

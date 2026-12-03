@@ -347,7 +347,8 @@ def record_overall_coverage(coverage, event, home_sets, entries, completed, fina
     """
     kind=event["event_type"]
     if kind not in ACTIVITY_TYPES:
-        return
+        return {}
+    personal={}
     primary=event["alliance_id"]
     day=event["occurred_on"]
     by_fid={e["fid"]:e for e in entries}
@@ -355,6 +356,16 @@ def record_overall_coverage(coverage, event, home_sets, entries, completed, fina
         entry=by_fid.get(fid)
         home,_,_=managed_event_home(kind,primary,home_sets.get(fid,set()),completed.get(fid),
                                      finalized,False,False)
+        cell=activity_cell(entry) if entry is not None else "unknown"
+        registration_outcome=(
+            cell if kind=="alliance_championship" and cell in OUTCOMES
+            else entry.get("cycle_registration","unknown") if entry is not None and kind in ("foundry","canyon")
+            else None
+        )
+        personal[fid]={"home":"unresolved" if home is None else "primary" if home==primary else "outside",
+                       "outcome":cell,"recorded":entry is not None,
+                       "registration":registration_outcome,
+                       "partial_battle":kind in ("foundry","canyon") and (not battle_complete or (entry is not None and legion_conflict(entry)))}
         if home is None:
             c["unresolved_home"]+=1
             if entry is not None:
@@ -382,6 +393,7 @@ def record_overall_coverage(coverage, event, home_sets, entries, completed, fina
                     for s in entry["sessions"]))
             if active and (c["last_activity"] is None or day>c["last_activity"]):
                 c["last_activity"]=day
+    return personal
 
 
 def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, managed=False):
@@ -523,9 +535,8 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
                     contribution_points[e["fid"]] = str(sum(values))
         battle_complete=bool(finalized and {s["session_key"] for s in ss}=={"legion_1","legion_2"}
                              and all(s["registration_complete"] and s["results_complete"] for s in ss))
-        if managed:
-            record_overall_coverage(overall_coverage,event,home_sets,entries,completed[event["id"]],
-                                    finalized,contribution_points,battle_complete)
+        personal=record_overall_coverage(overall_coverage,event,home_sets,entries,completed[event["id"]],
+                                    finalized,contribution_points,battle_complete) if managed else {}
         chat={}
         if managed and fid is None and kind in ACTIVITY_TYPES:
             eligible=primary_event_fids(event,entries,home_sets,completed[event["id"]],finalized)
@@ -552,14 +563,17 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
             "evidence":[{k:s[k] for k in ("session_key","host_alliance_id","roster_complete","registration_complete","attendance_complete","results_complete")} for s in ss],
             **({"participation":participation_summary(event,entries,home_sets,completed[event["id"]],finalized,ss)}
                if managed and kind in ("bear_trap","foundry","canyon") else {}),
-            "metrics":aggregate(entries,kind), "activity_cells": {e["fid"]: activity_cell(e) for e in entries}})
+            "metrics":aggregate(entries,kind), "activity_cells": {e["fid"]: activity_cell(e) for e in entries},
+            **({"personal_activity":personal} if managed and kind in ACTIVITY_TYPES else {})})
     players=[]
     for f in sorted(included,key=lambda f:((profiles[f]["nickname"] or f).casefold(),f)):
         history=histories[f]
         by_kind=defaultdict(list)
         for entry in history:
             by_kind[entry["event_type"]].append(entry)
-        players.append({**profiles[f],"metrics":{k:aggregate(by_kind[k],k) for k in TYPES},
+        open_homes=[h for h in home_history[f] if h["ended_observed_at"] is None]
+        current_home_since=(open_homes[0]["effective_observed_at"][:10] if len(open_homes)==1 and open_homes[0]["alliance_id"]==alliance_id and profiles[f]["group_status"]=="active" and profiles[f]["primary_alliance_id"]==alliance_id else None)
+        players.append({**profiles[f],**({"current_home_since":current_home_since} if managed else {}),"metrics":{k:aggregate(by_kind[k],k) for k in TYPES},
                         **({"overall_coverage":overall_coverage[f]} if f in overall_coverage else {}),
                         **({"history":history} if fid is not None else {})})
     chat_overall={"chat_overall":{"members":len(chat_current),"active_participants":len(chat_active),

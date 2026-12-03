@@ -8,7 +8,7 @@ export const options:Record<Category,RankingOption[]>={
  attendance:[{key:"bear",label:"Bear Hunt cycles",event:"bear_trap",count:"attendance"},{key:"champ",label:"Championship registration",event:"alliance_championship",count:"registration"},{key:"foundry",label:"Foundry attendance",event:"foundry",count:"attendance"},{key:"foundry_registration",label:"Foundry registration",event:"foundry",count:"registration"},{key:"canyon",label:"Canyon attendance",event:"canyon",count:"attendance"},{key:"canyon_registration",label:"Canyon registration",event:"canyon",count:"registration"}],
  reliability:[{key:"foundry",label:"Foundry registered legions",event:"foundry",count:"reliability"},{key:"canyon",label:"Canyon registered legions",event:"canyon",count:"reliability"}]
 };
-export type RankRow={player:ActivityPlayer;metrics:Metrics;samples?:Samples;counts?:Counts;missing:number;complete:boolean;value:string|number|null;rank:number|null;registered:number|null};
+export type RankRow={player:ActivityPlayer;metrics:Metrics;samples?:Samples;counts?:Counts;missing:number;expected:number|null;observedEligible:number|null;unverifiedRecorded:number;unresolved:number;complete:boolean;value:string|number|null;rank:number|null;registered:number|null};
 export type SortKey="rank"|"name"|"value"|"samples"|"positive"|"negative"|"unknown"|"excused"|"registered";
 export function compareValue(a:string|number|null,b:string|number|null):number{
  if(a===null)return b===null?0:1;if(b===null)return -1;
@@ -19,13 +19,17 @@ export function rankingRows(report:AnalyticsReport,option:RankingOption,measure:
  const events=report.events.filter(e=>e.event_type===option.event);
  const rows=report.players.map(player=>{
   const metrics=player.metrics[option.event],samples=option.metric?metrics[option.metric]:undefined,counts=option.count?metrics[option.count]:undefined;
-  const missing=Math.max(0,events.length-metrics.observed_events);
+  const personal=events.map(e=>e.personal_activity?.[player.fid]);
+  const personalAvailable=personal.every(v=>v!==undefined)&&events.length>0;
+  const expected=personal.filter(v=>v?.home==="primary");
+  const unresolved=personal.filter(v=>v?.home==="unresolved").length;
+  const missing=personalAvailable?expected.filter(v=>!v?.recorded).length:Math.max(0,events.length-metrics.observed_events);
   // Absence of a historical record is not evidence of eligibility or absence.
   // Keep partial rates visible, but never give them an ordinal leaderboard rank.
-  const fullyObserved=missing===0&&events.every(e=>e.session_count>0);
-  const complete=!!counts&&fullyObserved&&counts.unknown===0&&counts.known>0&&(option.event==="foundry"?events.every(e=>e.foundry_review_complete!==false):(option.event==="bear_trap"||option.event==="alliance_championship"||option.count==="attendance"||metrics.observed_sessions===events.reduce((n,e)=>n+e.session_count,0)))&&(option.count!=="reliability"||metrics.registration?.unknown===0);
+  const fullyObserved=personalAvailable?missing===0&&unresolved===0&&expected.length>0&&expected.every(v=>v?.recorded&&!v.partial_battle)&&events.every((e,i)=>personal[i]?.home==="outside"||e.session_count>0):missing===0&&events.every(e=>e.session_count>0);
+  const complete=!!counts&&fullyObserved&&counts.unknown===0&&counts.known>0&&(personalAvailable|| (option.event==="foundry"?events.every(e=>e.foundry_review_complete!==false):(option.event==="bear_trap"||option.event==="alliance_championship"||option.count==="attendance"||metrics.observed_sessions===events.reduce((n,e)=>n+e.session_count,0))))&&(option.count!=="reliability"||metrics.registration?.unknown===0);
   const value=option.metric?(samples?.[measure]??null):(counts?.rate??null);
-  return {player,metrics,samples,counts,missing,complete,value,rank:null,registered:option.count==="reliability"?(option.event==="foundry"?(metrics.reliability?.known??0)+(metrics.reliability?.unknown??0)+(metrics.reliability?.excused??0):(metrics.registration?.positive??0)):null} as RankRow;
+  return {player,metrics,samples,counts,missing,expected:personalAvailable?expected.length:null,observedEligible:personalAvailable?expected.filter(v=>v?.recorded).length:null,unverifiedRecorded:personal.filter(v=>v?.home==="unresolved"&&v.recorded).length,unresolved,complete,value,rank:null,registered:option.count==="reliability"?((metrics.reliability?.known??0)+(metrics.reliability?.unknown??0)+(metrics.reliability?.excused??0)):null} as RankRow;
  });
  const eligible=rows.filter(r=>r.value!==null&&(option.metric?!!r.samples?.samples:r.complete)).sort((a,b)=>compareValue(b.value,a.value)||a.player.fid.localeCompare(b.player.fid));
  let rank=0;eligible.forEach((r,i)=>{if(i===0||compareValue(r.value,eligible[i-1].value)!==0)rank=i+1;r.rank=rank});

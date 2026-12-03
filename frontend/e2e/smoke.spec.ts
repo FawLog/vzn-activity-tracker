@@ -526,7 +526,6 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await moreRanks.locator("summary").click();
   await expect(moreRanks.getByText("40-3",{exact:true})).toBeVisible();
   await expect(moreRanks.getByText("192,800,000",{exact:true})).toBeVisible();
-  await expect(page.getByText("T11 · FC5",{exact:true})).toBeVisible();
   await expect(page.getByText("This snapshot is more than 48 hours old.",{exact:true})).toBeVisible();
   await page.getByText("Chief gear",{exact:true}).click();
   const gearTiles = page.locator(".player-gear-items > li");

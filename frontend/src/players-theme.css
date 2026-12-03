@@ -141,3 +141,32 @@
   .player-dialog-theme .quick-view-identity .profile-avatar { width:56px; height:56px; flex-basis:56px; }
   .player-dialog-theme .quick-view-identity h3 { font-size:20px; }
 }
+
+.player-profile-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); max-width:32rem; margin-top:18px; border-bottom:1px solid var(--line); }
+.player-profile-tabs button { border:0; border-bottom:2px solid transparent; background:transparent; color:var(--muted); min-height:44px; padding:8px 4px; font:inherit; font-weight:600; cursor:pointer; }
+.player-profile-tabs button[aria-selected="true"] { border-color:var(--cyan); color:var(--text); }
+.player-profile-panel { min-width:0; margin-top:16px; }
+.player-profile-panel .profile-layout { margin-top:0; }
+.profile-reset-period { justify-self:start; }
+.profile-snapshot-list,.player-game-chart,.player-extra-game > :is(p,section,details) { padding:12px var(--panel-inset); }
+.profile-snapshot-list .history-list { margin-top:12px; }
+.player-profile :is(.profile-snapshot-list,.player-extra-game details) > summary { cursor:pointer; font-weight:600; }
+.player-game-chart-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.player-game-chart-controls label { display:grid; gap:5px; font-size:13px; color:var(--muted); }
+.player-game-chart-controls select { width:100%; min-width:0; }
+.player-game-chart svg { display:block; width:100%; height:auto; margin:14px 0 2px; overflow:visible; color:var(--cyan); }
+.player-game-chart svg path { fill:none; vector-effect:non-scaling-stroke; }
+.player-game-chart svg circle { fill:currentColor; }
+.player-game-chart-grid { stroke:var(--line); }
+.player-game-chart-line { stroke:currentColor; stroke-width:2px; }
+.player-game-chart-axis { display:flex; justify-content:space-between; color:var(--muted); font-size:11px; }
+.player-extra-game > :is(section,details) { border-top:1px solid var(--line); }
+.player-extra-game h3 { margin:0; font-size:14px; }
+.player-extra-game p { color:var(--muted); font-size:13px; }
+.player-extra-game dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0 0; }
+.player-extra-game dt { overflow-wrap:anywhere; color:var(--muted); font-size:12px; }
+.player-extra-game dd { margin:4px 0 0; font-weight:650; }
+.player-gear-items { list-style:none; padding:0; margin:8px 0 0; }
+.player-gear-items li { display:grid; gap:4px; padding:8px 0; overflow-wrap:anywhere; }
+.player-gear-items li + li { border-top:1px solid var(--line); }
+.player-gear-items span { font-size:12px; color:var(--muted); }

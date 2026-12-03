@@ -1,6 +1,6 @@
 """Safe, SQLite-backed WhiteoutStats roster synchronisation.
 
-Only free alliance and state endpoints are used here.  The service
+Only free alliance, state and player endpoints are used here.  The service
 stores small, typed observations instead of retaining provider JSON blobs.
 """
 
@@ -73,7 +73,7 @@ def _number(value: object) -> int | None:
         return None
     try:
         number = int(value)  # provider represents some ids/ranks as strings.
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return number if number >= 0 else None
 
@@ -161,6 +161,13 @@ class WhiteoutStatsClient:
 
     def fetch_info(self, state_id: str, tag: str) -> ProviderResponse:
         return self._request(state_id, tag, {"include": "info"})
+
+    def fetch_usage(self) -> ProviderResponse:
+        return self._get("/usage")
+
+    def fetch_player_details(self, fids: list[str]) -> ProviderResponse:
+        query = urlencode({"ids": ",".join(fids), "include": "base,ranks,chief_gear,troops", "max_age": "43200"})
+        return self._get(f"/players?{query}")
 
 
 @dataclass(frozen=True)
@@ -890,9 +897,16 @@ class WhiteoutStatsScheduler:
                 pass
 
     async def _run(self) -> None:
+        from .player_game_details import sync_due
+
+        details_pause_until = None
         while True:
             for group_id, alliance_id in due_alliances(self._database_path):
                 await asyncio.to_thread(sync_alliance, self._database_path, self._settings, group_id, alliance_id, trigger_type="scheduled")
             for state_id in state_calendar.due_states(self._database_path):
                 await asyncio.to_thread(state_calendar.sync_state, self._database_path, WhiteoutStatsClient(self._settings), state_id)
+            if details_pause_until is None or _now() >= details_pause_until:
+                details_pause_until = await asyncio.to_thread(
+                    sync_due, self._database_path, WhiteoutStatsClient(self._settings)
+                )
             await asyncio.sleep(60)

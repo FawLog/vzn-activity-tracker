@@ -1,0 +1,180 @@
+"""A bounded, read-through-free cache of extra WhiteoutStats player sections."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timedelta
+from typing import Any, Protocol
+
+from ..database import connection, transaction
+from .whiteoutstats import ProviderResponse, _now, _number, _parse_timestamp, _source_observed_at
+
+BATCH_SIZE = 10
+MINUTE_RESERVE = 20
+DAILY_RESERVE = 500
+TROOP_TYPES = ("infantry", "lancer", "marksman")
+
+
+class PlayerDetailsFetcher(Protocol):
+    def fetch_usage(self) -> ProviderResponse: ...
+    def fetch_player_details(self, fids: list[str]) -> ProviderResponse: ...
+
+
+# Use exactly the same eligibility for background collection and profile reads.
+_ELIGIBLE = """
+    SELECT pgp.player_fid FROM player_group_profiles pgp
+    JOIN alliances a ON a.id = pgp.primary_alliance_id AND a.group_id = pgp.group_id
+    JOIN alliance_groups g ON g.id = pgp.group_id
+    JOIN alliance_sync_settings s ON s.alliance_id = a.id
+    WHERE pgp.status = 'active' AND g.status = 'active'
+      AND a.status = 'active' AND a.alliance_type = 'primary'
+      AND s.sync_enabled = 1 AND s.whiteoutstats_alliance_id IS NOT NULL
+"""
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _items(value: Any) -> list:
+    return value if isinstance(value, list) else []
+
+
+def _text(value: Any) -> str | None:
+    return (value.strip()[:120] or None) if isinstance(value, str) else None
+
+
+def _timestamp(value: object) -> str | None:
+    parsed = _parse_timestamp(_source_observed_at(value))
+    return parsed.isoformat(timespec="microseconds") if parsed else None
+
+
+def _normalize(entry: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    observed = _timestamp(entry.get("cached_at"))
+    if entry.get("fresh") is not True or observed is None:
+        return None
+    player = _dict(entry.get("player"))
+
+    def field(name: str) -> Any:
+        return entry.get(name, player.get(name))
+
+    ranks = {}
+    for key in ("power_rank", "kills_rank", "furnace_rank"):
+        rank = _number(_dict(field("ranks")).get(key))
+        if rank:
+            ranks[key] = rank
+
+    troop_section = field("troops")
+    troop_source = _dict(troop_section).get("troops", troop_section)
+    troop_time = _timestamp(_dict(troop_section).get("troops_checked_at") or field("troops_checked_at"))
+    troops: dict[str, dict[str, int | None]] = {}
+    for item in map(_dict, _items(troop_source)):
+        troop_type = item.get("type")
+        tier, fc = _number(item.get("tier")), _number(item.get("fire_crystal_level"))
+        if troop_type not in TROOP_TYPES or tier is None or not 1 <= tier <= 12:
+            continue
+        candidate = {"tier": tier, "fire_crystal_level": fc if fc is not None and fc <= 10 else None}
+        previous = troops.get(troop_type)
+        if previous is None or (tier, candidate["fire_crystal_level"] or 0) > (previous["tier"], previous["fire_crystal_level"] or 0):
+            troops[troop_type] = candidate
+
+    gear_source = _dict(field("chief_gear"))
+    gear = None
+    if gear_source.get("hidden") is True:
+        gear = {"hidden": True, "items": []}
+    elif gear_source.get("hidden") is False and isinstance(gear_source.get("items"), list):
+        items = []
+        for item in map(_dict, gear_source["items"][:6]):
+            name = _text(item.get("name"))
+            if not name:
+                continue
+            items.append({
+                "name": name, "tier": _number(item.get("tier")), "star": _number(item.get("star")),
+                "strength_level": _number(item.get("strength_level")),
+            })
+        gear = {"hidden": False, "items": items}
+
+    if not ranks and not troops and not troop_time and gear is None:
+        return None
+    return observed, {"ranks": ranks, "troops": troops, "troops_checked_at": troop_time, "chief_gear": gear}
+
+
+def read_cached(database: sqlite3.Connection, group_id: str, fid: str) -> dict[str, Any] | None:
+    row = database.execute(
+        f"""SELECT source_observed_at, details_json FROM player_game_details
+            WHERE player_fid IN ({_ELIGIBLE} AND pgp.group_id = ? AND pgp.player_fid = ?)
+              AND details_json IS NOT NULL""",
+        (group_id, fid),
+    ).fetchone()
+    if not row:
+        return None
+    return {**json.loads(row["details_json"]), "source_observed_at": row["source_observed_at"]}
+
+
+def sync_due(database_path: str, client: PlayerDetailsFetcher, now: datetime | None = None) -> datetime | None:
+    """At most one small batch per scheduler tick; return an account-wide pause if throttled."""
+    now = now or _now()
+    with connection(database_path) as db:
+        due = [row[0] for row in db.execute(
+            f"""SELECT eligible.player_fid FROM (SELECT DISTINCT player_fid FROM ({_ELIGIBLE})) eligible
+                LEFT JOIN player_game_details d USING (player_fid)
+                WHERE (d.next_attempt_at IS NULL OR d.next_attempt_at <= ?)
+                  AND length(eligible.player_fid) BETWEEN 1 AND 20
+                  AND eligible.player_fid NOT GLOB '*[^0-9]*'
+                ORDER BY d.next_attempt_at, eligible.player_fid LIMIT ?""",
+            (now.isoformat(), BATCH_SIZE),
+        )]
+    if not due:
+        return None
+    try:
+        usage = client.fetch_usage()
+        if usage.status_code == 429:
+            return now + timedelta(seconds=max(60, usage.retry_after or 0))
+        if usage.status_code != 200 or usage.body.get("ok") is not True:
+            return now + timedelta(minutes=15)
+        remaining_minute = _number(_dict(usage.body.get("minute")).get("remaining"))
+        remaining_day = _number(_dict(usage.body.get("daily")).get("remaining"))
+        count = min(len(due), (remaining_minute or 0) - MINUTE_RESERVE, (remaining_day or 0) - DAILY_RESERVE)
+        if count <= 0:
+            return None
+        due = due[:count]
+        response = client.fetch_player_details(due)
+    except RuntimeError:
+        return now + timedelta(minutes=15)
+    if response.status_code == 429:
+        return now + timedelta(seconds=max(60, response.retry_after or 0))
+    if response.status_code != 200 or response.body.get("ok") is False:
+        return now + timedelta(minutes=15)
+
+    def indexed(name: str) -> dict[str, dict]:
+        result = {}
+        for item in map(_dict, _items(response.body.get(name))):
+            player = _dict(item.get("player"))
+            fid = str(item.get("chief_id") or item.get("fid") or player.get("chief_id") or player.get("fid") or "")
+            if fid in due:
+                result[fid] = item
+        return result
+
+    players, pending = indexed("players"), indexed("pending")
+    with transaction(database_path) as db:
+        for fid in due:
+            entry = players.get(fid, {})
+            clean = _normalize(entry)
+            retry = _number(entry.get("retry_after")) or _number(pending.get(fid, {}).get("retry_after"))
+            delay = 86_400 if clean else max(43_200, retry or 0, response.retry_after or 0)
+            next_attempt = (now + timedelta(seconds=min(delay, 604_800))).isoformat()
+            observed, details = (clean[0], json.dumps(clean[1])) if clean else (None, None)
+            db.execute(
+                """INSERT INTO player_game_details VALUES (?, ?, ?, ?)
+                   ON CONFLICT(player_fid) DO UPDATE SET next_attempt_at = excluded.next_attempt_at,
+                   source_observed_at = CASE WHEN player_game_details.source_observed_at IS NULL
+                     OR excluded.source_observed_at >= player_game_details.source_observed_at
+                     THEN COALESCE(excluded.source_observed_at, player_game_details.source_observed_at)
+                     ELSE player_game_details.source_observed_at END,
+                   details_json = CASE WHEN player_game_details.source_observed_at IS NULL
+                     OR excluded.source_observed_at >= player_game_details.source_observed_at
+                     THEN COALESCE(excluded.details_json, player_game_details.details_json)
+                     ELSE player_game_details.details_json END""",
+                (fid, observed, details, next_attempt),
+            )
+    return None

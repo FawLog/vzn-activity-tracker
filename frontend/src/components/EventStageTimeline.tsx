@@ -4,17 +4,17 @@ import {displayStageName} from "../lib/i18n/errors";
 import { useState } from "react";
 import {calendarEndLabel,type CalendarOccurrence} from "../lib/calendar";
 import { gameEventForCalendar } from "../lib/game-event-catalog";
-import { stagePlan } from "../lib/calendar-stages";
+import { stagePlan, stageForDate } from "../lib/calendar-stages";
 import { EventRewards, StageRewards } from "./EventRewards";
 import { sourceStageId } from "../lib/event-rewards";
 import { formatDate } from "../lib/format";
 
-export function EventStageTimeline({row}:{row:CalendarOccurrence}){
+export function EventStageTimeline({row,date}:{row:CalendarOccurrence;date?:string}){
   const reference=gameEventForCalendar(row.event_type);
   const text=(value:string)=>gameCatalogText(value,getLocale());
   const plan=stagePlan(row);
   const [selected,setSelected]=useState<string|null>(null);
-  const stage=plan.stages.find(s=>s.id===selected)??plan.stages[0];
+  const stage=plan.stages.find(s=>s.id===selected)??stageForDate(row,date,plan.stages);
   const runs=reference?.schedule?.runs??[];
   const stageData=reference?.details.days?.find(d=>String(d.day)===sourceStageId(row.event_type,row.phase,stage?.id??""));
   if(!reference||row.schedule_status==="cancelled"||(!reference.stages.length&&!reference.phases?.length&&runs.length<2))return null;

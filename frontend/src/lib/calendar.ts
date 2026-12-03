@@ -151,3 +151,36 @@ export function calendarEndLabel(value:string|null,precision:CalendarOccurrence[
   const display=calendarEndInput(value,precision);
   return display+(precision==="date"?" 24:00 UTC":" UTC");
 }
+
+export function validCalendarDay(value:unknown):value is string {
+  return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number(value.slice(0,4))>=2000&&Number(value.slice(0,4))<=2099&&Number.isFinite(Date.parse(value))&&utcDay(new Date(value+"T00:00Z"))===value;
+}
+export type AgendaSection={kind:"day";group:AgendaGroup;compact:boolean}|{kind:"week";start:string;end:string;groups:AgendaGroup[]};
+export function agendaSections(groups:AgendaGroup[],start:string):AgendaSection[]{
+  const sections:AgendaSection[]=[];
+  for(const group of groups){
+    const offset=Math.round((Date.parse(group.day)-Date.parse(start))/86400000);
+    if(offset<7){sections.push({kind:"day",group,compact:offset>=2});continue}
+    const from=addDays(start,Math.floor(offset/7)*7);
+    const existing=sections.find((s):s is Extract<AgendaSection,{kind:"week"}>=>s.kind==="week"&&s.start===from);
+    if(existing)existing.groups.push(group);else sections.push({kind:"week",start:from,end:addDays(from,6),groups:[group]});
+  }
+  return sections;
+}
+type TimingLabel="Starts in {time}"|"Ends in {time}"|"Scheduled for today"|"Upcoming schedule"|"Scheduled window ended"|"Scheduled now"|"Start passed · end unknown"|"Cancelled";
+export function scheduleTiming(row:CalendarOccurrence,now:Date):{kind:"upcoming"|"ongoing"|"ended"|"unknown"|"cancelled";label:TimingLabel;values?:Record<string,string>}{
+  if(row.schedule_status==="cancelled")return {kind:"cancelled",label:"Cancelled"};
+  const today=utcDay(now);
+  if(row.precision==="date"){
+    if(row.starts_at>today)return {kind:"upcoming",label:"Upcoming schedule"};
+    if(row.ends_at&&row.ends_at<=today)return {kind:"ended",label:"Scheduled window ended"};
+    if(row.starts_at===today||row.ends_at&&row.ends_at>today)return {kind:"unknown",label:"Scheduled for today"};
+    return {kind:"unknown",label:"Start passed · end unknown"};
+  }
+  const time=now.getTime(),start=Date.parse(row.starts_at),end=row.ends_at?Date.parse(row.ends_at):NaN;
+  const remaining=(ms:number)=>{const n=Math.max(1,Math.ceil(ms/60000)),f=new Intl.NumberFormat(getLocale(),{style:"unit",unitDisplay:"short",unit:n>=1440?"day":n>=60?"hour":"minute"});return f.format(n>=1440?Math.ceil(n/1440):n>=60?Math.ceil(n/60):n)};
+  if(time<start)return {kind:"upcoming",label:"Starts in {time}",values:{time:remaining(start-time)}};
+  if(Number.isFinite(end)&&time>=end)return {kind:"ended",label:"Scheduled window ended"};
+  if(Number.isFinite(end))return {kind:"ongoing",label:"Ends in {time}",values:{time:remaining(end-time)}};
+  return {kind:"unknown",label:"Start passed · end unknown"};
+}

@@ -531,7 +531,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(calendar.locator(".calendar-compact-nav")).toHaveCSS("border-radius","16px");
   await expect(calendar.getByRole("button",{name:"Add event",exact:true})).toHaveCSS("background-color","rgb(36, 95, 168)");
   await expect(page.getByRole("combobox",{name:"Current alliance",exact:true})).toHaveCount(0);
-  await expect(calendar.getByRole("button",{name:"Game event catalog",exact:true})).toHaveCount(0);
+  await expect(calendar.getByRole("button",{name:"Game event catalog",exact:true})).toBeVisible();
   await expect(calendar.getByLabel("Scope")).toHaveCount(0);
   await calendar.getByRole("button",{name:"More calendar options"}).click();
   await calendar.getByRole("button",{name:"State progression & forecast",exact:true}).click();
@@ -540,7 +540,6 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(forecastPanel.getByText("Reference: Whiteout Survival Data 0.11.0.",{exact:false})).toBeVisible();
   await forecastPanel.getByRole("button",{name:"Close forecast",exact:true}).click();
   await expect(forecastPanel).toHaveCount(0);
-  await calendar.getByRole("button",{name:"More calendar options"}).click();
   await calendar.getByRole("button",{name:"Game event catalog",exact:true}).click();
   const catalog=calendar.getByRole("region",{name:"Game event catalog"});
   await expect(catalog).toContainText("65 of 65 events");
@@ -575,19 +574,23 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(calendar.getByRole("button",{name:/Foundry Battle.*Cancelled/}).locator(".calendar-entry-status")).toHaveCSS("color","rgb(166, 166, 173)");
   await calendar.getByRole("button",{name:/Bear Trap.*Trap 1/}).click();
   await expect(calendar.getByRole("region",{name:"Schedule details"})).toContainText("Manual schedule");
-  await calendar.getByRole("button",{name:"Close details"}).click();
+  await expect(calendar.locator(".calendar-schedule")).toHaveCount(0);
+  await expect(calendar.getByRole("region",{name:"Event description"})).toBeVisible();
+  await expect(page).toHaveURL(/occurrence=calendar-bear/);
+  await calendar.getByRole("button",{name:"Back to calendar"}).click();
   for(const mode of ["Agenda","Week","Month"]){
     await calendar.getByRole("button",{name:mode,exact:true}).click();
     const schedule=calendar.getByRole("region",{name:mode+" schedule",exact:true});
     await expect(schedule).toBeVisible();
     await expect(schedule).toHaveCSS("background-color","rgb(29, 29, 29)");
     await expect(schedule).toHaveCSS("border-radius","16px");
+    if(mode==="Month"&&testInfo.project.name==="mobile-390")await schedule.locator(".calendar-mobile-day").filter({has:schedule.locator("small")}).first().click();
     const confirmedEntry=schedule.getByRole("button",{name:/Bear Trap.*Trap 1/}).first();
     await expect(confirmedEntry).toHaveCSS("border-radius","12px");
     await expect(confirmedEntry.locator(".calendar-entry-status")).toHaveText("Confirmed");
     await expect(confirmedEntry.locator(".calendar-entry-status")).toHaveCSS("color","rgb(81, 214, 138)");
     await expect(schedule.getByRole("button",{name:/SvS Preparation/}).first().locator(".calendar-entry-status")).toHaveCSS("color","rgb(242, 189, 102)");
-    if(mode!=="Agenda"){
+    if(mode!=="Agenda"&&testInfo.project.name!=="mobile-390"){
       await expect.poll(()=>schedule.locator(".calendar-days").evaluate(el=>el.clientWidth)).toBeGreaterThanOrEqual(1190);
       await expect.poll(()=>confirmedEntry.locator(".calendar-entry-copy").evaluate(el=>el.clientWidth)).toBeGreaterThanOrEqual(90);
       await expect(confirmedEntry.locator(".calendar-entry-status")).toHaveCSS("white-space","nowrap");
@@ -607,8 +610,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
       await expect(today.getByRole("button").first()).toContainText("Alliance Championship");
       await today.getByRole("button",{name:/Bear Trap.*Trap 2/}).click();
       await expect(calendar.getByRole("region",{name:"Schedule details"})).toContainText("00:30 UTC");
-      await calendar.getByRole("button",{name:"Close details",exact:true}).click();
+      await calendar.getByRole("button",{name:"Back to calendar",exact:true}).click();
       await expect(agenda.getByRole("button",{name:/Alliance Championship/})).toHaveCount(1);
+      await expect(agenda.getByRole("button",{name:/Lucky Wheel/})).toHaveCount(0);
+      await agenda.locator(".calendar-week-toggle").last().click();
       await expect(agenda.getByRole("button",{name:/Lucky Wheel/})).toHaveCount(1);
       await expect(agenda.getByRole("button",{name:/Past test/})).toHaveCount(0);
       await expect(agenda.getByRole("region",{name:"Tomorrow",exact:true})).toBeVisible();
@@ -624,8 +629,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.screenshot({path:testInfo.outputPath("calendar-redesign-"+mode.toLowerCase()+"-viewport.png")});
   }
   await calendar.getByRole("button",{name:"Next period"}).click();
+  if(testInfo.project.name==="mobile-390")await calendar.locator(".calendar-mobile-day").filter({has:calendar.locator("small")}).first().click();
   await expect(calendar.getByRole("button",{name:/Bear Trap.*Trap 1/})).toBeVisible();
   await calendar.getByRole("button",{name:"Today",exact:true}).click();
+  if(testInfo.project.name==="mobile-390"){await calendar.locator(".calendar-mobile-day").filter({has:calendar.locator("small")}).first().click();await calendar.getByRole("button",{name:"Week",exact:true}).click()}
   await expect(calendar.getByRole("button",{name:/Bear Trap.*Trap 1/})).toBeVisible();
   // A calendar workspace is exclusive, and cancelling a transition preserves its fields.
   await calendar.getByRole("button",{name:"Add event",exact:true}).click();
@@ -655,7 +662,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await calendar.getByRole("button",{name:/Bear Trap.*Trap 1/}).click();
   await expect(transitionEditor).toHaveCount(0);
   await expect(calendar.getByRole("region",{name:"Schedule details"})).toBeVisible();
-  await calendar.getByRole("button",{name:"Close details"}).click();
+  await calendar.getByRole("button",{name:"Back to calendar"}).click();
   await calendar.getByRole("button",{name:"Add event",exact:true}).click();
   await transitionEditor.getByRole("button",{name:"Advanced: single trap",exact:true}).click();
   await transitionEditor.getByRole("button",{name:"Advanced settings",exact:true}).click();
@@ -1288,7 +1295,6 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.getByRole("button",{name:"Open calendar",exact:true}).click();
   await expect(page).toHaveURL(/\/calendar$/);
-  await page.locator("main").getByRole("button",{name:"More calendar options",exact:true}).click();
   await page.locator("main").getByRole("button",{name:"Event history",exact:true}).click();
   await expect(page).toHaveURL(/\/events$/);
   const foundryEvent = page.getByRole("button", {name:"Foundry Battle",exact:true}).first();
@@ -2115,7 +2121,6 @@ test("portal language switches without discarding input and persists across logi
  await page.getByRole("button",{name:"Неделя",exact:true}).click();
  await expect(page.locator(".calendar-weekdays span")).toHaveText(["Пн","Вт","Ср","Чт","Пт","Сб","Вс"]);
  await page.screenshot({path:testInfo.outputPath("ru-calendar-viewport.png"),animations:"disabled"});
- await page.getByRole("button",{name:"Дополнительные параметры календаря",exact:true}).click();
  await page.getByRole("button",{name:"Каталог игровых событий",exact:true}).click();
  const catalog=page.getByRole("region",{name:"Каталог игровых событий"});
  await catalog.getByLabel("Найти игровое событие").fill("Усмирение зверей");

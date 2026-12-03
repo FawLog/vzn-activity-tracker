@@ -29,10 +29,17 @@ function initialize() {
     }
   });
 }
-export function navigate(target: string): void {
+export function navigate(target: string, state:Record<string,unknown>={}): void {
   initialize();
   if (current.path+current.search === target || restoring || !allowNavigation()) return;
-  window.history.pushState({[positionKey]:++position}, "", target);
+  window.history.pushState({...state,[positionKey]:++position}, "", target);
+  notify();
+}
+// Used only after a guarded in-page transition or a successful save.
+export function replaceCurrentLocation(target:string):void{
+  initialize();
+  if(restoring||current.path+current.search===target)return;
+  window.history.replaceState({...window.history.state,[positionKey]:position},"",target);
   notify();
 }
 export function useLocation(): { path: string; search: string } {

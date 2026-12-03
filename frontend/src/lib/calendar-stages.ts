@@ -63,3 +63,8 @@ export function eventDay(row:CalendarOccurrence,day:string):string|null{
   const index=(Date.parse(day+"T00:00Z")-start)/86400000+1;
   return total>1?"Day "+index+" of "+total:null;
 }
+
+export function stageForDate(row:CalendarOccurrence,date:string|undefined,stages=stagePlan(row).stages):CalendarStage|undefined{
+  if(!date)return stages[0];
+  return stages.find(stage=>occursOn({...row,starts_at:stage.start,ends_at:stage.end},date))??stages[0];
+}

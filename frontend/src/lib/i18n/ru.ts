@@ -97,6 +97,7 @@ export const ru = {
   "Most confirmed absences": "Больше всего подтверждённых отсутствий",
   "Known outcomes": "Известные исходы",
   "Unknown / unobserved": "Неизвестно / нет наблюдений",
+  "Calendar coverage categories": "Категории полноты учёта календаря",
   "Activity": "Активность",
   "Rankings": "Рейтинги",
   "Event history": "История событий",

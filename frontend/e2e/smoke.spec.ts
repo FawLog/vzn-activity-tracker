@@ -1124,7 +1124,18 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   });
   await page.route("https://gof-formal-avatar.akamaized.net/quick-view-test.png",route=>route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1sAAAAASUVORK5CYII=","base64")}));
   await page.route("**/api/v1/groups/*/players/screen-0",route=>route.fulfill({json:{fid:"screen-0",nickname:"Review Low",power:123456,avatar_url:"https://gof-formal-avatar.akamaized.net/quick-view-test.png"}}));
-  await page.route("**/api/v1/groups/*/players/screen-0/activity?*",route=>route.fulfill({json:{players:[],events:[]}}));
+  await page.route("**/api/v1/groups/*/players/screen-0/activity?*",route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const start=params.get("start")!,end=params.get("end")!;
+    const days=(Date.parse(end)-Date.parse(start))/86400000;
+    const blank={observed_events:0,observed_sessions:0};
+    const events=Array.from({length:days>=7?3:1},(_,i)=>{
+      const date=new Date(Date.parse(start)+i*86400000).toISOString().slice(0,10);
+      return {id:days>=7?"trend-"+i:"screen-event",occurred_on:date,event_type:"bear_trap",recorded_players:1,unknown_home_players:0,session_count:1,metrics:blank,activity_cells:{"screen-0":"negative"},personal_activity:{"screen-0":{home:"primary",outcome:"negative",recorded:true,registration:null,partial_battle:false}}};
+    });
+    const player={fid:"screen-0",nickname:"Review Low",group_status:"active",primary_alliance_id:"test",metrics:{bear_trap:blank,alliance_championship:blank,alliance_mobilization:blank,foundry:blank,canyon:blank},history:events.map(e=>({event_id:e.id,event_type:e.event_type,occurred_on:e.occurred_on,alliance_id:"test",alliance_name:"Test",home_alliance_id:"test",cycle_attendance:"negative",sessions:[]}))};
+    return route.fulfill({json:{start,end,players:[player],events}});
+  });
   await page.goto("/rankings");
   await expect(page.locator(".app-shell.rankings-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
   await expect(page.getByRole("button",{name:"Overall",exact:true})).toHaveAttribute("aria-pressed","true");
@@ -1204,6 +1215,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(quickView.getByText("Missing score dimensions",{exact:true})).toBeVisible();
   await expect(quickView.getByRole("heading",{name:"Game profile"})).toBeVisible();
   await expect(quickView.getByRole("heading",{name:"Event activity"})).toBeVisible();
+  await expect(quickView.getByRole("img",{name:"Weekly participation chart"})).toBeVisible();
+  await quickView.getByText("Weekly evidence details",{exact:true}).click();
+  await expect(quickView.locator(".trend-week-list")).toContainText("0.0%");
+  await expect(quickView.locator(".trend-week-list")).toContainText("Insufficient evidence");
   await expect(page).toHaveURL(/\/rankings$/);
   await page.screenshot({path:testInfo.outputPath("player-quick-view.png"),fullPage:true});
   await page.keyboard.press("Escape");
@@ -1216,8 +1231,21 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByLabel("Find player").clear();
   await expect(overallTable.locator("tr").first()).toContainText("Review High");
   await expect(overallTable.getByRole("button",{name:"Review Unknown"}).locator("svg")).toBeVisible();
+  await page.route("**/api/v1/groups/*/calendar?*",route=>{
+    const start=new URL(route.request().url()).searchParams.get("start")!;
+    const review={publication:"published",scope:"session",session_count:1,roster:"reviewed",registration:"not_applicable",attendance:"reviewed",results:"reviewed",final_attendance_review:true};
+    const items=[0,1,2,3].map(i=>({id:"coverage-slot-"+i,scope:"alliance",event_type:"bear_trap",schedule_status:"scheduled",confidence:"confirmed",starts_at:start,ends_at:null,precision:"date",phase:"",...(i===3?{}:{review:{...review,...(i===1?{results:"partial"}:i===2?{publication:"draft"}:{})}})}));
+    return route.fulfill({json:{items}});
+  });
   await page.goto("/activity");
   await expect(page.getByRole("heading",{name:"Player activity",exact:true})).toBeVisible();
+  const recordingCoverage=page.getByRole("region",{name:"Calendar recording coverage",exact:true});
+  await expect(recordingCoverage.getByRole("button",{name:/Elapsed confirmed slots/})).toContainText("4");
+  await expect(recordingCoverage.getByRole("button",{name:/Published · all review flags complete/})).toContainText("1");
+  const incomplete=recordingCoverage.getByRole("button",{name:/Published · review incomplete/});
+  await incomplete.click();
+  await expect(recordingCoverage.locator(".calendar-coverage-list button")).toHaveCount(1);
+  await incomplete.click();
   await expect(page.locator(".app-shell.activity-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
   const activityFilters=page.getByRole("group",{name:"Activity filters",exact:true});
   await expect(activityFilters).toHaveCSS("border-radius","16px");
@@ -1284,8 +1312,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.goto("/rankings");
   await expect(page.locator(".app-shell.activity-theme")).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Overall",exact:true})).toHaveAttribute("aria-pressed","true");
-  await page.unroute("**/api/v1/groups/*/players/screen-0");
-  await page.unroute("**/api/v1/groups/*/players/screen-0/activity?*");
+
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("overall-ranking.png"),fullPage:true});
   await page.getByRole("button",{name:"Attendance",exact:true}).click();
@@ -1322,6 +1349,29 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByText("No published events for this metric",{exact:true})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("rankings-reliability-empty-redesign-viewport.png")});
+  // Exercise the new surfaces in Russian without altering the default test locale.
+  await page.evaluate(()=>localStorage.setItem("vzn.locale","ru"));
+  await page.goto("/activity");
+  await expect(page.getByRole("button",{name:"Матрица участия",exact:true})).toBeVisible();
+  await page.getByText("Расширенные фильтры проверки",{exact:true}).click();
+  await expect(page.getByLabel("Минимум подтверждённых отсутствий (без непопадания в состав)")).toBeVisible();
+  await page.getByRole("button",{name:"Матрица участия",exact:true}).click();
+  const ruMatrix=page.getByRole("region",{name:"Матрица участия",exact:true});
+  await ruMatrix.getByRole("button",{name:/Review Low.*Подтверждённое отсутствие/}).click();
+  const ruCell=page.getByRole("dialog",{name:"Данные участия в событии",exact:true});
+  await expect(ruCell.getByRole("button",{name:"Открыть запись события",exact:true})).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("activity-evidence-ru.png")});
+  await ruCell.getByRole("button",{name:"Закрыть",exact:true}).click();
+  await page.goto("/rankings");
+  await expect(page.getByRole("button",{name:"Общая активность",exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Посещаемость",exact:true}).click();
+  if(testInfo.project.name==="mobile-390")await expect(page.getByRole("combobox",{name:"Сортировка показателя",exact:true})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath("metric-rankings-ru.png")});
+  await page.evaluate(()=>localStorage.setItem("vzn.locale","en"));
+  await page.unroute("**/api/v1/groups/*/calendar?*");
+  await page.unroute("**/api/v1/groups/*/players/screen-0");
+  await page.unroute("**/api/v1/groups/*/players/screen-0/activity?*");
   await page.unroute("https://gof-formal-avatar.akamaized.net/quick-view-test.png");
   await page.unroute("**/api/v1/groups/*/analytics?*");
 

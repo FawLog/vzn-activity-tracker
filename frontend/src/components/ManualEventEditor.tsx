@@ -105,7 +105,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     // apply() also selects newly created sessions, bypassing switchSession().
     if(value.event_id!==editor?.event_id||session?.id!==draft?.id)setQuery("");
     setSelected(session?.id ?? "");setDraft(session);setDirty(false);setPaste("");
-    if(resetReview){setReviewEpoch(v=>v+1);setReviewDirty(false);setPublicationMode(value.previous_publication?.mode??"auto");setRosterOverrides({});setExpectedRegistered(value.previous_publication?.expected_registered?.toString()??"");}
+    if(resetReview){setReviewEpoch(v=>v+1);setReviewDirty(false);setPublicationMode(value.previous_publication?.mode??"auto");setRosterOverrides({});setExpectedRegistered("");}
   };
   useEffect(()=>{
     let active=true;
@@ -120,13 +120,13 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     }).catch(e=>{if(active)setRefreshError(e instanceof Error?e.message:"Unable to refresh the editor")});
     return ()=>{active=false};
   },[requestKey]);
-  const singleReviewChanged=single&&editor?.status==="draft"&&(publicationChoice!==(editor.previous_publication?.mode??"auto")||expectedRegistered!==(editor.previous_publication?.expected_registered?.toString()??"")||Object.keys(rosterOverrides).length>0);
+  const singleReviewChanged=single&&editor?.status==="draft"&&(publicationChoice!==(editor.previous_publication?.mode??"auto")||expectedRegistered!==""||Object.keys(rosterOverrides).length>0);
   const checkpointScope=reviewStorageScope(reviewScope,record.alliance_id,record.occurred_on);
   const singleCheckpoint=useReviewCheckpoint(checkpointScope,"single",editor,{mode:publicationChoice,expectedRegistered,rosterOverrides},singleReviewChanged,single);
   const singleReviewPending=editor?.status==="draft"&&!!singleCheckpoint.pending;
   const singleReviewDirty=singleReviewChanged||singleReviewPending;
   const applySingleReview=(v:SingleReviewDraft)=>{setPublicationMode(v.mode);setExpectedRegistered(v.expectedRegistered);setRosterOverrides(v.rosterOverrides)};
-  const resetSingleReview=()=>{singleCheckpoint.discard();applySingleReview({mode:editor?.previous_publication?.mode??"auto",expectedRegistered:editor?.previous_publication?.expected_registered?.toString()??"",rosterOverrides:{}})};
+  const resetSingleReview=()=>{singleCheckpoint.discard();applySingleReview({mode:editor?.previous_publication?.mode??"auto",expectedRegistered:"",rosterOverrides:{}})};
   const clearPublishedReview=()=>{clearReviewCheckpoint(checkpointScope,single?"single":bear?"bear":"legions");removeRecovery(scope)};
   const checkOtherGuards=useNavigationGuard(dirty||!!paste.trim()||!!recovery,operationBusy);
   useNavigationGuard(singleReviewDirty,false,reviewScope);
@@ -215,7 +215,9 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
   const scoredRows=visibleRows.filter(r=>r.metrics.points!==undefined);
   const missingScores=visibleRows.filter(r=>reviewedIds.has(r.fid)&&r.eligibility!=="no_duty"&&r.metrics.points===undefined);
   const outsideEvidence=visibleRows.filter(r=>!reviewedIds.has(r.fid)&&(championship?r.registration==="registered"&&r.eligibility!=="no_duty":r.metrics.points!==undefined));
-  const fullPublicationReady=reviewedRoster.length>0&&invalidRoster.length===0&&outsideEvidence.length===0&&(championship?(expectedRegistered===""?fullChampSummary.registered+fullChampSummary.excused>0:/^\d+$/.test(expectedRegistered)&&Number(expectedRegistered)===fullChampSummary.registered):missingScores.length===0&&scoredRows.length>0);
+  const registrationCountWarning=expectedRegistered!==""&&Number(expectedRegistered)!==fullChampSummary.registered
+    ? t("Game shows {expected} registered, but {recorded} are marked in the event roster.",{expected:expectedRegistered,recorded:fullChampSummary.registered}):"";
+  const fullPublicationReady=reviewedRoster.length>0&&invalidRoster.length===0&&outsideEvidence.length===0&&(championship?(fullChampSummary.registered+fullChampSummary.excused>0||expectedRegistered==="0"):missingScores.length===0&&scoredRows.length>0);
   const publicationMode=championship?"complete":publicationChoice==="auto"?(fullPublicationReady?"complete":"partial"):publicationChoice;
   const partialPublicationReady=scoredRows.length>0;
   const showRosterReview=single&&publicationMode==="complete"&&(championship||publicationChoice!=="auto");
@@ -395,14 +397,14 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
     const complete=publicationMode==="complete";
     if(complete?!fullPublicationReady:!partialPublicationReady)throw new Error("Resolve the publication review issues first.");
     const rows=previousComplete?draftSavePayload({...draft,rows:visibleRows},editor?.sessions.find(s=>s.id===draft.id),new Set([...explicitRows.current,...reviewedRoster]),record.event_type).rows:visibleRows;
-    const result=await api.publishSingleEvent(groupId,record.id,{session_id:draft.id,revision:draft.revision,mode:publicationMode,rows,...(!complete&&previousComplete?{allow_downgrade:true}:{}),...(complete?{roster:reviewedRoster,...(championship?{expected_registered:expectedRegistered===""?fullChampSummary.registered:Number(expectedRegistered)}:{})}:{})});
+    const result=await api.publishSingleEvent(groupId,record.id,{session_id:draft.id,revision:draft.revision,mode:publicationMode,rows,...(!complete&&previousComplete?{allow_downgrade:true}:{}),...(complete?{roster:reviewedRoster,...(championship?{expected_registered:fullChampSummary.registered}:{})}:{})});
     clearPublishedReview();apply(result,draft.id);onPublished();setMessage("Event published.");
   };
   const confirmSinglePublication=async()=>{
     const complete=publicationMode==="complete";
     const message=championship?t("Publish {registered} registered, {notRegistered} not registered, and {excused} excused?",fullChampSummary)
       : t(complete?"Confirm the event-date roster and publish the recorded scores.":"Publish the recorded scores only. Missing scores will remain unknown.");
-    if(await confirmAction({title:t("Publish event?"),message,confirmLabel:t("Confirm & publish")}))void run(publishSingle);
+    if(await confirmAction({title:t("Publish event?"),message:championship&&registrationCountWarning?registrationCountWarning+" "+message:message,confirmLabel:t("Confirm & publish")}))void run(publishSingle);
   };
   const openLegionBlock=(id:string,stage:"registration"|"results")=>switchSession(id,stage);
   const jumpToLegion=(id:string,stage:"registration"|"results",fid?:string)=>{
@@ -448,7 +450,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
       </div>}
     </div>
     {draft&&<>
-    {single&&editable&&<div className="manual-review" aria-label={t("Publication")}>
+    {single&&editable&&<section className="manual-review" aria-label={t("Publication")}>
       <h3>{t(championship?"Registration summary":"Review & publish")}</h3>
       {(singleReviewPending||singleCheckpoint.warning||!championship)&&<ReviewRecoveryNotice pending={singleReviewPending} stale={singleCheckpoint.stale} warning={singleCheckpoint.warning} disabled={busy||!loaded} dirty={singleReviewChanged} onRestore={()=>{const v=singleCheckpoint.restore();if(v)applySingleReview(v)}} onDiscard={()=>{singleCheckpoint.discard()}} onReset={resetSingleReview}/>}
       {championship?<><p role="status">{t("{registered} registered · {notRegistered} not registered · {excused} excused",fullChampSummary)}</p>
@@ -457,7 +459,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
       {outsideEvidence.length>0&&<div role="alert"><p>{t("Registrations outside the event roster: {players}. Check the match or the event roster.",{players:outsideEvidence.map(r=>r.nickname).join(", ")})}</p>
         {outsideEvidence.map(r=><button type="button" key={r.fid} className="button button--quiet" disabled={busy} onClick={()=>{setQuery(r.fid);document.getElementById("manual-event-player-tools")?.scrollIntoView({block:"start"});}}>{t("Review {player}",{player:r.nickname})}</button>)}
       </div>}
-      {expectedRegistered!==""&&Number(expectedRegistered)!==fullChampSummary.registered&&<p role="alert">{t("Game shows {expected} registered, but {recorded} are marked in the event roster.",{expected:expectedRegistered,recorded:fullChampSummary.registered})}</p>}
+      {registrationCountWarning&&<p role="status">{registrationCountWarning}</p>}
       <button type="button" className="button button--quiet" aria-pressed={showRosterMembership} disabled={busy||!loaded||outsideEvidence.length>0||invalidRoster.length>0} onClick={()=>setShowRosterColumn(v=>!v)}>{t("Adjust event roster")}</button>
       <details><summary>{t("Registration count check (optional)")}</summary><label>{t("Registered in game")}<input type="number" min={0} max={500} step={1} value={expectedRegistered} placeholder={String(fullChampSummary.registered)} disabled={busy||singleReviewPending} onChange={e=>setExpectedRegistered(e.target.value)}/></label></details>
       </>:<>
@@ -479,7 +481,7 @@ export function ManualEventEditor({groupId,record,onPublished,initialSessionId,o
       </>}
       </>}
       <div className="manual-controls"><button className="button button--secondary" disabled={busy||!loaded||saveState==="conflict"||!!validation||!visibleRows.length} onClick={()=>void run(save)}>{t("Save draft")}</button><button className="button button--primary" disabled={busy||!loaded||saveState==="conflict"||!!validation||!!paste.trim()||pendingOcr||singleReviewPending||(publicationMode==="complete"?!fullPublicationReady:!partialPublicationReady)} onClick={()=>void confirmSinglePublication()}>{t("Publish event")}</button>{dirty&&<span>{t("Unsaved changes")}</span>}</div>
-    </div>}
+    </section>}
     {editable&&<><div className="manual-player-tools" id="manual-event-player-tools">
       <h3>{t("Player tools")}</h3><div className="manual-session-fields"><label>{t("Find player")}<input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Name or ID")}/></label>
       <label>{t("Sort")}<select aria-label={t("Sort")} value={sort} onChange={e=>setSort(e.target.value)}><option value="nickname">{t("Name")}</option>{definition.metrics.map(([key,label])=><option key={key} value={key}>{translateLabel(label)} ({t("highest first")})</option>)}</select></label></div>

@@ -1114,9 +1114,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await expect(cycleReview.getByRole("group",{name:"Expected trap sessions"})).toContainText("Trap 1");
     await expect(cycleReview.getByRole("group",{name:"Expected trap sessions"})).toContainText("Trap 2");
     await expect(cycleReview.getByText("1 recorded sessions · 2 expected · Calendar grouping")).toBeVisible();
+    await cycleReview.getByText("Advanced settings",{exact:true}).click();
     await expect(cycleReview.getByRole("radio",{name:"Publish recorded attendance",exact:true})).toBeChecked();
     await expect(cycleReview.getByRole("button",{name:"Publish recorded attendance",exact:true})).toBeDisabled();
-    await cycleReview.getByText("Advanced settings",{exact:true}).click();
     await cycleReview.getByRole("radio",{name:"Finalize complete cycle",exact:true}).check();
     await expect(cycleReview.getByRole("button",{name:"Publish event",exact:true})).toBeDisabled();
     await expect(cycleReview.getByText(/Record missing traps: Trap 2/)).toBeVisible();
@@ -1164,6 +1164,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await expect(cycleReview.getByRole("radio",{name:"Finalize complete cycle",exact:true})).toBeChecked();
     // The following scenario edits the schedule, not the publication review.
     await cycleReview.getByRole("button",{name:"Reset local review",exact:true}).click();
+    await cycleReview.getByText("Advanced settings",{exact:true}).click();
     await expect(cycleReview.getByRole("radio",{name:"Publish recorded attendance",exact:true})).toBeChecked();
     await expect(cycleReview.getByRole("button",{name:"Reset local review",exact:true})).toHaveCount(0);
     await bearCard.getByText("Schedule settings",{exact:true}).click();
@@ -1967,6 +1968,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(legionEvidence).toContainText("1 results without registration");
   const battlePublication=page.getByRole("region",{name:"Battle publication",exact:true});
   await expect(page.getByRole("group",{name:"Battle evidence blocks"}).getByRole("button")).toHaveCount(4);
+  await battlePublication.getByText("Advanced settings",{exact:true}).click();
   await expect(battlePublication.getByRole("radio",{name:"Publish recorded results",exact:true})).toBeChecked();
   const publishRecorded=battlePublication.getByRole("button",{name:"Publish recorded results",exact:true});
   await expect(publishRecorded).toBeDisabled();
@@ -1983,7 +1985,6 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await registrationImport.getByRole("button",{name:"Clear screenshots",exact:true}).click();
   await expect(publishRecorded).toBeDisabled();
   await page.unroute("**/api/v1/ocr/status");
-  await battlePublication.getByText("Advanced settings",{exact:true}).click();
   await battlePublication.getByRole("radio",{name:"Publish complete battle",exact:true}).check();
   // Review choices survive a reload, but require an explicit recovery action.
   page.on("dialog",acceptReload);
@@ -2160,20 +2161,24 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(countField).toBeHidden();
     await page.getByText("Registration count check (optional)",{exact:true}).click();
     await countField.fill("2");
-    await expect(publish).toBeDisabled();
-    await expect(page.getByRole("alert")).toContainText("Game shows 2 registered, but 1 are marked in the event roster.");
-    await countField.clear();
+    const discrepancy="Game shows 2 registered, but 1 are marked in the event roster.";
+    await expect(page.getByText(discrepancy,{exact:true})).toBeVisible();
     await page.getByText("Registration count check (optional)",{exact:true}).click();
     await expect(publish).toBeEnabled();
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await page.screenshot({path:testInfo.outputPath("championship-single-publication.png")});
     const dialog=page.getByRole("dialog",{name:"Publish event?",exact:true});
     await publish.click();
+    await expect(dialog).toContainText(discrepancy);
     await expect(dialog).toContainText(/1 registered, [1-9]\d* not registered, and 1 excused/);
     await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
     expect((await (await page.request.get(root+"/events/"+publishedId)).json()).status).toBe("draft");
     await publish.click();
-    await dialog.getByRole("button",{name:"Confirm & publish",exact:true}).click();
+    const [submission]=await Promise.all([
+      page.waitForRequest(r=>r.method()==="POST"&&r.url().endsWith("/publish-single")),
+      dialog.getByRole("button",{name:"Confirm & publish",exact:true}).click()
+    ]);
+    expect(submission.postDataJSON()).toMatchObject({mode:"complete",expected_registered:1});
     await expect.poll(async()=> (await (await page.request.get(root+"/events/"+publishedId)).json()).status).toBe("published");
     await expect(publish).toHaveCount(0);
     const stored=await (await page.request.get(root+"/events/"+publishedId+"/editor")).json();

@@ -60,6 +60,8 @@ export const ru = {
   "Linked published results": "Связанные опубликованные результаты",
   "Linked drafts": "Связанные черновики",
   "No visible published link": "Нет видимой связи с опубликованными результатами",
+  "No confirmed attendance is not proof of inactivity. Missed events include confirmed non-selection; applications are not captured. Attendance dates and streaks refer only to this report period.": "Отсутствие подтверждённого участия не доказывает неактивность. Пропуски включают подтверждённое непопадание в состав; заявки не учитываются. Даты участия и серии пропусков относятся только к периоду отчёта.",
+  "Days since recorded attendance": "Дней с последнего зафиксированного участия",
   "Activity": "Активность",
   "Rankings": "Рейтинги",
   "Event history": "История событий",

@@ -4,7 +4,7 @@ import type {ActivityPlayer,PersonalActivityCell,AnalyticsReport} from "./analyt
 import type {CalendarOccurrence} from "./calendar";
 const player={fid:"p"} as ActivityPlayer;
 const cell=(home:PersonalActivityCell["home"],outcome:PersonalActivityCell["outcome"],recorded=true):PersonalActivityCell=>({home,outcome,recorded,registration:null,partial_battle:false});
-const event=(day:string,value:PersonalActivityCell,kind="bear_trap")=>({id:day,event_type:kind,occurred_on:day,personal_activity:{p:value},activity_cells:{p:value.outcome}} as AnalyticsReport["events"][number]);
+const event=(day:string,value:PersonalActivityCell,kind="bear_trap")=>({id:day,event_type:kind,occurred_on:day,personal_activity:{p:value},activity_cells:{p:value.outcome},recorded_players:Number(value.recorded),unknown_home_players:Number(value.home==="unresolved"),session_count:1,metrics:{observed_events:1,observed_sessions:1}} satisfies AnalyticsReport["events"][number]);
 it("keeps outside and unresolved distinct, breaks a miss streak on uncertainty and separates registration",()=>{
  const events=[event("2026-01-01",cell("outside","unknown",false)),event("2026-01-02",cell("primary","negative")),event("2026-01-03",cell("unresolved","positive")),event("2026-01-04",cell("primary","no_show"),"foundry"),event("2026-01-05",cell("primary","positive"),"alliance_championship")];
  events[3].personal_activity!.p.registration="positive";

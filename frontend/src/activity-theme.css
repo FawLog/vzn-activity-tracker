@@ -112,7 +112,8 @@
  .activity-theme .activity-report-scroll td:first-child{display:block;position:static;width:100%;min-width:0;max-width:none;padding:12px;border-right:0}
  .activity-theme .activity-mobile-summary{display:grid;gap:5px;margin-top:8px;font-size:12px;color:var(--text-soft)}
  .activity-theme .activity-mobile-summary strong{font-size:14px;color:var(--text)}
- .activity-theme .activity-report-scroll td:last-child:not(.activity-evidence-cell){display:block}
  .activity-theme .activity-report-scroll td.activity-evidence-cell{display:none}
  .activity-theme .activity-report-legend,.activity-theme .activity-scroll-hint{display:none}
 }
+
+.activity-theme .activity-evidence-cell{min-width:215px}

@@ -4,7 +4,7 @@ import {personalCell,reviewState,type ReviewEvent,type ReviewState} from "../lib
 import {EventIcon} from "./EventIcon";
 import {PlayerAvatar} from "./PlayerAvatar";
 
-const labels:Record<ReviewState,string>={positive:"Confirmed positive",negative:"Confirmed negative",unknown:"Unknown",excused:"Excused / no duty",mixed:"Conflicting evidence",recorded:"Recorded result",not_registered:"Not selected",no_show:"No-show",present_no_show:"Present and no-show",outside:"Outside alliance",unresolved:"Historical home unresolved",unobserved:"No event record"};
+const labels={positive:"Confirmed positive",negative:"Confirmed negative",unknown:"Unknown",excused:"Excused / no duty",mixed:"Conflicting evidence",recorded:"Recorded result",not_registered:"Not selected",no_show:"No-show",present_no_show:"Present and no-show",outside:"Outside alliance",unresolved:"Historical home unresolved",unobserved:"No event record"} as const satisfies Record<ReviewState,string>;
 const symbols:Record<ReviewState,string>={positive:"✓",negative:"×",unknown:"?",excused:"–",mixed:"!",recorded:"•",not_registered:"NR",no_show:"NS",present_no_show:"±",outside:"·",unresolved:"?",unobserved:"?"};
 export function ActivityMatrix({events,players,onPlayer}:{events:ReviewEvent[];players:ActivityPlayer[];onPlayer:(fid:string)=>void}){
  return <><div className="activity-matrix-legend">{(["positive","negative","not_registered","no_show","present_no_show","unknown","unobserved","unresolved","outside","excused"] as ReviewState[]).map(state=><span key={state}><i className={"activity-matrix-cell state-"+state}>{symbols[state]}</i>{t(labels[state])}</span>)}</div>

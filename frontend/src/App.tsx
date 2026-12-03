@@ -51,7 +51,7 @@ export default function App() {
   else if (path === "/groups") content = <Protected ownerOnly><GroupsPage /></Protected>;
   else if (path === "/players") content = <Protected><PlayersPage key={search} /></Protected>;
   else if (path.startsWith("/players/")) content = <Protected><PlayerProfilePage fid={decodeURIComponent(path.slice(9))} /></Protected>;
-  else if (path === "/calendar") content = <Protected><CalendarPage key={search} /></Protected>;
+  else if (path === "/calendar") content = <Protected><CalendarPage /></Protected>;
   else if (path === "/events") content = <Protected><EventsPage /></Protected>;
   else if (path.startsWith("/events/")) content = <Protected><EventDetailPage id={decodeURIComponent(path.slice(8))} /></Protected>;
   else if (path === "/activity") content = <Protected><ActivityPage /></Protected>;

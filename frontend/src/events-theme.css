@@ -99,3 +99,6 @@
   .events-theme .event-history-table .event-name .event-icon { flex-basis:24px; }
   .events-theme .event-header,.events-theme .event-management,.events-theme .event-detail-page > .calendar-stage-timeline { padding:14px; }
 }
+
+.events-theme .calendar-destination-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.events-theme .calendar-destination-tabs .button{flex:1 1 auto;min-height:44px;white-space:normal;text-align:center}

@@ -11,10 +11,11 @@ function ReferenceText({source}:{source:string}){
   return <span lang={locale==="ru"&&translated===source?"en":locale}>{translated}</span>;
 }
 
-export function EventCatalogSummary({event}:{event:GameEventSummary}){
+export function EventDescription({event}:{event:GameEventSummary}){return <section className="calendar-event-description" aria-label={t("Event description")}><h3>{t("Event description")}</h3><p><ReferenceText source={event.description}/></p></section>}
+export function EventCatalogSummary({event,showDescription=true}:{event:GameEventSummary;showDescription?:boolean}){
   const locale=getLocale(),titleStatus=gameTitleStatus(event.id,locale);
   return <div className="game-catalog-summary">
-    <p><ReferenceText source={event.description}/></p>
+    {showDescription&&<p><ReferenceText source={event.description}/></p>}
     {locale==="ru"&&titleStatus==="community"&&<small>{t("Community title; check the name in the game client. English: {name}.",{name:event.name})}</small>}
     {locale==="ru"&&titleStatus==="provisional"&&<small>{t("Provisional title approved for the portal; check the name in the game client. English: {name}.",{name:event.name})}</small>}
     {locale==="ru"&&titleStatus==="original"&&<small>{t("Russian title not verified; the original English name is retained.")}</small>}

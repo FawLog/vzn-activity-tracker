@@ -135,3 +135,7 @@ describe("upcoming agenda",()=>{
     expect(agendaTime(acrossMidnight,"2026-11-28")).toBe("Ends 00:30 UTC");
   });
 });
+
+import {agendaSections,scheduleTiming,validCalendarDay} from "./calendar";
+it("keeps future agenda weeks compact and preserves all records",()=>{const groups=[0,1,2,6,7,10,29].map(n=>({day:addDays("2026-12-01",n),items:[row]}));const sections=agendaSections(groups,"2026-12-01");expect(sections.map(s=>s.kind)).toEqual(["day","day","day","day","week","week"]);expect(sections.filter(s=>s.kind==="week").flatMap(s=>s.groups)).toHaveLength(3);});
+it("separates schedule timing from confirmed evidence and does not invent an end",()=>{const now=new Date("2028-02-29T23:45Z");expect(scheduleTiming(row,now).kind).toBe("ongoing");expect(scheduleTiming({...row,ends_at:null},now).kind).toBe("unknown");expect(scheduleTiming(row,new Date("2028-03-01T00:00Z")).kind).toBe("ended");expect(scheduleTiming({...row,schedule_status:"cancelled"},now).kind).toBe("cancelled");expect(scheduleTiming({...row,precision:"date",starts_at:"2028-02-29",ends_at:"2028-03-02"},now).kind).toBe("unknown");expect(validCalendarDay("2028-02-30")).toBe(false);});

@@ -1,8 +1,8 @@
-import {t,translateLabel} from "../lib/i18n";
+import {t} from "../lib/i18n";
 import {displayElapsed} from "../lib/i18n/errors";
 import { useAuth } from "../lib/auth";
-import { EventIcon } from "../components/EventIcon";
-import { CheckCircle2, UserPlus, Shield, Users, ClipboardCheck, FileClock, CalendarDays, ArrowRight, CircleAlert } from "lucide-react";
+import { EventRecordsTable } from "../components/EventRecordsTable";
+import { UserPlus, Shield, Users, ClipboardCheck, FileClock, CalendarDays, ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../components/Feedback";
 import { UpcomingEvents } from "../components/UpcomingEvents";
@@ -10,7 +10,7 @@ import { AllianceAnalytics } from "../components/AllianceAnalytics";
 import { PageHeader, SectionHeader } from "../components/Page";
 import { api } from "../lib/api";
 import { useGroupContext } from "../lib/group-context";
-import { eventLabel, formatDate, formatTimestamp, shortElapsed, observationInterval } from "../lib/format";
+import { formatTimestamp, shortElapsed, observationInterval } from "../lib/format";
 import { navigate } from "../lib/router";
 import type { OverviewData } from "../lib/types";
 
@@ -84,21 +84,12 @@ export function OverviewPage() {
 
       <div className="overview-operational-grid">
         <UpcomingEvents key={selectedGroup.id} groupId={selectedGroup.id} alliances={alliances} selectedAllianceId={selectedAlliance?.id} now={now}/>
-        <section className="data-panel analytics-recent">
+        <section className="data-panel analytics-recent" aria-label={t("Recent event records")}>
             <SectionHeader title={t("Recent event records")} description={t(canEdit?"Latest primary records · drafts and published":"Latest published primary records")} action={<button className="button button--quiet" onClick={() => navigate("/events")}>{t("Event history")}</button>} />
             {error ? <p className="overview-unavailable">{t("Recent records unavailable.")}</p> : !data ? <LoadingState /> : data.recent_events.length === 0 ? (
               <EmptyState compact title={t("No events yet")} description={t(canEdit?"Enter data from a scheduled event in Calendar. Historical records are available in Event history.":"Published results will appear here when reviewed by an officer.")} action={<button className="button button--secondary" onClick={() => navigate("/calendar")}>{t("Open calendar")}</button>} />
             ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead><tr><th>{t("Event")}</th><th>{t("Date")}</th><th>{t("Status")}</th><th className="number-cell">{t("Participants")}</th></tr></thead>
-                  <tbody>{data.recent_events.map((event) => (
-                    <tr key={event.id} className="clickable-row">
-                      <td><button className="table-link event-name" onClick={() => navigate(`/events/${event.id}`)}><EventIcon eventType={event.event_type}/><span>{eventLabel(event.event_type)}</span></button></td><td>{formatDate(event.occurred_on)}</td><td><span className={`status status--${event.status}`}>{event.status==="published"?<CheckCircle2 size={13} aria-hidden="true"/>:<CircleAlert size={13} aria-hidden="true"/>}{translateLabel(event.status)}</span></td><td className="number-cell">{event.participant_count ?? "—"}{event.registered_count!=null&&event.participant_count!=null?` / ${event.registered_count}`:""}<small className="table-subline">{event.registered_count!=null?t("Attended / Registered"):translateLabel(event.participant_label??"")}{event.participant_complete===false&&event.participant_count!=null&&<> · <span className="event-partial">{t("Partial")}</span></>}</small></td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
+              <EventRecordsTable records={data.recent_events} variant="recent"/>
             )}
         </section>
       </div>

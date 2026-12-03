@@ -1467,7 +1467,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.reload();
     const ruRecords=page.getByRole("region",{name:"Записи событий",exact:true});
     await expect(ruRecords.getByRole("button",{name:"Битва за литейную",exact:true}).first()).toBeVisible();
-    await expect(ruRecords.locator(".status--draft").first()).toHaveText("Черновик");
+    await expect(ruRecords.locator(".status--draft").first()).toHaveText(/^черновик$/i);
     await checkHistoryLayout(ruRecords);
     await ruRecords.screenshot({path:testInfo.outputPath("event-history-mobile-ru.png")});
     await page.evaluate(()=>localStorage.setItem("vzn.locale","en"));

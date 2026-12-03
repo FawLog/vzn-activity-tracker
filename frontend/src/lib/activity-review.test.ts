@@ -55,3 +55,10 @@ it("distinguishes partial published, complete and draft schedule evidence",()=>{
  expect(slotStatus({...row,review:{...row.review!,publication:"draft"}})).toBe("draft");
  expect(slotStatus({...row,review:undefined})).toBe("unlinked");
 });
+
+it("excused outcomes do not reduce rate or count as confirmed absences; mixed same-day results break the streak",()=>{
+ const events=[event("2026-01-01",cell("primary","negative")),event("2026-01-02",cell("primary","excused")),event("2026-01-03",cell("primary","negative")),event("2026-01-03",cell("primary","positive")),event("2026-01-04",cell("primary","negative"))];
+ const f=reviewFacts(events,player);
+ expect([f.excused,f.known,f.confirmedAbsences,f.streak,f.rate]).toEqual([1,4,3,1,25]);
+ expect(f.comparable).toBe(true);
+});

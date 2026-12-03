@@ -96,6 +96,7 @@ export const ru = {
   "{count} saved with unverified home": "Сохранено при неустановленном членстве: {count}",
   "Most confirmed absences": "Больше всего подтверждённых отсутствий",
   "Known outcomes": "Известные исходы",
+  "Unknown / unobserved": "Неизвестно / нет наблюдений",
   "Activity": "Активность",
   "Rankings": "Рейтинги",
   "Event history": "История событий",

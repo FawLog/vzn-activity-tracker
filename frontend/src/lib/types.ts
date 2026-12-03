@@ -1,5 +1,13 @@
 export type EventStatus = "draft" | "published";
 
+export interface PlayerGameDetails {
+  source_observed_at: string;
+  ranks: Partial<Record<"power_rank" | "kills_rank" | "furnace_rank", number>>;
+  troops: Partial<Record<"infantry" | "lancer" | "marksman", {tier: number; fire_crystal_level: number | null}>>;
+  troops_checked_at: string | null;
+  chief_gear: {hidden: boolean; items: Array<{name: string; tier: number | null; star: number | null; strength_level: number | null}>} | null;
+}
+
 export interface Player {
   fid: string;
   nickname: string | null;
@@ -19,6 +27,7 @@ export interface Player {
   state_id?: string | null;
   avatar_url?: string | null;
   stats_observed_at?: string | null;
+  game_details?: PlayerGameDetails | null;
   stat_history?: Array<{ power: number | null; kills: number | null; furnace_level: number | null; alliance_rank: string | null; state_id: string | null; source_observed_at: string; received_at: string; alliance_id: string }>;
   home_history?: Array<{id:number;alliance_id:string|null;alliance_name:string|null;effective_observed_at:string;ended_observed_at:string|null;source_type:string;confirmed_outside:number}>;
   membership_history?: Array<{ observed_at: string; confidence: string; alliance_name: string; alliance_tag: string }>;

@@ -870,12 +870,12 @@ def create_api_router(settings: Settings) -> APIRouter:
             raise HTTPException(status_code=409,detail=str(error)) from error
 
     @router.get("/groups/{group_id}/players/{fid}")
-    async def get_player(request: Request, group_id: str, fid: str, managed: bool = False, technical: bool = False) -> dict[str, object]:
+    async def get_player(request: Request, group_id: str, fid: str, managed: bool = False, technical: bool = False, game_details: bool = False) -> dict[str, object]:
         session = require_group_reader(request, settings, group_id)
         if technical and session.read_only:
             raise HTTPException(status_code=403, detail="Technical player profile requires administrator access")
         try:
-            player = records.get_player(settings.database_path, group_id, fid, managed=not technical)
+            player = records.get_player(settings.database_path, group_id, fid, managed=not technical, game_details=game_details)
         except ValueError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         if player is None:

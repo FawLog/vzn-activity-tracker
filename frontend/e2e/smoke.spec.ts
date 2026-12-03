@@ -447,10 +447,11 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect.poll(() => row.locator(".furnace-level img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(row.locator(".roster-rank--r5")).toHaveText("R5");
   await expect.poll(() => row.locator(".roster-avatar img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
-  await page.route("**/api/v1/groups/*/players/e2e-roster-fid", async route => {
+  await page.route("**/api/v1/groups/*/players/e2e-roster-fid?game_details=true", async route => {
     const response = await route.fetch();
     const body = await response.json();
-    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", observed_alliance_name: "Academy", stat_history: [{ power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", source_observed_at: "2026-11-25T12:00:00Z", alliance_id: "test" }], membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
+    const observed = (daysAgo:number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", observed_alliance_name: "Academy", stat_history: [1,2,4].map(days=>({ power: 331794134 - days, kills: 33469020 - days, furnace_level: 55, alliance_rank: "4", source_observed_at: observed(days), alliance_id: "test" })), game_details: {source_observed_at: observed(3), ranks:{power_rank:42}, troops:{infantry:{tier:11,fire_crystal_level:5}}, troops_checked_at:observed(3), chief_gear:{hidden:true,items:[]}}, membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
     await route.fulfill({ response, json: body });
   });
   await rosterPlayer.click();
@@ -466,14 +467,30 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.locator(".profile-header")).toHaveCSS("border-radius","16px");
   await expect(page.locator(".player-game-panel")).toHaveCSS("background-color","rgb(29, 29, 29)");
   await expect(page.locator(".player-game-panel .player-metric-primary").first()).toHaveCSS("background-color","rgb(37, 37, 37)");
-  await expect(page.locator(".activity-history select")).toHaveCSS("border-radius","12px");
+  const profileTabs = page.getByRole("tablist", { name: "Player profile sections" });
+  await expect(profileTabs.getByRole("tab", {name:"Game",exact:true})).toHaveAttribute("aria-selected","true");
   await expect(page.locator(".profile-stats")).toContainText("ValiantZenith");
-  for (const name of ["Game history", "Membership observations"]) {
-    const heading = page.getByRole("heading", { name, exact: true });
-    await expect(heading).toBeVisible();
-    await expect(heading.locator("xpath=../..")).toHaveClass("section-header");
-    expect(await heading.evaluate(el => el.getBoundingClientRect().left - el.closest("section")!.getBoundingClientRect().left)).toBeGreaterThanOrEqual(16);
-  }
+  await expect(page.getByRole("heading",{name:"State rankings"})).toBeVisible();
+  await expect(page.getByText("#42",{exact:true})).toBeVisible();
+  await expect(page.getByText("T11 · FC5",{exact:true})).toBeVisible();
+  await expect(page.getByText("This snapshot is more than 48 hours old.",{exact:true})).toBeVisible();
+  await page.getByText("Chief gear",{exact:true}).click();
+  await expect(page.getByText("Chief gear is hidden in the game.",{exact:true})).toBeVisible();
+  await page.getByRole("combobox",{name:"Metric",exact:true}).selectOption("kills");
+  await page.getByRole("combobox",{name:"Trend period",exact:true}).selectOption("7");
+  await expect(page.getByRole("img",{name:"Kills trend",exact:true})).toBeVisible();
+  await expect(page.locator(".player-game-chart-line")).toHaveAttribute("d",/^M[^M]+M[^M]+L/);
+  await page.getByText("Show saved snapshots",{exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Game history",exact:true})).toBeVisible();
+  await profileTabs.getByRole("tab",{name:"Game",exact:true}).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(profileTabs.getByRole("tab",{name:"Participation",exact:true})).toBeFocused();
+  await expect(page.locator(".activity-history select")).toHaveCSS("border-radius","12px");
+  await profileTabs.getByRole("tab",{name:"History",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Membership observations",exact:true})).toBeVisible();
+  await page.goBack();
+  await expect(profileTabs.getByRole("tab",{name:"Participation",exact:true})).toHaveAttribute("aria-selected","true");
+  await profileTabs.getByRole("tab",{name:"Game",exact:true}).click();
   await expect.poll(() => page.evaluate(() => {
     if (document.documentElement.scrollWidth <= window.innerWidth + 1) return [];
     return Array.from(document.querySelectorAll("body *")).filter(el => {
@@ -483,7 +500,14 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   }), { message: "Profile and workspace must fit the viewport" }).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("player-profile.png"), fullPage: true });
   await page.screenshot({path:testInfo.outputPath("player-profile-redesign-viewport.png")});
-  await page.unroute("**/api/v1/groups/*/players/e2e-roster-fid");
+  await page.evaluate(()=>localStorage.setItem("vzn.locale","ru"));
+  await page.reload();
+  await expect(page.getByRole("tablist",{name:"Разделы профиля игрока"}).getByRole("tab")).toHaveText(["Игра","Участие","История"]);
+  await expect(page.getByRole("heading",{name:"Войска защиты на арене экспедиции"})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath("player-profile-ru.png")});
+  await page.evaluate(()=>localStorage.setItem("vzn.locale","en"));
+  await page.unroute("**/api/v1/groups/*/players/e2e-roster-fid?game_details=true");
   await page.reload();
   await expect(page.locator(".profile-avatar svg")).toBeVisible();
   await page.getByRole("main").getByRole("button", { name: "Players", exact: true }).click();
@@ -1308,6 +1332,16 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByLabel("Find player").clear();
   await expect(overallTable.locator("tr").first()).toContainText("Review High");
   await expect(overallTable.getByRole("button",{name:"Review Unknown"}).locator("svg")).toBeVisible();
+  await low.click();
+  const quickRange = (await quickView.locator(".activity-history > .activity-explainer").innerText()).match(/(\d{4}-\d{2}-\d{2}) — (\d{4}-\d{2}-\d{2})/)!;
+  await page.route("**/api/v1/groups/*/players/screen-0?game_details=true",route=>route.fulfill({json:{fid:"screen-0",nickname:"Review Low"}}));
+  await quickView.getByRole("button",{name:"Full profile",exact:true}).click();
+  await expect(page).toHaveURL("/players/screen-0?tab=participation&start="+quickRange[1]+"&end="+quickRange[2]);
+  await expect(page.getByRole("tabpanel",{name:"Participation",exact:true})).toBeVisible();
+  await expect(page.locator(".activity-history")).toContainText(quickRange[0]);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/rankings$/);
+  await page.unroute("**/api/v1/groups/*/players/screen-0?game_details=true");
   await page.route("**/api/v1/groups/*/calendar?*",route=>{
     const start=new URL(route.request().url()).searchParams.get("start")!;
     const review={publication:"published",scope:"session",session_count:1,roster:"reviewed",registration:"not_applicable",attendance:"reviewed",results:"reviewed",final_attendance_review:true};
@@ -1984,6 +2018,7 @@ test("member access renders read-only views and denies direct mutations", async 
     expect(stored.sessions[0].rows.find((r:{fid:string})=>r.fid===fid).registration).toBe("registered");
     // Membership controls are admin-only and never preselect a departure.
     await page.goto("/players/"+fid);
+    await page.getByRole("tab",{name:"History",exact:true}).click();
     const membershipPanel=page.getByRole("region",{name:"Membership management",exact:true});
     await page.getByText("Manage membership",{exact:true}).click();
     await expect(membershipPanel.getByRole("heading",{name:"Membership management",exact:true})).toBeVisible();
@@ -2042,6 +2077,8 @@ test("member access renders read-only views and denies direct mutations", async 
     await viewer.goto("/players/"+fid);
     await expect(viewer.getByRole("heading",{name:nickname,exact:true})).toBeVisible();
     await expect(viewer.locator(".profile-header")).toHaveCSS("border-radius","16px");
+    await viewer.getByRole("tab",{name:"History",exact:true}).click();
+    await expect(viewer.getByRole("tabpanel",{name:"History",exact:true})).toBeVisible();
     await expect(viewer.getByText("Manage membership",{exact:true})).toHaveCount(0);
     expect((await viewer.request.get(root+"/players/"+fid+"/membership")).status()).toBe(403);
     await viewer.goto("/calendar");

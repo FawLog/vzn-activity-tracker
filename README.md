@@ -66,10 +66,22 @@ production environment file (mode `0600`), never to a frontend value or Git:
 WHITEOUTSTATS_API_KEY="wos_..."
 ```
 
-The backend uses `Authorization: Bearer`, a 75-second bounded client timeout,
-and only `GET /v1/alliances/{kid}/{tag}?include=info,roster&wait=30`. Without
-the key, alliances can still be created and the UI reports that sync is not
-configured. The default interval is intentionally fixed at 720 minutes.
+The backend authenticates with `Authorization: Bearer`. The basic roster
+continues to use `GET /v1/alliances/{kid}/{tag}?include=info,roster&wait=30`
+on the existing fixed 720-minute schedule. Without a key, alliances can still
+be created; WhiteoutStats sync is not configured.
+
+The **Game** tab uses saved roster snapshots for its chart and an independent
+SQLite cache for state ranks, Expedition Arena defense troop levels and chief
+gear. Opening a profile costs no WhiteoutStats calls. The scheduler fetches
+details for active players in connected, sync-enabled primary alliances,
+deduplicated by FID: at most 10 per minute, once per player per 24 hours after
+success. A batch counts as one unit per FID. It checks the uncounted `/usage`
+endpoint and leaves at least 20 minute and 500 daily units for other callers
+when starting a batch. It backs off on throttling and retains the most recent
+snapshot on incomplete or older refreshes. The cache does not drive alliance
+membership or activity scoring. Providers do not report the player's full
+army, online status or rally lineups through these sections.
 
 ### Read-only alliance member access
 

@@ -124,7 +124,7 @@ export const api = {
     request<{ items: Player[]; total: number; limit: number; offset: number }>(
       `/api/v1/groups/${encodeURIComponent(groupId)}/players?q=${encodeURIComponent(query)}&sort=${encodeURIComponent(sort)}&direction=${direction}&affiliation=${filter.mode}&limit=${limit}&offset=${offset}${includeAliases?"&technical=true&include_aliases=true":""}${filter.mode === "alliance" ? `&alliance_id=${encodeURIComponent(filter.allianceId)}` : ""}`,
     ),
-  player: (groupId: string, fid: string) => request<Player>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}`),
+  player: (groupId: string, fid: string, gameDetails = false) => request<Player>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}${gameDetails ? "?game_details=true" : ""}`),
   membershipReview: (groupId:string) => request<{items:MembershipReviewItem[]}>(`/api/v1/groups/${encodeURIComponent(groupId)}/membership-review`),
   membership: (groupId:string,fid:string) => request<MembershipDetail>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}/membership`),
   decideMembership: (groupId:string,fid:string,payload:MembershipDecision) => request<MembershipDetail>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}/membership`,{method:"POST",body:JSON.stringify(payload)}),

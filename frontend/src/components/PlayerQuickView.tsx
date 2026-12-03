@@ -4,6 +4,7 @@ import { Swords, Crosshair } from "lucide-react";
 import {useEffect,useRef,useState} from "react";
 import {X,ExternalLink} from "lucide-react";
 import {api} from "../lib/api";
+import {profileHref} from "../lib/player-profile";
 import {navigate} from "../lib/router";
 import {formatAllianceRank,formatTimestamp} from "../lib/format";
 import type {Player} from "../lib/types";
@@ -28,7 +29,7 @@ export function PlayerQuickView({groupId,activityPlayer,row,start,end,onClose,on
  },[]);
  useEffect(()=>{let live=true;api.player(groupId,fid).then(p=>{if(live)setPlayer(p)}).catch(e=>{if(live)setError(String(e.message))});return()=>{live=false}},[groupId,fid]);
  return <dialog ref={dialog} className="player-quick-view player-dialog-theme" aria-labelledby="quick-view-title" onCancel={e=>{e.preventDefault();onClose()}} onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose()}}}>
-  <header className="quick-view-toolbar"><h2 id="quick-view-title">{t("Player quick view")}</h2><div className="quick-view-actions"><button className="button button--primary" onClick={()=>{onClose();navigate("/players/"+encodeURIComponent(fid))}}><ExternalLink size={16}/>{t("Full profile")}</button><button ref={closeButton} type="button" className="button button--quiet" aria-label={t("Close player quick view")} onClick={onClose}><X size={20}/></button></div></header>
+  <header className="quick-view-toolbar"><h2 id="quick-view-title">{t("Player quick view")}</h2><div className="quick-view-actions"><button className="button button--primary" onClick={()=>{onClose();navigate(profileHref(fid,"participation",{start,end}))}}><ExternalLink size={16}/>{t("Full profile")}</button><button ref={closeButton} type="button" className="button button--quiet" aria-label={t("Close player quick view")} onClick={onClose}><X size={20}/></button></div></header>
   <div className="quick-view-content">
    {(onPrevious||onNext)&&<div className="calendar-controls"><button className="button button--quiet" disabled={!onPrevious} onClick={onPrevious}>{t("Previous player")}</button><button className="button button--quiet" disabled={!onNext} onClick={onNext}>{t("Next player")}</button></div>}
    <div className="quick-view-identity"><PlayerAvatar url={player?.avatar_url??activityPlayer.avatar_url} large/><div><h3>{player?.nickname??activityPlayer.nickname??fid}</h3><p className="mono">ID {fid}</p><p className={player&&(!player.observed_alliance_name&&!player.primary_alliance_name||player.group_status==="unconfirmed")?"profile-affiliation-unconfirmed":undefined}>{player?(player.group_status==="unconfirmed"?t("Unconfirmed alliance"):player.observed_alliance_name??player.primary_alliance_name??t("Alliance unconfirmed")):""}</p></div></div>

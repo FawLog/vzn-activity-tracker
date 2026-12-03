@@ -9,6 +9,7 @@ from typing import Any
 from ..database import connection, transaction
 from ..schemas import EventCreate, PlayerCreate
 from .whiteoutstats import normalize_avatar_url
+from .player_game_details import read_cached
 from .alliance_scope import managed_bear_fids, managed_event_fids, managed_roster_condition, resolve_alliance_scope
 from . import analytics
 
@@ -217,7 +218,7 @@ def list_players(
     return {"items": items, "total": int(total), "limit": limit, "offset": offset}
 
 
-def get_player(database_path: str, group_id: str, fid: str, *, managed: bool = False) -> dict[str, Any] | None:
+def get_player(database_path: str, group_id: str, fid: str, *, managed: bool = False, game_details: bool = False) -> dict[str, Any] | None:
     with connection(database_path) as database:
         if managed:
             if not _group_exists(database, group_id):
@@ -279,7 +280,10 @@ def get_player(database_path: str, group_id: str, fid: str, *, managed: bool = F
               AND h.source_transition_id IS NOT NULL THEN 1 ELSE 0 END AS confirmed_outside
             FROM player_primary_alliance_history h LEFT JOIN alliances a ON a.id=h.alliance_id
             WHERE h.group_id=? AND h.player_fid=? ORDER BY h.effective_observed_at DESC,h.id DESC""",(group_id,fid)).fetchall()
+        details = read_cached(database, group_id, fid) if game_details else None
     result = dict(profile)
+    if game_details:
+        result["game_details"] = details
     result["home_history"] = [dict(row) for row in home_history]
     result["nickname_history"] = [dict(row) for row in nicknames]
     result["stat_history"] = [dict(row) for row in statistics]

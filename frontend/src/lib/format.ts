@@ -59,7 +59,7 @@ export function formatAllianceRank(rank?: string | number | null): string {
 }
 
 // Provider timestamps may be ISO offsets or SQLite UTC timestamps.
-function timestampMillis(value:string|null|undefined):number {
+export function timestampMillis(value:string|null|undefined):number {
   if(!value)return NaN;
   const iso=value.replace(" ","T");
   return Date.parse(/(?:Z|[+-][0-9]{2}:[0-9]{2})$/i.test(iso)?iso:iso+"Z");

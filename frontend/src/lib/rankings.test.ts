@@ -33,3 +33,12 @@ it("ranks a newcomer on personal eligible events, not verified outside dates",()
  d.events[0].personal_activity.new.home="unresolved";
  expect(rankingRows(d,options.attendance[0],"total")[0].rank).toBeNull();
 });
+
+it("keeps saved unverified results separate from observed eligible numerator",()=>{
+ const p=player("new",{bear_trap:{observed_events:2,observed_sessions:2,damage:{samples:2,total:"9",average:4.5,maximum:5},attendance:counts(2,0)}});
+ const d=report([p],"bear_trap",2);
+ d.events[0].personal_activity={new:{home:"unresolved",outcome:"positive",recorded:true,registration:null,partial_battle:false}};
+ d.events[1].personal_activity={new:{home:"primary",outcome:"positive",recorded:true,registration:null,partial_battle:false}};
+ const row=rankingRows(d,options.attendance[0],"total")[0];
+ expect([row.expected,row.observedEligible,row.unverifiedRecorded,row.rank]).toEqual([1,1,1,null]);
+});

@@ -106,29 +106,27 @@ export function PlayerGameDetails({details, refresh}: {details?: GameDetails | n
       <ArenaDefense heroes={details.arena_heroes}/>
       <section>
         <h3>{t("Expedition Arena defense troops")}</h3>
-        <p>{t("Observed troop levels, not the player's full army.")}{details.troops_checked_at && " · " + formatTimestamp(details.troops_checked_at)}</p>
-        {troops.some(({key}) => details.troops[key]) ? <>
-          <dl className="player-troop-strip">{troops.flatMap(({key,label}) => {
+        <p className="player-troop-note">{t("Observed troop levels, not the player's full army.")}
+          {details.troops_checked_at && <time dateTime={details.troops_checked_at}>{formatTimestamp(details.troops_checked_at)}</time>}
+        </p>
+        {troops.some(({key}) => details.troops[key]) ?
+          <dl className="player-troop-strip">{troops.map(({key,label}) => {
             const troop = details.troops[key];
-            if (!troop) return [];
-            const fc = fireCrystalIconUrl(troop.fire_crystal_level);
-            const viewBox = troopPortraitViewBox(key, troop.tier);
-            return [<div key={key} className="player-troop-card">
+            const fc = fireCrystalIconUrl(troop?.fire_crystal_level);
+            const viewBox = troopPortraitViewBox(key, troop?.tier);
+            return <div key={key} className="player-troop-card">
               <dt>{label}</dt>
-              <dd className="player-troop-frame">
+              {troop ? <dd className="player-troop-frame">
                 {viewBox && <svg className="troop-portrait" viewBox={viewBox} preserveAspectRatio="none" width={64} height={79} aria-hidden="true">
                   <image href={troopPortraits} width={768} height={237}/>
                 </svg>}
                 {fc && <img className="player-troop-fc" src={fc} alt={"FC" + troop.fire_crystal_level}
                   width={23} height={23} decoding="async"/>}
                 <strong className="player-troop-tier">T{troop.tier}</strong>
-              </dd>
-            </div>];
+              </dd> : <dd className="player-troop-frame player-troop-frame--empty">{t("No troop data")}</dd>}
+            </div>;
           })}</dl>
-          {troops.some(({key}) => !details.troops[key]) && <p className="player-troop-missing">
-            {t("No data in this snapshot: {classes}.", {classes:troops.filter(({key}) => !details.troops[key]).map(({label}) => label).join(", ")})}
-          </p>}
-        </> : <p>{t("No troop levels in this snapshot.")}</p>}
+          : <p>{t("No troop levels in this snapshot.")}</p>}
       </section>
       <details>
         <summary>{t("Chief gear")}</summary>

@@ -154,12 +154,14 @@
 .player-game-chart-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 .player-game-chart-controls label { display:grid; gap:5px; font-size:13px; color:var(--muted); }
 .player-game-chart-controls select { width:100%; min-width:0; }
-.player-game-chart svg { display:block; width:100%; height:auto; margin:14px 0 2px; overflow:visible; color:var(--cyan); }
+.player-game-chart svg { display:block; width:100%; height:auto; margin:0; overflow:visible; color:var(--cyan); }
 .player-game-chart svg path { fill:none; vector-effect:non-scaling-stroke; }
 .player-game-chart svg circle { fill:currentColor; }
 .player-game-chart-grid { stroke:var(--line); }
 .player-game-chart-line { stroke:currentColor; stroke-width:2px; }
 .player-game-chart-axis { display:flex; justify-content:space-between; color:var(--muted); font-size:11px; }
+.player-game-chart-controls + .player-game-chart-value { margin-top:12px; }
+.player-game-chart-value + .player-game-chart-axis { margin-top:8px; }
 .player-extra-game > :is(section,details) { border-top:1px solid var(--line); }
 .player-extra-game h3 { margin:0; font-size:14px; }
 .player-extra-game p { color:var(--muted); font-size:13px; }

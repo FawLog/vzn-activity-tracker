@@ -476,8 +476,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByText("This snapshot is more than 48 hours old.",{exact:true})).toBeVisible();
   await page.getByText("Chief gear",{exact:true}).click();
   await expect(page.getByText("Chief gear is hidden in the game.",{exact:true})).toBeVisible();
-  await page.getByLabel("Metric",{exact:true}).selectOption("kills");
-  await page.getByLabel("Trend period",{exact:true}).selectOption("7");
+  await page.getByRole("combobox",{name:"Metric",exact:true}).selectOption("kills");
+  await page.getByRole("combobox",{name:"Trend period",exact:true}).selectOption("7");
   await expect(page.getByRole("img",{name:"Kills trend",exact:true})).toBeVisible();
   await expect(page.locator(".player-game-chart-line")).toHaveAttribute("d",/^M[^M]+M[^M]+L/);
   await page.getByText("Show saved snapshots",{exact:true}).click();

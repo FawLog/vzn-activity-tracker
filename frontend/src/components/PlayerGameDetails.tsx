@@ -10,9 +10,12 @@ export function PlayerGameTrend({history}: {history: Player["stat_history"]}) {
   const series = dailyGameTrend(history, metric, days);
   const observations = series.flatMap(({value}, i) => value === null ? [] : [{value, i}]);
   const values = observations.map(point => point.value);
-  const min = Math.min(...values), max = Math.max(...values);
+  const low = values.length ? Math.min(...values) : 0;
+  const high = values.length ? Math.max(...values) : 0;
+  const padding = Math.max(1, Math.ceil(high / 100));
+  const min = Math.max(0, low - padding), max = high + padding;
   const x = (i: number) => 12 + i * 616 / (days - 1);
-  const y = (value: number) => max === min ? 72 : 130 - 116 * ((value - min) / (max - min));
+  const y = (value: number) => 130 - 116 * ((value - min) / (max - min));
   const path = observations.map(({value, i}) =>
     (i > 0 && series[i - 1].value !== null ? "L" : "M") + x(i) + " " + y(value),
   ).join(" ");
@@ -30,11 +33,13 @@ export function PlayerGameTrend({history}: {history: Player["stat_history"]}) {
         </select></label>
       </div>
       {observations.length === 0 ? <p>{t("No game observations in this period.")}</p> : <>
+        <div className="player-game-chart-axis player-game-chart-value mono"><span>{format.format(max)}</span></div>
         <svg viewBox="0 0 640 144" role="img" aria-label={t("{metric} trend",{metric:label})}>
           <path d="M12 14H628 M12 72H628 M12 130H628" className="player-game-chart-grid"/>
           <path d={path} className="player-game-chart-line"/>
           {observations.map(({value, i}) => <circle key={i} cx={x(i)} cy={y(value)} r="4"><title>{series[i].date}: {format.format(value)}</title></circle>)}
         </svg>
+        <div className="player-game-chart-axis player-game-chart-value mono"><span>{format.format(min)}</span></div>
         <div className="player-game-chart-axis mono"><span>{series[0].date}</span><span>{series[days - 1].date}</span></div>
         <p><strong>{format.format(observations[observations.length - 1].value)}</strong> · {t("Latest recorded value")} ({series[observations[observations.length - 1].i].date})</p>
       </>}

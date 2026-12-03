@@ -1439,21 +1439,37 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(eventRecords).toHaveCSS("border-radius","16px");
   if(testInfo.project.name!=="mobile-390")await expect(eventRecords.getByRole("columnheader",{name:"Event",exact:true})).toHaveCSS("position","sticky");
   else {
-    async function checkHistoryLayout(){
-      await expect.poll(()=>eventRecords.locator("tbody tr").evaluateAll(rows=>rows.length>0&&rows.every((row,i)=>{
-        const title=row.querySelector(".event-history-name-text"),button=row.querySelector(".event-name");
-        if(!title||!button)return false;
-        const r=row.getBoundingClientRect(),t=title.getBoundingClientRect(),b=button.getBoundingClientRect();
-        const lineHeight=Number.parseFloat(getComputedStyle(title).lineHeight);
-        return t.width>=100&&t.height<=lineHeight*3+1&&t.left>=r.left&&t.right<=r.right+1&&b.bottom<=r.bottom+1&&(!i||rows[i-1].getBoundingClientRect().bottom<=r.top+1)&&Array.from(row.querySelectorAll("td")).filter(el=>getComputedStyle(el).display!=="none").every(el=>{const box=el.getBoundingClientRect();return box.left>=r.left-1&&box.right<=r.right+1&&box.bottom<=r.bottom+1});
-      }))).toBe(true);
+    async function checkHistoryLayout(region:typeof eventRecords){
+      await expect(region).toBeVisible();
+      await expect(region.locator("tbody tr").first()).toBeVisible();
+      await expect.poll(()=>region.locator("tbody tr").evaluateAll(rows=>{
+        if(!rows.length)return ["No rendered event rows"];
+        return rows.flatMap((row,i)=>{
+          const title=row.querySelector(".event-history-name-text"),button=row.querySelector(".event-name");
+          if(!title||!button)return [`Row ${i}: missing title/button`];
+          const r=row.getBoundingClientRect(),t=title.getBoundingClientRect(),b=button.getBoundingClientRect();
+          const lineHeight=Number.parseFloat(getComputedStyle(title).lineHeight);
+          const issues:string[]=[];
+          if(!(t.width>=100&&t.height<=lineHeight*3+1))issues.push(`title width ${t.width}, height ${t.height}, line height ${lineHeight}`);
+          if(!(t.left>=r.left&&t.right<=r.right+1&&b.bottom<=r.bottom+1))issues.push("title outside row");
+          if(i&&rows[i-1].getBoundingClientRect().bottom>r.top+1)issues.push("overlapping previous row");
+          for(const el of row.querySelectorAll("td")){
+            if(getComputedStyle(el).display==="none")continue;
+            const box=el.getBoundingClientRect();
+            if(!(box.left>=r.left-1&&box.right<=r.right+1&&box.bottom<=r.bottom+1))issues.push(`cell outside row: ${el.className} (${box.width}px)`);
+          }
+          return issues.map(issue=>`${title.textContent}: ${issue}`);
+        });
+      })).toEqual([]);
     }
-    await checkHistoryLayout();
+    await checkHistoryLayout(eventRecords);
     await page.evaluate(()=>localStorage.setItem("vzn.locale","ru"));
     await page.reload();
-    await expect(page.getByRole("button",{name:"Битва за литейную",exact:true}).first()).toBeVisible();
-    await checkHistoryLayout();
-    await page.screenshot({path:testInfo.outputPath("event-history-mobile-ru.png")});
+    const ruRecords=page.getByRole("region",{name:"Записи событий",exact:true});
+    await expect(ruRecords.getByRole("button",{name:"Битва за литейную",exact:true}).first()).toBeVisible();
+    await expect(ruRecords.locator(".status--draft").first()).toHaveText("Черновик");
+    await checkHistoryLayout(ruRecords);
+    await ruRecords.screenshot({path:testInfo.outputPath("event-history-mobile-ru.png")});
     await page.evaluate(()=>localStorage.setItem("vzn.locale","en"));
     await page.reload();
     await expect(eventRecords).toBeVisible();

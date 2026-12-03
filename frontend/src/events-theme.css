@@ -108,15 +108,15 @@
  .events-theme .event-history-table{overflow-x:visible}
  .events-theme .event-history-table table,.events-theme .event-history-table tbody{display:block;width:100%;min-width:0;max-width:100%}
  .events-theme .event-history-table thead{display:none}
- .events-theme .event-history-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:6px 12px;width:100%;height:auto;min-height:0;padding:12px 14px;border-bottom:1px solid var(--line);align-items:start}
+ .events-theme .event-history-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%);gap:6px 12px;width:100%;height:auto;min-height:0;padding:12px 14px;border-bottom:1px solid var(--line);align-items:start}
  .events-theme .event-history-table td{display:block;height:auto;min-height:0;min-width:0;width:auto;max-width:none;padding:0;border:0;white-space:normal;overflow-wrap:normal;position:static;background:transparent}
  .events-theme .event-history-table td:first-child{grid-column:1/-1;position:static;min-width:0;width:100%;max-width:none;z-index:auto;padding:0;border:0;background:transparent}
  .events-theme .event-history-table .event-name{display:flex;width:100%;min-width:0;min-height:44px;align-items:center;text-align:left;gap:10px}
  .events-theme .event-history-table .event-history-name-text{flex:1;min-width:0;white-space:normal;overflow-wrap:break-word;word-break:normal;font-size:15px;line-height:1.4}
  .events-theme .event-history-table .event-history-date{grid-column:1;grid-row:2;font-size:13px;color:var(--text-soft)}
  .events-theme .event-history-table .event-history-status{grid-column:1;grid-row:3}
- .events-theme .event-history-table .status{white-space:normal;max-width:100%;font-size:12px}
- .events-theme .event-history-table .number-cell{grid-column:2;grid-row:2/4;text-align:right;max-width:142px;font-size:16px}
+ .events-theme .event-history-table .status{display:inline-block;white-space:normal;overflow-wrap:break-word;max-width:100%;font-size:12px}
+ .events-theme .event-history-table .number-cell{grid-column:2;grid-row:2/4;text-align:right;min-width:0;width:100%;max-width:100%;font-size:16px}
  .events-theme .event-history-table .number-cell small{white-space:normal;overflow-wrap:break-word;word-break:normal}
  .events-theme .event-history-table .row-arrow{display:none}
  .events-theme .event-history-table tr:last-child{border-bottom:0}

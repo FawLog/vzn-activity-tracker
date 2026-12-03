@@ -1119,7 +1119,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const counts=(positive:number,negative:number)=>({positive,negative,unknown:0,excused:0,known:positive+negative,rate:positive+negative?100*positive/(positive+negative):null});
     body.players=["Review Low","Review High","Review Unknown"].map((nickname,i)=>({fid:"screen-"+i,nickname,overall_coverage:{expected:i===2?0:1,resolved:i===2?0:1,unknown:0,unobserved:0,outside:i===2?0:1,unresolved_home:i===2?2:0,unverified_evidence:0,excused:0,partial_battles:0,last_activity:i===1?"2026-11-24":null},avatar_url:i===0?"https://gof-formal-avatar.akamaized.net/quick-view-test.png":null,group_status:"active",primary_alliance_id:body.alliance_id,metrics:{bear_trap:i===2?blank:{observed_events:1,observed_sessions:1,attendance:counts(i,1-i)},alliance_championship:blank,alliance_mobilization:blank,foundry:blank,canyon:blank}}));
     body.published_events=1;body.coverage={events_with_sessions:1,events_without_sessions:0};
-    body.events=[{id:"screen-event",event_type:"bear_trap",occurred_on:"2026-11-24",recorded_players:2,unknown_home_players:0,session_count:1,metrics:blank,activity_cells:{"screen-0":"negative","screen-1":"positive"}}];
+    body.events=[{id:"screen-event",event_type:"bear_trap",occurred_on:"2026-11-24",recorded_players:2,unknown_home_players:0,session_count:1,metrics:blank,activity_cells:{"screen-0":"negative","screen-1":"positive"},personal_activity:{"screen-0":{home:"primary",outcome:"negative",recorded:true,registration:null,partial_battle:false},"screen-1":{home:"primary",outcome:"positive",recorded:true,registration:null,partial_battle:false},"screen-2":{home:"unresolved",outcome:"unknown",recorded:false,registration:null,partial_battle:false}}}];
     await route.fulfill({response,json:body});
   });
   await page.route("https://gof-formal-avatar.akamaized.net/quick-view-test.png",route=>route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1sAAAAASUVORK5CYII=","base64")}));
@@ -1158,7 +1158,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(overallCoverage.locator(".ranking-evidence-unknown")).toHaveText("1");
   const overallPanel=page.getByRole("region",{name:"Overall ranking",exact:true});
   await expect(overallPanel).toHaveCSS("border-radius","16px");
-  await expect(overallPanel.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");
+  if(testInfo.project.name!=="mobile-390")await expect(overallPanel.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");
+  else await expect(overallPanel.locator(".ranking-mobile-summary").first()).toBeVisible();
   const overallTable=page.locator(".rankings-panel tbody");
   await expect(overallTable.locator("tr").first()).toContainText("Review Low");
   await expect(overallTable.locator("tr").last()).toContainText("Review Unknown");
@@ -1170,7 +1171,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(overallTable.locator("tr").first().locator(".ranking-evidence-provisional")).toHaveCSS("color","rgb(242, 189, 102)");
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("rankings-overall-redesign-viewport.png")});
-  await page.getByRole("button",{name:/Activity score/}).click();
+  if(testInfo.project.name==="mobile-390")await page.getByRole("combobox",{name:"Sort by",exact:true}).selectOption("score:true");
+  else await page.getByRole("button",{name:/Activity score/}).click();
   await expect(overallTable.locator("tr").first()).toContainText("Review High");
   await page.getByLabel("Find player").fill("Review Low");
   await expect(overallTable.locator("tr")).toHaveCount(1);
@@ -1233,8 +1235,18 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(activityKnown.locator(".activity-outcome-track")).toHaveCount(1);
   await expect(activityKnown.locator(".activity-outcome-positive")).toHaveCSS("background-color","rgb(81, 214, 138)");
   await expect(activityMissing.locator(".activity-outcome-track")).toHaveCount(0);
-  await expect(activityMissing.getByText("No evidence",{exact:true}).first()).toBeVisible();
-  await expect(activityReport.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");
+  if(testInfo.project.name==="mobile-390")await expect(activityMissing.locator(".activity-mobile-summary")).toContainText("1 unresolved");
+  else {await expect(activityMissing.getByText("No evidence",{exact:true}).first()).toBeVisible();await expect(activityReport.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");}
+  await activityFilters.getByRole("combobox",{name:"Review filter"}).selectOption("missed");
+  await expect(activityReport.getByRole("button",{name:"Review Low",exact:true})).toBeVisible();
+  await expect(activityReport.getByRole("button",{name:"Review High",exact:true})).toHaveCount(0);
+  await activityFilters.getByRole("combobox",{name:"Review filter"}).selectOption("all");
+  await page.getByRole("button",{name:"Participation matrix",exact:true}).click();
+  const matrix=page.getByRole("region",{name:"Participation matrix",exact:true});
+  await expect(matrix.locator(".state-negative")).toHaveCount(1);
+  await expect(matrix.locator(".state-positive")).toHaveCount(1);
+  await expect(matrix.locator(".state-unresolved")).toHaveCount(1);
+  await page.getByRole("button",{name:"Activity summary",exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("activity-redesign-viewport.png")});
   await page.screenshot({path:testInfo.outputPath("activity-redesign.png"),fullPage:true});

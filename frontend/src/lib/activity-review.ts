@@ -15,7 +15,7 @@ export function reviewState(cell:PersonalActivityCell):ReviewState{
  return cell.home==="outside"?"outside":cell.home==="unresolved"?"unresolved":!cell.recorded?"unobserved":cell.outcome;
 }
 export function reviewFacts(events:ReviewEvent[],player:ActivityPlayer){
- let attended=0,registered=0,missed=0,notSelected=0,noShows=0,unknown=0,outside=0,excused=0,known=0,positives=0,expected=0;
+ let partial=false,attended=0,registered=0,missed=0,notSelected=0,noShows=0,unknown=0,outside=0,excused=0,known=0,positives=0,expected=0;
  let lastParticipation:string|null=null,lastRegistration:string|null=null;
  const dates=new Map<string,ReviewState[]>();
  for(const event of events){
@@ -24,7 +24,7 @@ export function reviewFacts(events:ReviewEvent[],player:ActivityPlayer){
   if(cell.home!=="outside"&&positive(cell.outcome)&&!champ){attended++;lastParticipation=event.occurred_on}
   if(cell.home!=="outside"&&(cell.registration==="positive"||champ&&positive(cell.outcome))){registered++;lastRegistration=event.occurred_on}
   if(cell.home==="outside"){outside++;continue}
-  if(cell.home==="primary")expected++;
+  if(cell.home==="primary"){expected++;if(cell.partial_battle)partial=true}
   if(state==="excused"){excused++;continue}
   if(state==="unresolved"||state==="unknown"||state==="unobserved"||state==="mixed")unknown++;
   else if(positive(cell.outcome)){known++;positives++}
@@ -42,7 +42,7 @@ export function reviewFacts(events:ReviewEvent[],player:ActivityPlayer){
   else streak=0;
  }
  return {attended,registered,missed,notSelected,noShows,unknown,outside,excused,known,positives,expected,streak,lastParticipation,lastRegistration,
-  rate:known?100*positives/known:null,comparable:known>=3&&unknown===0&&expected===known+excused};
+  rate:known?100*positives/known:null,comparable:!partial&&known>=3&&unknown===0&&expected===known+excused};
 }
 export type ReviewFacts=ReturnType<typeof reviewFacts>;
 export function trend(current:ReviewFacts,previous:ReviewFacts|undefined){return current.comparable&&previous?.comparable&&current.rate!==null&&previous.rate!==null?current.rate-previous.rate:null}

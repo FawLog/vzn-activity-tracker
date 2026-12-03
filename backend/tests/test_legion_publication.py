@@ -158,3 +158,24 @@ def test_results_without_registration_block_both_modes_until_manual_correction(a
     response=c.post(event+"/publish-legions",json=payload(corrected))
     assert response.status_code==200,response.text
     assert response.json()["sessions"]==corrected["sessions"]
+
+
+@pytest.mark.parametrize("kind",["foundry","canyon"])
+def test_automatic_publication_derives_missing_mail_counts(authenticated_client,settings,kind):
+    c=authenticated_client
+    root,event,aid,host,l1,l2=setup_battle(c,settings,kind)
+    save(c,event,l1,[row("present",100),row("absent",role="substitute")])
+    editor=save(c,event,l2,[row("excused",200)],foundry_details={"main_count":2})
+    args=dict(mode="complete",automatic=True,roster=["present","absent","excused","no-duty"])
+    assert c.post(event+"/publish-legions",json=payload(editor,**args)).status_code==409
+    assert c.get(event+"/editor").json()==editor
+    l2=next(s for s in editor["sessions"] if s["id"]==l2["id"])
+    editor=save(c,event,l2,[row("excused",200)],foundry_details={"main_count":1})
+    res=c.post(event+"/publish-legions",json=payload(editor,**args))
+    assert res.status_code==200,res.text
+    data=res.json()
+    assert [s["rows"] for s in data["sessions"]]==[s["rows"] for s in editor["sessions"]]
+    result=report(c,root)
+    assert result["activity_cells"]=={"present":"positive","absent":"no_show","excused":"positive","no-duty":"not_registered"}
+    assert result["metrics"]["no_shows"]==1
+    assert result["metrics"]["personal_points"]["total"]=="300"

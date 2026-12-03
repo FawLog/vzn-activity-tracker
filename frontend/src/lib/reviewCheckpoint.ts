@@ -4,7 +4,7 @@ import {RECOVERY_TTL} from "./draftRecovery";
 
 const PREFIX="vzn-review-recovery:v1:";
 const LIMIT=256*1024;
-type Mode="partial"|"complete";
+type Mode="auto"|"partial"|"complete";
 type Roster={roster:string[];excused:string[];noDuty:string[];mode:Mode};
 export type LegionReviewDraft=Roster&{emptyRankings:Record<string,number>};
 export type BearReviewDraft=Roster&{reviewed:Record<string,string>;adjustExpected:boolean;expectedInput:string};
@@ -17,7 +17,7 @@ const object=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==="object"&&
 const ids=(x:unknown)=>Array.isArray(x)&&x.length<=500&&x.every(s=>typeof s==="string"&&s.length>0&&s.length<=256)&&new Set(x).size===x.length;
 const dict=(x:unknown,predicate:(x:unknown)=>boolean,max=500)=>object(x)&&Object.entries(x).length<=max&&Object.entries(x).every(([k,v])=>k.length>0&&k.length<=256&&predicate(v));
 function valid<K extends Kind>(kind:K,x:unknown):x is Kinds[K]{
- if(!object(x)||!["partial","complete"].includes(String(x.mode)))return false;
+ if(!object(x)||!["auto","partial","complete"].includes(String(x.mode)))return false;
  if(kind==="single")return typeof x.expectedRegistered==="string"&&x.expectedRegistered.length<=64&&dict(x.rosterOverrides,v=>typeof v==="boolean");
  if(!ids(x.roster)||!ids(x.excused)||!ids(x.noDuty))return false;
  if(kind==="legions")return dict(x.emptyRankings,v=>Number.isSafeInteger(v)&&Number(v)>=0,2);

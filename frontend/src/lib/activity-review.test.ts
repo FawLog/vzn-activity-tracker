@@ -47,11 +47,11 @@ it("only championship registration does not establish actual attendance; gaps re
  expect(weeks.map(w=>w.rate)).toEqual([100,null]);
  expect(matrixWeeks(events)).toEqual(["2025-12-29"]);
 });
-it("distinguishes partial published, complete and draft schedule evidence",()=>{
+it("counts published result links independently of technical review flags",()=>{
  const row={event_type:"bear_trap",review:{publication:"published",scope:"session",session_count:1,roster:"reviewed",registration:"not_applicable",attendance:"reviewed",results:"reviewed",final_attendance_review:true}} as CalendarOccurrence;
- expect(slotStatus(row)).toBe("complete");
- expect(slotStatus({...row,review:{...row.review!,final_attendance_review:false}})).toBe("partial");
- expect(slotStatus({...row,review:{...row.review!,results:"partial"}})).toBe("partial");
+ expect(slotStatus(row)).toBe("published");
+ expect(slotStatus({...row,review:{...row.review!,final_attendance_review:false}} )).toBe("published");
+ expect(slotStatus({...row,review:{...row.review!,results:"partial"}} )).toBe("published");
  expect(slotStatus({...row,review:{...row.review!,publication:"draft"}})).toBe("draft");
  expect(slotStatus({...row,review:undefined})).toBe("unlinked");
 });

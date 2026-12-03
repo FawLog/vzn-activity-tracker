@@ -86,3 +86,12 @@ it("identifies each unregistered result in its own legion without changing evide
  expect(missing.registration).toBe("unknown");
  expect(legionRegistrationConflicts([{...l1,rows:[{...missing,registration:"registered",role:"main"}]}])).toEqual([]);
 });
+
+it("derives omitted mail counts from a nonempty resolved list, never from an empty or conflicting list",()=>{
+ const rows=[selected("a"),{...selected("b"),role:"substitute" as const}];
+ expect(registrationCountsMatch(rows,{},true)).toBe(true);
+ expect(registrationCountsMatch(rows,{main_count:2},true)).toBe(false);
+ expect(registrationCountsMatch([],{},true)).toBe(false);
+ expect(registrationCountsMatch([...rows,rows[0]],{},true)).toBe(false);
+ expect(registrationCountsMatch([{...rows[0],role:null}],{},true)).toBe(false);
+});

@@ -12,21 +12,21 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const conflicts=new Set(event.historical_conflicts??[]);
  const allowed=(fid:string)=>candidates.some(p=>p.fid===fid)&&!conflicts.has(fid)&&(!historical[fid]||historical[fid]===allianceId);
  const prior=event.completion??[];
- const suggested=candidates.filter(p=>allowed(p.fid)&&(historical[p.fid]===allianceId||p.group_status==="active"&&p.primary_alliance_id===allianceId)).map(p=>p.fid);
+ const suggested=candidates.filter(p=>allowed(p.fid)&&(historical[p.fid]===allianceId)).map(p=>p.fid);
  const selected=new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.registration==="registered").map(r=>r.fid)));
  const present=new Set(event.sessions.flatMap(s=>s.rows.filter(r=>r.metrics.personal_points>0).map(r=>r.fid)));
  const previouslyComplete=event.previous_publication?.mode==="complete";
  const priorRoster=event.previous_publication?.roster??prior.filter(r=>r.roster_member).map(r=>r.fid);
- const defaults:LegionReviewDraft={roster:[...new Set(previouslyComplete&&priorRoster.length?priorRoster:[...(prior.length?priorRoster:suggested),...selected].filter(allowed))],excused:prior.filter(r=>r.outcome==="excused").map(r=>r.fid),noDuty:prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid),mode:previouslyComplete?"complete":"partial",emptyRankings:{}};
+ const defaults:LegionReviewDraft={roster:[...new Set(previouslyComplete&&priorRoster.length?priorRoster:[...(prior.length?priorRoster:suggested),...selected].filter(allowed))],excused:prior.filter(r=>r.outcome==="excused").map(r=>r.fid),noDuty:prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid),mode:previouslyComplete?"complete":"auto",emptyRankings:{}};
  const [roster,setRoster]=useState(defaults.roster);
  const [excused,setExcused]=useState(prior.filter(r=>r.outcome==="excused").map(r=>r.fid));
  const [noDuty,setNoDuty]=useState(prior.filter(r=>r.outcome==="no_duty").map(r=>r.fid));
- const [mode,setMode]=useState<"partial"|"complete">(previouslyComplete?"complete":"partial");
+ const [modeChoice,setMode]=useState<LegionReviewDraft["mode"]>(defaults.mode);
  const [emptyRankings,setEmptyRankings]=useState<Record<string,number>>({});
  const emptyConfirmed=(id:string)=>event.sessions.some(s=>s.id===id&&s.revision===emptyRankings[id]);
  const obsolete=Object.keys(emptyRankings).some(id=>!emptyConfirmed(id));
  const [query,setQuery]=useState("");
- const choices:LegionReviewDraft={roster,excused,noDuty,emptyRankings,mode};
+ const choices:LegionReviewDraft={roster,excused,noDuty,emptyRankings,mode:modeChoice};
  const fingerprint=JSON.stringify(choices);
  const initial=useRef(fingerprint);
  const dirty=initial.current!==fingerprint;
@@ -41,7 +41,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const eligible=new Set(roster);
  const exceptions=excused.filter(f=>eligible.has(f)&&!present.has(f));
  const ineligible=noDuty.filter(f=>eligible.has(f)&&!present.has(f));
- const legions=["legion_1","legion_2"].map((key,i)=>{const session=event.sessions.find(s=>s.session_key===key);return {key,label:t(i===0?"Legion 1":"Legion 2"),session,...legionReview(session,!!session&&emptyConfirmed(session.id))}});
+ const legions=["legion_1","legion_2"].map((key,i)=>{const session=event.sessions.find(s=>s.session_key===key);return {key,label:t(i===0?"Legion 1":"Legion 2"),session,...legionReview(session,!!session&&emptyConfirmed(session.id),true)}});
  const assigned=new Map<string,Set<string>>();
  for(const session of event.sessions)for(const r of session.rows)if(r.registration==="registered"||r.attendance==="confirmed_present"||r.metrics.personal_points>0){
    const keys=assigned.get(r.fid)??new Set<string>();keys.add(session.id);assigned.set(r.fid,keys);
@@ -54,9 +54,10 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const invalidExceptions=[...excused,...noDuty].filter(f=>eligible.has(f)&&present.has(f));
  const fullReady=evidenceReady&&roster.length>0&&!missingSelected.length&&!invalidRoster.length&&!invalidExceptions.length;
  const partialReady=duplicateAssignments.length===0&&registrationConflicts.length===0&&event.sessions.some(s=>event.event_type==="foundry"?(!!s.foundry_details?.outcome||s.rows.some(r=>r.metrics.personal_points!==undefined)):(s.attendance_complete||s.rows.some(r=>r.metrics.personal_points>0||r.attendance==="confirmed_present")));
+ const mode=modeChoice==="auto"?(fullReady?"complete":"partial"):modeChoice;
  const summary=legionCyclePreview(event.sessions,roster,exceptions,ineligible,allianceId,historical,mode==="complete"&&fullReady,[...conflicts]);
  const previewReady=mode==="complete"&&fullReady;
- const publish=()=>{if(disabled||(mode==="complete"?!fullReady:!partialReady))return;onPublish({mode,...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyConfirmed(l.session.id)).map(l=>l.session!.id)}:{})})};
+ const publish=()=>{if(disabled||(mode==="complete"?!fullReady:!partialReady))return;onPublish({mode,...(mode==="complete"?{automatic:true}:{}),...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyConfirmed(l.session.id)).map(l=>l.session!.id)}:{})})};
  const rosterRows=candidates.filter(p=>(allowed(p.fid)||eligible.has(p.fid))&&(query.trim()?((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase()):eligible.has(p.fid))).sort((a,b)=>(a.nickname??a.fid).localeCompare(b.nickname??b.fid));
  return <section className="manual-review legion-publication" aria-label={t("Battle publication")}>
    <ReviewRecoveryNotice pending={!!checkpoint.pending} stale={checkpoint.stale} warning={checkpoint.warning} disabled={parentDisabled} dirty={dirty} onRestore={()=>{const v=checkpoint.restore();if(v)applyChoices({...v,emptyRankings:checkpoint.stale?{}:v.emptyRankings})}} onDiscard={()=>{checkpoint.discard()}} onReset={resetChoices}/>
@@ -70,11 +71,13 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
      <div><small>{t("Personal ranking")}</small><span className={l.rankingReady?"legion-ready":"legion-pending"}>{displayReview(l.ranking)}</span>{l.session&&<button type="button" className="button button--quiet" aria-label={t("{legion} edit results",{legion:l.label})} disabled={disabled} onClick={()=>onEditLegion(l.session!.id,"results")}>{t("Edit results")}</button>}</div>
      <div className="legion-evidence-action"><span className={l.registrationReady&&l.rankingReady?"legion-ready":"legion-pending"}>{l.registrationReady&&l.rankingReady?t("Ready"):t("Needs review")}</span></div>
    </div>)}</div>
+   <p>{t(modeChoice==="auto"?(mode==="complete"?"All planned lists recorded. Publish to calculate attendance automatically.":"Waiting for all planned lists. Missing results are not absences."):"Manual publication mode")}</p>
    <fieldset disabled={disabled} className="legion-mode"><legend>{t("Publication")}</legend>
      <label><input type="radio" name="legion-publication" checked={mode==="partial"} onChange={()=>setMode("partial")}/> {t("Publish recorded results")}</label>
      <p>{previouslyComplete&&mode==="partial"?t("This removes the previous complete-cycle claim. "):""}{t("No new automatic cycle absences. Previously verified per-legion evidence remains unchanged.")}</p>
      <label><input type="radio" name="legion-publication" checked={mode==="complete"} onChange={()=>setMode("complete")}/> {t("Publish complete battle")}</label>
      <p>{t("Confirm both registration lists, complete rankings and the historical roster.")}</p>
+    {modeChoice!=="auto"&&<button type="button" className="button button--quiet" onClick={()=>setMode("auto")}>{t("Use automatic publication mode")}</button>}
    </fieldset>
    {mode==="complete"&&legions.filter(l=>l.session&&l.canAttestEmpty&&!l.session.results_complete).map(l=><label key={l.key}><input type="checkbox" checked={emptyConfirmed(l.session!.id)} disabled={disabled} onChange={e=>setEmptyRankings(old=>{const next={...old};if(e.target.checked)next[l.session!.id]=l.session!.revision;else delete next[l.session!.id];return next})}/>{t("{legion}: I verified the complete game ranking contains no personal scores.",{legion:l.label})}</label>)}
    <div className="bear-cycle-summary" role="status">{[[summary.registered.length,"Recorded unique registered"],[summary.present.length,"Recorded unique attendees"],[previewReady?summary.noShows.length:"—","Legion no-shows"],[previewReady?summary.notRegistered.length:"—","Not registered"],[previewReady?exceptions.length:"—","Excused"],[previewReady?ineligible.length:"—","No duty"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{translateLabel(String(label))}</small></div>)}</div>

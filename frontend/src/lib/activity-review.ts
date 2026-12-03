@@ -68,15 +68,13 @@ export function elapsedSlots(rows:CalendarOccurrence[],start:string,end:string,n
  return [...new Map(completed.map(r=>[r.id,r])).values()].sort((a,b)=>a.starts_at.localeCompare(b.starts_at)||a.id.localeCompare(b.id));
 }
 
-export type SlotStatus="complete"|"partial"|"draft"|"unlinked";
+export type SlotStatus="published"|"draft"|"unlinked";
 export function slotStatus(row:CalendarOccurrence):SlotStatus{
  const r=row.review;
  if(!r)return "unlinked";
  if(r.publication==="draft")return "draft";
- // Require all relevant evidence flags and final cycle review when applicable.
- // A published partial link is not a missing record.
- const complete=r.session_count>0&&[r.roster,r.registration,r.attendance,r.results].every(v=>v==="reviewed"||v==="not_applicable")&&(r.final_attendance_review===true||r.final_attendance_review===null&&row.event_type==="alliance_championship");
- return complete?"complete":"partial";
+ // Publication is a recording status, not a checklist of internal flags.
+ return "published";
 }
 export function calendarEvidence(rows:CalendarOccurrence[],start:string,end:string,now=new Date()){
  const slots=elapsedSlots(rows,start,end,now);

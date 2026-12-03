@@ -573,6 +573,7 @@ def publish(path, group_id, event_id, bear_cycle_complete=False, completion=None
 
 class LegionPublication(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    automatic: bool = False
     allow_downgrade: bool = False
     mode: Literal["partial","complete"]
     revisions: dict[str, StrictInt] = Field(min_length=1,max_length=2)
@@ -634,6 +635,23 @@ def publish_legions(path,group_id,event_id,payload: LegionPublication):
                 ranks=[r["raw_value"] for r in db.execute("SELECT raw_value FROM event_session_metrics WHERE session_id=? AND metric_key='rank'",(session["id"],))]
                 if any(rank<1 or rank>40 for rank in ranks) or len(ranks)!=len(set(ranks)):
                     raise ValueError("Resolve invalid or duplicate personal ranking positions: "+session["session_key"])
+            if payload.automatic:
+                # A nonempty, resolved registration list is the source of
+                # missing counts. Independent counts are never overwritten.
+                for session in sessions:
+                    sid=session["id"]
+                    details=foundry_details(db,sid)
+                    selected=list(db.execute("SELECT role FROM event_session_roster WHERE session_id=? AND registration='registered'",(sid,)))
+                    if selected and all(r["role"] in ("main","substitute") for r in selected):
+                        main=sum(r["role"]=="main" for r in selected)
+                        sub=sum(r["role"]=="substitute" for r in selected)
+                        if main>30 or sub>10:
+                            raise ValueError("Invalid registration counts")
+                        if details.get("main_count") is None or details.get("substitute_count") is None:
+                            db.execute("""INSERT INTO foundry_session_details(session_id,main_count,substitute_count)
+                                VALUES (?,?,?) ON CONFLICT(session_id) DO UPDATE SET
+                                main_count=COALESCE(foundry_session_details.main_count,excluded.main_count),
+                                substitute_count=COALESCE(foundry_session_details.substitute_count,excluded.substitute_count)""",(sid,main,sub))
             empty=set(payload.empty_rankings)
             if len(empty)!=len(payload.empty_rankings) or not empty<=payload.revisions.keys():
                 raise ValueError("Invalid empty ranking confirmation")
@@ -725,6 +743,7 @@ def publish_single(path, group_id, event_id, payload: SinglePublication):
 
 class BearPublication(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    automatic: bool = False
     allow_downgrade: bool = False
     mode: Literal["partial","complete"]
     revisions: dict[str, StrictInt] = Field(min_length=1,max_length=30)
@@ -788,7 +807,7 @@ def publish_bear(path,group_id,event_id,payload: BearPublication):
                 ON m.session_id=r.session_id AND m.player_fid=r.player_fid AND m.metric_key='damage'
                 WHERE r.session_id=? AND (r.attendance='confirmed_present' OR m.raw_value>0)""",(s["id"],)).fetchone() for s in sessions):
                 raise ValueError("Every expected trap needs actual participant evidence")
-            if any(homes[fid] is None for fid in present):
+            if not payload.automatic and any(homes[fid] is None for fid in present):
                 raise ValueError("Resolve historical home for every recorded participant before complete publication")
             if any(homes[fid]!=event["alliance_id"] for fid in roster):
                 raise ValueError("Confirm primary home for every reviewed roster member")

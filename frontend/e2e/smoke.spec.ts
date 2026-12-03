@@ -1112,6 +1112,16 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   }
 
   // Verify Overall default, low-score sorting, missing evidence and responsive table.
+  async function expectMobileRowsContained(selector:string,content:string){
+    if(testInfo.project.name!=="mobile-390")return;
+    await expect.poll(()=>page.locator(selector).evaluateAll((rows,contentSelector)=>rows.length>1&&rows.every((row,index)=>{
+      const summary=row.querySelector(contentSelector);if(!summary)return false;
+      const r=row.getBoundingClientRect(),c=summary.getBoundingClientRect();
+      const children=Array.from(summary.children).map(el=>el.getBoundingClientRect());
+      return c.height>0&&c.top>=r.top-1&&c.bottom<=r.bottom+1&&children.every(b=>b.bottom<=r.bottom+1&&b.right<=r.right+1)&&(!index||rows[index-1].getBoundingClientRect().bottom<=r.top+1);
+    }),content)).toBe(true);
+  }
+
   await page.route("**/api/v1/groups/*/analytics?*",async route=>{
     const response=await route.fetch();
     const body=await response.json();
@@ -1170,7 +1180,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const overallPanel=page.getByRole("region",{name:"Overall ranking",exact:true});
   await expect(overallPanel).toHaveCSS("border-radius","16px");
   if(testInfo.project.name!=="mobile-390")await expect(overallPanel.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");
-  else await expect(overallPanel.locator(".ranking-mobile-summary").first()).toBeVisible();
+  else {await expect(overallPanel.locator(".ranking-mobile-summary").first()).toBeVisible();await expectMobileRowsContained(".rankings-panel--overall tbody tr",".ranking-mobile-summary");}
   const overallTable=page.locator(".rankings-panel tbody");
   await expect(overallTable.locator("tr").first()).toContainText("Review Low");
   await expect(overallTable.locator("tr").last()).toContainText("Review Unknown");
@@ -1242,14 +1252,14 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const recordingCoverage=page.getByRole("region",{name:"Calendar recording coverage",exact:true});
   const coverageCategories=recordingCoverage.getByRole("group",{name:"Calendar coverage categories",exact:true});
   await expect(coverageCategories.getByRole("button",{name:"Elapsed confirmed slots 4",exact:true})).toBeVisible();
-  await expect(coverageCategories.getByRole("button",{name:"Published · all review flags complete 1",exact:true})).toBeVisible();
-  const incomplete=coverageCategories.getByRole("button",{name:"Published · review incomplete 1",exact:true});
+  await expect(coverageCategories.getByRole("button",{name:"Linked published results 2",exact:true})).toBeVisible();
+  const incomplete=coverageCategories.getByRole("button",{name:"Linked published results 2",exact:true});
   await expect(incomplete).toHaveAttribute("aria-expanded","false");
   await incomplete.click();
   await expect(incomplete).toHaveAttribute("aria-expanded","true");
   const incompleteList=recordingCoverage.locator(".calendar-coverage-list");
-  await expect(incompleteList.getByRole("button")).toHaveCount(1);
-  await expect(incompleteList.getByRole("button",{name:/Bear Hunt.*Published · review incomplete/})).toBeVisible();
+  await expect(incompleteList.getByRole("button")).toHaveCount(2);
+  await expect(incompleteList.getByRole("button",{name:/Bear Hunt.*Linked published results/})).toHaveCount(2);
   await incomplete.click();
   await expect(incomplete).toHaveAttribute("aria-expanded","false");
   await expect(incompleteList).toHaveCount(0);
@@ -1270,7 +1280,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(activityKnown.locator(".activity-outcome-track")).toHaveCount(1);
   await expect(activityKnown.locator(".activity-outcome-positive")).toHaveCSS("background-color","rgb(81, 214, 138)");
   await expect(activityMissing.locator(".activity-outcome-track")).toHaveCount(0);
-  if(testInfo.project.name==="mobile-390")await expect(activityMissing.locator(".activity-mobile-summary")).toContainText("1 unresolved");
+  if(testInfo.project.name==="mobile-390"){await expect(activityMissing.locator(".activity-mobile-summary")).toContainText("1 unresolved");await expectMobileRowsContained(".activity-report-scroll tbody tr",".activity-mobile-summary");}
   else {await expect(activityMissing.getByText("No evidence",{exact:true}).first()).toBeVisible();await expect(activityReport.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");}
   await activityFilters.getByRole("combobox",{name:"Review filter"}).selectOption("missed");
   await expect(activityReport.getByRole("button",{name:"Review Low",exact:true})).toBeVisible();
@@ -1343,6 +1353,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await expect(metricPanel).toHaveCSS("border-radius","16px");
     if(testInfo.project.name==="mobile-390"){
       await expect(metricPanel.locator(".metric-mobile-summary").first()).toBeVisible();
+      await expectMobileRowsContained(".rankings-panel--metric tbody tr",".metric-mobile-summary");
       await expect.poll(()=>metricPanel.locator(".rankings-table-scroll").evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
       await metricPanel.getByRole("combobox",{name:"Metric sort order",exact:true}).selectOption("value:true");
     }else await expect(metricPanel.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");
@@ -1360,6 +1371,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.evaluate(()=>localStorage.setItem("vzn.locale","ru"));
   await page.goto("/activity");
   await expect(page.getByRole("button",{name:"Матрица участия",exact:true})).toBeVisible();
+  await expectMobileRowsContained(".activity-report-scroll tbody tr",".activity-mobile-summary");
   await page.getByText("Расширенные фильтры проверки",{exact:true}).click();
   await expect(page.getByLabel("Минимум подтверждённых отсутствий (без непопадания в состав)")).toBeVisible();
   await page.getByRole("button",{name:"Матрица участия",exact:true}).click();
@@ -1372,7 +1384,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.goto("/rankings");
   await expect(page.getByRole("button",{name:"Общая активность",exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Посещаемость",exact:true}).click();
-  if(testInfo.project.name==="mobile-390")await expect(page.getByRole("combobox",{name:"Сортировка показателя",exact:true})).toBeVisible();
+  if(testInfo.project.name==="mobile-390"){await expect(page.getByRole("combobox",{name:"Сортировка показателя",exact:true})).toBeVisible();await expectMobileRowsContained(".rankings-panel--metric tbody tr",".metric-mobile-summary");}
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("metric-rankings-ru.png")});
   await page.evaluate(()=>localStorage.setItem("vzn.locale","en"));
@@ -1877,7 +1889,7 @@ test("member access renders read-only views and denies direct mutations", async 
     // Publish unsaved Championship edits directly from the simplified editor.
     // The existing member flow still verifies the actual published result.
     await page.goto("/events/"+publishedId);
-    const publish=page.getByRole("button",{name:"Publish event",exact:true});
+    const publish=page.getByRole("button",{name:/^(Publish event|Confirm & publish)$/});
     await expect(publish).toBeDisabled();
     await expect(page.getByRole("radio",{name:"Publish recorded results",exact:true})).toBeChecked();
     await expect(page.getByRole("button",{name:"Review completeness",exact:true})).toHaveCount(0);
@@ -1887,7 +1899,7 @@ test("member access renders read-only views and denies direct mutations", async 
     await page.screenshot({path:testInfo.outputPath("championship-single-publication.png")});
     await publish.click();
     await expect.poll(async()=> (await (await page.request.get(root+"/events/"+publishedId)).json()).status).toBe("published");
-    await expect(page.getByRole("button",{name:"Publish event",exact:true})).toHaveCount(0);
+    await expect(publish).toHaveCount(0);
     const stored=await (await page.request.get(root+"/events/"+publishedId+"/editor")).json();
     expect(stored.sessions[0].rows.find((r:{fid:string})=>r.fid===fid).registration).toBe("registered");
     // Membership controls are admin-only and never preselect a departure.

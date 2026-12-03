@@ -186,11 +186,13 @@ export interface BearPlan {
   expected_keys:string[];missing_forecasts:string[];revisions:Record<string,number>;
 }
 export interface LegionPublication {
+  automatic?:boolean;
   allow_downgrade?:boolean;
   mode:"partial"|"complete";revisions:Record<string,number>;roster?:string[];
   excused?:string[];no_duty?:string[];empty_rankings?:string[];
 }
 export interface BearPublication {
+  automatic?:boolean;
   allow_downgrade?:boolean;
   mode:"partial"|"complete";revisions:Record<string,number>;plan_revisions:Record<string,number>;
   expected_keys?:string[];roster?:string[];home_alliances:Record<string,string>;excused?:string[];no_duty?:string[];

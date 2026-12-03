@@ -98,6 +98,7 @@ export const ru = {
   "Known outcomes": "Известные исходы",
   "Unknown / unobserved": "Неизвестно / нет наблюдений",
   "Calendar coverage categories": "Категории полноты учёта календаря",
+  "Scheduled slots and their linked records. A cycle can contain several traps or legions.": "Записи расписания и связанные результаты. Цикл может включать несколько ловушек или легионов.",
   "Activity": "Активность",
   "Rankings": "Рейтинги",
   "Event history": "История событий",

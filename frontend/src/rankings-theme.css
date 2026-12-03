@@ -126,3 +126,10 @@
  .rankings-theme .rankings-panel--overall td.ranking-score-cell{height:auto}
  .rankings-theme .rankings-panel--overall td:first-child{height:auto}
 }
+
+@media(max-width:620px){
+ .rankings-theme .rankings-panel tbody tr{height:auto;min-height:0;max-height:none;overflow:visible;border-bottom:1px solid var(--line)}
+ .rankings-theme .rankings-panel--metric td:nth-child(2),.rankings-theme .rankings-panel--overall td:first-child,.rankings-theme .rankings-panel--overall td.ranking-score-cell{height:auto;min-height:0;max-height:none;white-space:normal;overflow:visible}
+ .rankings-theme .ranking-mobile-summary{height:auto;min-height:0;max-height:none;overflow:visible;line-height:1.55;overflow-wrap:anywhere;white-space:normal}
+ .rankings-theme .ranking-mobile-summary>span{display:block;min-width:0;white-space:normal}
+}

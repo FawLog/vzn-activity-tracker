@@ -109,7 +109,7 @@
  .activity-theme .activity-report-scroll thead{display:none}
  .activity-theme .activity-report-scroll tbody,.activity-theme .activity-report-scroll tr{display:block;width:100%}
  .activity-theme .activity-report-scroll td{display:none}
- .activity-theme .activity-report-scroll td:first-child{display:block;position:static;width:100%;min-width:0;max-width:none;padding:12px;border-right:0}
+ .activity-theme .activity-report-scroll td:first-child{display:block;position:static;width:100%;min-width:0;max-width:none;height:auto;min-height:0;padding:14px;border:0;white-space:normal;overflow:visible}
  .activity-theme .activity-mobile-summary{display:grid;gap:5px;margin-top:8px;font-size:12px;color:var(--text-soft)}
  .activity-theme .activity-mobile-summary strong{font-size:14px;color:var(--text)}
  .activity-theme .activity-report-scroll td.activity-evidence-cell{display:none}
@@ -144,3 +144,12 @@
 .trend-week-list{display:grid;gap:6px;margin-top:8px}
 .trend-week-list>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:8px;border-bottom:1px solid var(--line)}
 .trend-week-list small{grid-column:1/-1}
+
+/* Compact rows are block boxes, not fixed-height table cells. */
+@media(max-width:620px){
+ .activity-theme .activity-report-scroll{overflow:visible}
+ .activity-theme .activity-report-scroll tbody tr{height:auto;min-height:0;max-height:none;overflow:visible;border-bottom:1px solid var(--line)}
+ .activity-theme .activity-mobile-summary{height:auto;min-height:0;max-height:none;overflow:visible;line-height:1.55;overflow-wrap:anywhere;white-space:normal}
+ .activity-theme .activity-mobile-summary strong{line-height:1.45}
+ .activity-theme .activity-mobile-summary>span{display:block;min-width:0;white-space:normal}
+}

@@ -131,3 +131,68 @@ def test_only_active_primary_with_enabled_sync_gets_data_and_reserves_quota(sett
     assert records.get_player(path, gid, "101", game_details=True)["game_details"] is None
     player_game_details.sync_due(path, normal, NOW + timedelta(days=2))
     assert len(normal.calls) == 1
+
+
+def test_pending_player_gets_one_priority_follow_up_after_retry_after(settings):
+    settings, gid, aid = setup(settings)
+    path = settings.database_path
+    # The first response comes back as a per-player stale snapshot.
+    queued = Client(ProviderResponse(200, {
+        "ok": True, "players": [entry(fresh=False, refresh="queued", retry_after=75)],
+    }, retry_after=90))
+    player_game_details.sync_due(path, queued, NOW)
+    assert queued.calls == [["101"]]
+    assert records.get_player(path, gid, "101", game_details=True)["game_details"] is None
+    player_game_details.sync_due(path, queued, NOW + timedelta(seconds=89))
+    assert queued.calls == [["101"]]
+
+    # Recreate the client to exercise persisted priority, including when another
+    # FID is due and the account only has enough headroom for one player.
+    with database.transaction(path) as db:
+        db.execute("INSERT INTO players(fid, nickname) VALUES ('100', 'New')")
+        db.execute(
+            "INSERT INTO player_group_profiles(player_fid,group_id,status,primary_alliance_id,source_type) VALUES ('100',?,'active',?,'whiteoutstats')",
+            (gid, aid),
+        )
+    next_client = Client(ProviderResponse(200, {"ok": True, "players": [entry()]}), minute=21)
+    player_game_details.sync_due(path, next_client, NOW + timedelta(seconds=90))
+    assert next_client.calls == [["101"]]
+    assert records.get_player(path, gid, "101", game_details=True)["game_details"]["ranks"]["power_rank"] == 31
+    with database.connection(path) as db:
+        assert tuple(db.execute("SELECT next_attempt_at, pending_retry FROM player_game_details WHERE player_fid='101'").fetchone()) == (
+            (NOW + timedelta(days=1, seconds=90)).isoformat(), 0,
+        )
+
+
+def test_still_pending_after_fast_follow_up_reverts_to_normal_backoff(settings):
+    settings, _, _ = setup(settings)
+    path = settings.database_path
+    client = Client(ProviderResponse(202, {"ok": False}, retry_after=15))
+    player_game_details.sync_due(path, client, NOW)
+    player_game_details.sync_due(path, client, NOW + timedelta(seconds=30))
+    assert client.calls == [["101"]]
+    client.response = ProviderResponse(200, {"ok": True, "pending": [{"chief_id": "101", "retry_after": 15}]})
+    follow_up_at = NOW + timedelta(seconds=60)
+    player_game_details.sync_due(path, client, follow_up_at)
+    assert client.calls == [["101"], ["101"]]
+    player_game_details.sync_due(path, client, follow_up_at + timedelta(minutes=5))
+    assert client.calls == [["101"], ["101"]]
+    with database.connection(path) as db:
+        assert tuple(db.execute("SELECT next_attempt_at, pending_retry FROM player_game_details").fetchone()) == (
+            (follow_up_at + timedelta(hours=12)).isoformat(), 0,
+        )
+
+
+def test_not_found_and_cooldown_do_not_get_a_fast_follow_up(settings):
+    settings, _, _ = setup(settings)
+    path = settings.database_path
+    client = Client(ProviderResponse(200, {"ok": True, "not_found": [101]}))
+    player_game_details.sync_due(path, client, NOW)
+    player_game_details.sync_due(path, client, NOW + timedelta(minutes=1))
+    assert client.calls == [["101"]]
+    client.response = ProviderResponse(200, {
+        "ok": True, "players": [entry(fresh=False, refresh="cooldown", retry_after=30)],
+    })
+    player_game_details.sync_due(path, client, NOW + timedelta(hours=12))
+    player_game_details.sync_due(path, client, NOW + timedelta(hours=12, minutes=1))
+    assert client.calls == [["101"], ["101"]]

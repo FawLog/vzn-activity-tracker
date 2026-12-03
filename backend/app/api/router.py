@@ -29,7 +29,7 @@ from ..security import verify_password
 from ..services import records, event_editor, vision_ocr, analytics, calendar, membership, accounts
 from ..services.event_editor import SessionCreate, SessionSave
 from ..services import groups
-from ..services import whiteoutstats, state_calendar, calendar_templates
+from ..services import whiteoutstats, state_calendar, calendar_templates, player_game_details
 from ..services.sessions import (
     clear_login_failures,
     create_session,
@@ -875,12 +875,25 @@ def create_api_router(settings: Settings) -> APIRouter:
         if technical and session.read_only:
             raise HTTPException(status_code=403, detail="Technical player profile requires administrator access")
         try:
-            player = records.get_player(settings.database_path, group_id, fid, managed=not technical, game_details=game_details)
+            player = records.get_player(
+                settings.database_path, group_id, fid, managed=not technical, game_details=game_details,
+                game_refresh=game_details and session.role == "admin" and bool(settings.whiteoutstats_api_key),
+            )
         except ValueError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         if player is None:
             raise _not_found("Player not found in selected group")
         return player
+
+    @router.post("/groups/{group_id}/players/{fid}/game-refresh", status_code=202)
+    async def post_player_game_refresh(request: Request, group_id: str, fid: str):
+        require_csrf(request, require_admin(request, settings))
+        if not settings.whiteoutstats_api_key:
+            raise HTTPException(status_code=409, detail="WhiteoutStats API key is not configured on the backend")
+        result = await asyncio.to_thread(player_game_details.queue_refresh, settings.database_path, group_id, fid)
+        if result is None:
+            raise _not_found("Player is not eligible for WhiteoutStats refresh in this group")
+        return result
 
     @router.get("/groups/{group_id}/alliances/{alliance_id}/events")
     async def get_events(

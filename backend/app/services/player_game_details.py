@@ -17,12 +17,14 @@ DAILY_RESERVE = 500
 MIN_PENDING_DELAY = 60
 FAILURE_DELAY = 43_200
 SUCCESS_DELAY = 86_400
+MANUAL_INTERVAL = timedelta(minutes=15)
+MANUAL_MAX_AGE = 3_600
 TROOP_TYPES = ("infantry", "lancer", "marksman")
 
 
 class PlayerDetailsFetcher(Protocol):
     def fetch_usage(self) -> ProviderResponse: ...
-    def fetch_player_details(self, fids: list[str]) -> ProviderResponse: ...
+    def fetch_player_details(self, fids: list[str], *, max_age: int = 43_200) -> ProviderResponse: ...
 
 
 # Use exactly the same eligibility for background collection and profile reads.
@@ -206,18 +208,68 @@ def read_cached(database: sqlite3.Connection, group_id: str, fid: str) -> dict[s
 
 
 
+def _refresh_state(row: sqlite3.Row, now: datetime) -> dict[str, str | None]:
+    requested_at = _parse_timestamp(row["manual_requested_at"])
+    allowed_at = requested_at + MANUAL_INTERVAL if requested_at else None
+    return {
+        "status": row["manual_status"],
+        "allowed_at": allowed_at.isoformat() if allowed_at and allowed_at > now else None,
+    }
+
+
+def read_refresh(database: sqlite3.Connection, group_id: str, fid: str) -> dict[str, str | None] | None:
+    if public_id(fid) is None:
+        return None
+    row = database.execute(
+        f"""SELECT d.manual_requested_at, d.manual_status FROM ({_ELIGIBLE}
+                 AND pgp.group_id = ? AND pgp.player_fid = ?) eligible
+            LEFT JOIN player_game_details d USING (player_fid)""", (group_id, fid),
+    ).fetchone()
+    return _refresh_state(row, _now()) if row else None
+
+
+def queue_refresh(database_path: str, group_id: str, fid: str, now: datetime | None = None) -> dict[str, str | None] | None:
+    """Enqueue for the existing quota-limited worker without a provider call here."""
+    if public_id(fid) is None:
+        return None
+    now = now or _now()
+    at = now.isoformat()
+    with transaction(database_path) as db:
+        if not db.execute(f"{_ELIGIBLE} AND pgp.group_id = ? AND pgp.player_fid = ?", (group_id, fid)).fetchone():
+            return None
+        row = db.execute("SELECT * FROM player_game_details WHERE player_fid = ?", (fid,)).fetchone()
+        if row:
+            state = _refresh_state(row, now)
+            if state["status"] == "queued" or state["allowed_at"]:
+                return state
+        db.execute(
+            """INSERT INTO player_game_details
+                 (player_fid, next_attempt_at, manual_requested_at, manual_status)
+               VALUES (?, ?, ?, 'queued')
+               ON CONFLICT(player_fid) DO UPDATE SET manual_requested_at = excluded.manual_requested_at,
+                 manual_status = 'queued',
+                 next_attempt_at = CASE WHEN player_game_details.pending_retry = 1
+                   THEN player_game_details.next_attempt_at
+                   ELSE MAX(COALESCE(player_game_details.provider_retry_at, excluded.next_attempt_at), excluded.next_attempt_at)
+                 END""",
+            (fid, at, at),
+        )
+        return {"status": "queued", "allowed_at": (now + MANUAL_INTERVAL).isoformat()}
+
+
 def sync_due(database_path: str, client: PlayerDetailsFetcher, now: datetime | None = None) -> datetime | None:
     """At most one small batch per scheduler tick; return an account-wide pause if throttled."""
     started_at = now or _now()
     with connection(database_path) as db:
         candidates = db.execute(
-            f"""SELECT eligible.player_fid, COALESCE(d.pending_retry, 0) AS pending_retry
+            f"""SELECT eligible.player_fid, COALESCE(d.pending_retry, 0) AS pending_retry,
+                       COALESCE(d.manual_status = 'queued', 0) AS manual
                 FROM (SELECT DISTINCT player_fid FROM ({_ELIGIBLE})) eligible
                 LEFT JOIN player_game_details d USING (player_fid)
                 WHERE (d.next_attempt_at IS NULL OR d.next_attempt_at <= ?)
                   AND length(eligible.player_fid) BETWEEN 1 AND 20
                   AND eligible.player_fid NOT GLOB '*[^0-9]*'
-                ORDER BY pending_retry DESC, COALESCE(d.next_attempt_at, ?), eligible.player_fid LIMIT ?""",
+                ORDER BY manual DESC, pending_retry DESC, COALESCE(d.next_attempt_at, ?), eligible.player_fid LIMIT ?""",
             (started_at.isoformat(), started_at.isoformat(), BATCH_SIZE),
         ).fetchall()
     if not candidates:
@@ -230,11 +282,15 @@ def sync_due(database_path: str, client: PlayerDetailsFetcher, now: datetime | N
             return (now or _now()) + timedelta(minutes=15)
         remaining_minute = _number(_dict(usage.body.get("minute")).get("remaining"))
         remaining_day = _number(_dict(usage.body.get("daily")).get("remaining"))
+        # Explicit refreshes ask for a newer snapshot without forcing the
+        # whole background batch to use the shorter provider max_age.
+        manual = candidates[0]["manual"]
+        candidates = [row for row in candidates if row["manual"] == manual]
         count = min(len(candidates), (remaining_minute or 0) - MINUTE_RESERVE, (remaining_day or 0) - DAILY_RESERVE)
         if count <= 0:
             return None
         due = {row["player_fid"]: row["pending_retry"] for row in candidates[:count]}
-        response = client.fetch_player_details(list(due))
+        response = client.fetch_player_details(list(due), max_age=MANUAL_MAX_AGE) if manual else client.fetch_player_details(list(due))
     except RuntimeError:
         return (now or _now()) + timedelta(minutes=15)
     if response.status_code == 429:
@@ -279,12 +335,27 @@ def sync_due(database_path: str, client: PlayerDetailsFetcher, now: datetime | N
                 delay = max(FAILURE_DELAY, retry)
             next_attempt = (checked_at + timedelta(seconds=min(delay, 604_800))).isoformat()
             observed, details = (clean[0], json.dumps(clean[1])) if clean else (None, None)
+            retry_at = (checked_at + timedelta(seconds=min(retry, 604_800))).isoformat() if retry and not clean else None
             db.execute(
                 """INSERT INTO player_game_details
-                     (player_fid, source_observed_at, details_json, next_attempt_at, pending_retry)
-                   VALUES (?, ?, ?, ?, ?)
-                   ON CONFLICT(player_fid) DO UPDATE SET next_attempt_at = excluded.next_attempt_at,
-                   pending_retry = excluded.pending_retry,
+                     (player_fid, source_observed_at, details_json, next_attempt_at, pending_retry, provider_retry_at)
+                   VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(player_fid) DO UPDATE SET
+                   pending_retry = excluded.pending_retry, provider_retry_at = excluded.provider_retry_at,
+                   manual_status = CASE
+                     WHEN player_game_details.manual_status IS NOT 'queued' OR excluded.pending_retry = 1
+                       THEN player_game_details.manual_status
+                     -- A background batch could already be in flight when the
+                     -- user clicks. Leave that request for the next manual batch.
+                     WHEN NOT ? THEN 'queued'
+                     WHEN excluded.source_observed_at IS NOT NULL AND (
+                       player_game_details.source_observed_at IS NULL
+                       OR excluded.source_observed_at > player_game_details.source_observed_at) THEN 'updated'
+                     WHEN excluded.source_observed_at IS NOT NULL OR ? THEN 'unchanged'
+                     ELSE 'unavailable' END,
+                   next_attempt_at = CASE WHEN NOT ? AND player_game_details.manual_status = 'queued'
+                     AND excluded.pending_retry = 0 THEN MAX(?, COALESCE(excluded.provider_retry_at, ?))
+                     ELSE excluded.next_attempt_at END,
                    source_observed_at = CASE WHEN player_game_details.source_observed_at IS NULL
                      OR excluded.source_observed_at >= player_game_details.source_observed_at
                      THEN COALESCE(excluded.source_observed_at, player_game_details.source_observed_at)
@@ -293,6 +364,7 @@ def sync_due(database_path: str, client: PlayerDetailsFetcher, now: datetime | N
                      OR excluded.source_observed_at >= player_game_details.source_observed_at
                      THEN COALESCE(excluded.details_json, player_game_details.details_json)
                      ELSE player_game_details.details_json END""",
-                (fid, observed, details, next_attempt, pending_retry),
+                (fid, observed, details, next_attempt, pending_retry, retry_at,
+                 manual, refresh == "cooldown", manual, checked_at.isoformat(), checked_at.isoformat()),
             )
     return None

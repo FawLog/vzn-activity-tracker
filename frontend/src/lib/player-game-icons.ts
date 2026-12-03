@@ -29,10 +29,6 @@ import weaponRare from "whiteout-survival-data/images/chief-gear/Weapon-Rare.png
 import weaponEpic from "whiteout-survival-data/images/chief-gear/Weapon-Epic.png";
 import weaponMythic from "whiteout-survival-data/images/chief-gear/Weapon-Mythic.png";
 import weaponLegendary from "whiteout-survival-data/images/chief-gear/Weapon-Legendary.png";
-import infantry from "whiteout-survival-data/images/alliance-tech/infantry-attack-i.png";
-import lancer from "whiteout-survival-data/images/alliance-tech/lancer-attack-i.png";
-import marksman from "whiteout-survival-data/images/alliance-tech/marksman-attack-i.png";
-
 // These are local, bundled assets. A record never supplies a remote URL.
 const gearIcons: Record<ChiefGearSlot, Record<ChiefGearRarity, string>> = {
   cap: {common: capCommon, rare: capRare, epic: capEpic, mythic: capMythic, legendary: capLegendary},
@@ -43,7 +39,13 @@ const gearIcons: Record<ChiefGearSlot, Record<ChiefGearRarity, string>> = {
   weapon: {common: weaponCommon, rare: weaponRare, epic: weaponEpic, mythic: weaponMythic, legendary: weaponLegendary},
 };
 
-export const troopClassIcons = {infantry, lancer, marksman} as const;
+const troopRows = {infantry:0, lancer:1, marksman:2} as const;
+export type TroopClass = keyof typeof troopRows;
+
+export function troopPortraitViewBox(troop: TroopClass, tier?: number) {
+  if (tier === undefined || !Number.isInteger(tier) || tier < 1 || tier > 12) return undefined;
+  return `${(tier - 1) * 64} ${troopRows[troop] * 79} 64 79`;
+}
 export const gearSlotOrder = ["cap", "coat", "ring", "watch", "pants", "weapon"] as const;
 
 export function chiefGearIcon(slot?: ChiefGearSlot | null, rarity?: ChiefGearRarity | null) {

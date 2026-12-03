@@ -16,6 +16,11 @@ export interface ChiefGearItem {
   gems?: {id: string; slot?: string | null}[];
 }
 
+export interface PlayerGameRefreshState {
+  status: "queued" | "updated" | "unchanged" | "unavailable" | null;
+  allowed_at: string | null;
+}
+
 export interface PlayerGameBoard {
   key: string;
   label?: string | null;
@@ -73,6 +78,7 @@ export interface Player {
   avatar_url?: string | null;
   stats_observed_at?: string | null;
   game_details?: PlayerGameDetails | null;
+  game_refresh?: PlayerGameRefreshState | null;
   stat_history?: Array<{ power: number | null; kills: number | null; furnace_level: number | null; alliance_rank: string | null; state_id: string | null; source_observed_at: string; received_at: string; alliance_id: string }>;
   home_history?: Array<{id:number;alliance_id:string|null;alliance_name:string|null;effective_observed_at:string;ended_observed_at:string|null;source_type:string;confirmed_outside:number}>;
   membership_history?: Array<{ observed_at: string; confidence: string; alliance_name: string; alliance_tag: string }>;

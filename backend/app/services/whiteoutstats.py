@@ -165,8 +165,8 @@ class WhiteoutStatsClient:
     def fetch_usage(self) -> ProviderResponse:
         return self._get("/usage")
 
-    def fetch_player_details(self, fids: list[str]) -> ProviderResponse:
-        query = urlencode({"ids": ",".join(fids), "include": "base,heroes,ranks,chief_gear,troops", "max_age": "43200"})
+    def fetch_player_details(self, fids: list[str], *, max_age: int = 43_200) -> ProviderResponse:
+        query = urlencode({"ids": ",".join(fids), "include": "base,heroes,ranks,chief_gear,troops", "max_age": str(max_age)})
         return self._get(f"/players?{query}")
 
     def fetch_state_boards(self, state_id: str) -> ProviderResponse:

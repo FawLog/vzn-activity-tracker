@@ -17,13 +17,15 @@ class Client:
         })
         self.calls = []
         self.usage_calls = 0
+        self.max_ages = []
 
     def fetch_usage(self):
         self.usage_calls += 1
         return self.usage
 
-    def fetch_player_details(self, fids):
+    def fetch_player_details(self, fids, *, max_age=43_200):
         self.calls.append(fids)
+        self.max_ages.append(max_age)
         return self.response
 
 
@@ -213,3 +215,99 @@ def test_visible_gear_validates_slot_and_art_variant_and_preserves_legacy_fields
         ("watch", "epic", 1), ("coat", "mythic", 3), ("ring", "rare", 0), (None, None, 2),
     ]
     assert "icon" not in gear["items"][-1]
+
+
+def test_manual_refresh_keeps_the_snapshot_until_new_data_and_cannot_bypass_quota(settings):
+    settings, gid, aid = setup(settings)
+    path = settings.database_path
+    client = Client(ProviderResponse(200, {"players": [entry()]}))
+    player_game_details.sync_due(path, client, NOW)
+    old = records.get_player(path, gid, "101", game_details=True)
+    press_at = NOW + timedelta(hours=4)
+    other, _ = setup_alliance(settings, name="Other", state="2002", onboarding=False)
+    assert player_game_details.queue_refresh(path, other, "101", press_at) is None
+    queued = player_game_details.queue_refresh(path, gid, "101", press_at)
+    assert queued["status"] == "queued"
+    assert queued == player_game_details.queue_refresh(path, gid, "101", press_at + timedelta(seconds=5))
+    assert records.get_player(path, gid, "101", game_details=True) == old
+    blocked = Client(ProviderResponse(200, {}), day=500)
+    player_game_details.sync_due(path, blocked, press_at)
+    assert blocked.calls == []
+
+    client.response = ProviderResponse(200, {"pending": [{"chief_id": 101, "retry_after": 120}]})
+    player_game_details.sync_due(path, client, press_at)
+    assert client.max_ages == [43_200, 3_600]
+    player_game_details.sync_due(path, client, press_at + timedelta(seconds=119))
+    assert len(client.calls) == 2
+
+    checked = press_at + timedelta(seconds=120)
+    client.response = ProviderResponse(200, {"players": [entry(cached_at=checked.isoformat())]})
+    player_game_details.sync_due(path, client, checked)
+    assert client.max_ages == [43_200, 3_600, 3_600]
+    player = records.get_player(path, gid, "101", game_details=True, game_refresh=True)
+    assert player["game_details"]["source_observed_at"] == checked.isoformat(timespec="microseconds")
+    assert player["game_refresh"]["status"] == "updated"
+    assert player_game_details.queue_refresh(path, gid, "101", checked) == {
+        "status": "updated", "allowed_at": (press_at + timedelta(minutes=15)).isoformat(),
+    }
+    with database.transaction(path) as db:
+        db.execute("UPDATE alliance_sync_settings SET sync_enabled=0 WHERE alliance_id=?", (aid,))
+    assert player_game_details.queue_refresh(path, gid, "101", checked) is None
+
+
+def test_manual_refresh_preserves_provider_cooldown(settings):
+    settings, gid, _ = setup(settings)
+    path = settings.database_path
+    client = Client(ProviderResponse(200, {"players": [entry()]}))
+    player_game_details.sync_due(path, client, NOW)
+    press = NOW + timedelta(hours=4)
+    player_game_details.queue_refresh(path, gid, "101", press)
+    client.response = ProviderResponse(200, {"players": [entry(fresh=False, refresh="cooldown", retry_after=1800)]})
+    player_game_details.sync_due(path, client, press)
+    with database.connection(path) as db:
+        assert player_game_details.read_refresh(db, gid, "101")["status"] == "unchanged"
+    assert player_game_details.queue_refresh(path, gid, "101", press + timedelta(minutes=15))["status"] == "queued"
+    player_game_details.sync_due(path, client, press + timedelta(minutes=29))
+    assert len(client.calls) == 2
+    player_game_details.sync_due(path, client, press + timedelta(minutes=30))
+    assert len(client.calls) == 3
+
+
+def test_manual_refresh_api_requires_owner_csrf_and_group_eligibility(settings, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.factory import create_app
+    from app.services.sessions import configure_member_access
+
+    settings, gid, _ = setup(settings)
+
+    async def no_external_scheduler(_self):
+        pass
+
+    monkeypatch.setattr(whiteoutstats.WhiteoutStatsScheduler, "start", no_external_scheduler)
+    member_password = "a separate member test password"
+    configure_member_access(settings, gid, member_password)
+    with TestClient(create_app(settings)) as client:
+        profile = f"/api/v1/groups/{gid}/players/101"
+        route = f"{profile}/game-refresh"
+
+        def login(password):
+            csrf = client.get("/api/v1/auth/csrf").json()["csrf_token"]
+            response = client.post("/api/v1/auth/login", headers={"X-CSRF-Token": csrf}, json={"password": password})
+            assert response.status_code == 200
+            return {"X-CSRF-Token": response.json()["csrf_token"]}
+
+        assert client.post(route).status_code == 401
+        member_headers = login(member_password)
+        assert client.post(route, headers=member_headers).status_code == 403
+        assert "game_refresh" not in client.get(f"{profile}?game_details=true").json()
+        client.cookies.clear()
+        admin_headers = login("a sufficiently long test password")
+        assert client.post(route).status_code == 403
+        assert client.post(route.replace(gid, "wrong-group"), headers=admin_headers).status_code == 404
+        assert client.get(f"{profile}?game_details=true").json()["game_refresh"]["status"] is None
+        response = client.post(route, headers=admin_headers)
+        assert response.status_code == 202
+        assert response.json()["status"] == "queued"
+        game = client.get(f"{profile}?game_details=true").json()
+        assert game["game_details"] is None
+        assert game["game_refresh"] == response.json()

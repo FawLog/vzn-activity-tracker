@@ -174,7 +174,12 @@
 .player-extra-game .player-troop-strip dt { display:grid; gap:5px; }
 .player-troop-strip img { display:block; object-fit:contain; }
 .player-extra-game .player-troop-strip dd { display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:clamp(12px,2.2vw,15px); }
-.player-troop-strip dt img { width:38px; height:38px; }
+.player-troop-strip dt { align-content:end; min-height:76px; }
+.player-troop-strip .troop-portrait { display:block; overflow:hidden; }
+.player-extra-header { flex-wrap:wrap; gap:8px; }
+.player-refresh { display:grid; justify-items:start; gap:4px; max-width:100%; }
+.player-refresh .button { min-height:44px; }
+.player-refresh .table-subline { margin:0; }
 .player-troop-strip dd img { flex:none; }
 .player-gear-items { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; list-style:none; padding:0; margin:12px 0 0; }
 .player-gear-tile { min-width:0; align-content:start; display:grid; gap:4px; padding:8px; border:1px solid var(--line); border-radius:8px; overflow-wrap:anywhere; }

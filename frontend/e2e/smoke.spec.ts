@@ -469,11 +469,25 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
       exclusive_gear:{name:"Dawnbreak",level:10,attributes:[{label:"Attack",value:2.5}]}},
     {id:"20",name:"Logan",level:80,stars:5,position:2,skills:[],gear:[]},
   ];
+  let manualRefreshes = 0;
+  let refreshChecked = false;
+  await page.route("**/api/v1/groups/*/players/e2e-roster-fid/game-refresh", async route => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().headers()["x-csrf-token"]).toBeTruthy();
+    manualRefreshes++;
+    await route.fulfill({status:202,json:{status:"queued",allowed_at:new Date(Date.now()+900_000).toISOString()}});
+  });
   await page.route("**/api/v1/groups/*/players/e2e-roster-fid?game_details=true", async route => {
     const response = await route.fetch();
     const body = await response.json();
     const observed = (daysAgo:number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
-    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", observed_alliance_name: "Academy", stat_history: [1,2,4].map(days=>({ power: 331794134 - days, kills: 33469020 - days, furnace_level: 55, alliance_rank: "4", source_observed_at: observed(days), alliance_id: "test" })), game_details: {source_observed_at: observed(3), state_id:"4284", ranks:{power_rank:42}, boards:dossierBoards, arena_heroes:arenaHeroes, troops:{infantry:{tier:11,fire_crystal_level:5}}, troops_checked_at:observed(3), chief_gear:{hidden:gearHidden,items:gearHidden?[]:gearItems}}, membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
+    Object.assign(body, { avatar_url: "https://avatar.example.test/scout.png", power: 331794134, kills: 33469020, furnace_level: 55, alliance_rank: "4", state_id: "4284", primary_alliance_name: "ValiantZenith", observed_alliance_name: "Academy", stat_history: [1,2,4].map(days=>({ power: 331794134 - days, kills: 33469020 - days, furnace_level: 55, alliance_rank: "4", source_observed_at: observed(days), alliance_id: "test" })), game_details: {source_observed_at: observed(3), state_id:"4284", ranks:{power_rank:42}, boards:dossierBoards, arena_heroes:arenaHeroes, troops:{infantry:{tier:11,fire_crystal_level:5},lancer:{tier:10,fire_crystal_level:0},marksman:{tier:11,fire_crystal_level:null}}, troops_checked_at:observed(3), chief_gear:{hidden:gearHidden,items:gearHidden?[]:gearItems}}, membership_history: [{ alliance_name: "ValiantZenith", alliance_tag: "VZN", observed_at: "2026-11-25T12:00:00Z" }] });
+    body.game_refresh = {status:manualRefreshes ? "updated" : null, allowed_at:manualRefreshes ? new Date(Date.now()+900_000).toISOString() : null};
+    if (manualRefreshes) {
+      body.game_details.source_observed_at = observed(0);
+      body.game_details.troops.infantry.tier = 12;
+      refreshChecked = true;
+    }
     await route.fulfill({ response, json: body });
   });
   await rosterPlayer.click();
@@ -522,7 +536,24 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(coat.locator("img")).toHaveAttribute("src",/Coat-Legendary/);
   await expect.poll(()=>coat.locator("img").evaluate((img:HTMLImageElement)=>img.complete && img.naturalWidth>0)).toBe(true);
   await expect(gearTiles.filter({hasText:"Old snapshot gear"}).locator(".player-gear-placeholder")).toBeVisible();
-  await expect(page.locator(".player-troop-strip dt img")).toHaveCount(3);
+  const portraits = page.locator(".player-troop-strip .troop-portrait");
+  await expect(portraits).toHaveCount(3);
+  for (const [index, box] of ["640 0 64 79","576 79 64 79","640 158 64 79"].entries()) {
+    await expect(portraits.nth(index)).toHaveAttribute("viewBox",box);
+  }
+  const art = await portraits.first().locator("image").getAttribute("href");
+  expect(art).toMatch(/troop-portraits.*\.webp/);
+  expect((await page.request.get(art!)).ok()).toBe(true);
+  const refreshGame = page.getByRole("button",{name:"Refresh game data"});
+  await expect(refreshGame).toBeEnabled();
+  await refreshGame.click();
+  await expect(refreshGame).toBeDisabled();
+  await expect(page.getByText("Waiting for Whiteout Stats…",{exact:true})).toBeVisible();
+  await expect(page.getByText("Game data updated.",{exact:true})).toBeVisible({timeout:15_000});
+  expect(manualRefreshes).toBe(1);
+  expect(refreshChecked).toBe(true);
+  await expect(portraits.first()).toHaveAttribute("viewBox","704 0 64 79");
+  await expect(page.getByText("This snapshot is more than 48 hours old.",{exact:true})).toHaveCount(0);
   await expect(page.locator(".player-troop-strip dd img")).toHaveCount(1);
   await expect(page.locator(".player-troop-strip dd img")).toHaveAttribute("src",/fc-5/);
   await page.getByRole("combobox",{name:"Metric",exact:true}).selectOption("kills");

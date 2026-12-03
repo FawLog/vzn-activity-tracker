@@ -6,6 +6,7 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import { useAuth } from "../lib/auth";
 import { MembershipEditor } from "../components/MembershipReview";
 import { PlayerGameDetails, PlayerGameTrend } from "../components/PlayerGameDetails";
+import { PlayerGameRefresh } from "../components/PlayerGameRefresh";
 import { PlayerActivity } from "../components/PlayerActivity";
 import { ErrorState, LoadingState } from "../components/Feedback";
 import { PlayerAvatar } from "../components/PlayerAvatar";
@@ -77,7 +78,9 @@ export function PlayerProfilePage({ fid, search }: { fid: string; search: string
             </div>
           </section>
           <PlayerGameTrend key={fid} history={player.stat_history}/>
-          <PlayerGameDetails details={player.game_details} />
+          <PlayerGameDetails details={player.game_details} refresh={player.game_refresh && <PlayerGameRefresh
+            key={selectedGroup.id + ":" + fid} groupId={selectedGroup.id} fid={fid}
+            state={player.game_refresh} setPlayer={setPlayer}/>} />
           {!!player.stat_history?.length && <section className="data-panel">
             <div className="section-header"><div><h2>{t("Game history")}</h2></div></div>
             <details className="profile-snapshot-list"><summary>{t("Show saved snapshots")}</summary><div className="history-list">{player.stat_history.map(entry => <div key={entry.source_observed_at + "-" + entry.alliance_id}><strong>{t("{power} power · {kills} kills",{power:entry.power?.toLocaleString()??"—",kills:entry.kills?.toLocaleString()??"—"})}</strong><span>{t("{date} · Furnace {level} · rank {rank}",{date:formatTimestamp(entry.source_observed_at),level:formatFurnaceLevel(entry.furnace_level),rank:formatAllianceRank(entry.alliance_rank)})}</span></div>)}</div></details>

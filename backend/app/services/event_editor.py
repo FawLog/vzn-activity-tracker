@@ -933,7 +933,7 @@ def manage_event(path, group_id, event_id, action, confirmed, occurred_on=None, 
         if event["alliance_status"] != "active" or event["group_status"] != "active":
             raise ValueError("Only active groups and alliances can be edited")
         resolve_alliance_scope(db, group_id).require_event_owner(event["alliance_id"])
-        if action == "correct":
+        if action in ("correct","reopen"):
             return {"event_id": _create_correction(db,event)}
         if action == "discard_correction":
             if event["status"]!="draft" or not event["correction_of"]:
@@ -948,9 +948,8 @@ def manage_event(path, group_id, event_id, action, confirmed, occurred_on=None, 
             _audit(db,event_id,"event_deleted")
             db.execute("DELETE FROM events WHERE id=?", (event_id,))
             return
-        if action == "reopen":
-            # Compatibility for explicit legacy schedule surgery only; the UI
-            # uses correction drafts instead and never calls this route.
+        if action == "unpublish":
+            # Explicit schedule surgery only. Reopen is the safe correction alias.
             if db.execute("SELECT 1 FROM events WHERE correction_of=?", (event_id,)).fetchone():
                 raise ValueError("An active correction draft already exists")
             if event["status"] != "published":

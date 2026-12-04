@@ -84,7 +84,7 @@ def test_grouped_bear_finalization_requires_all_planned_sessions(authenticated_c
     gid=root.rsplit("/",1)[1]
     result=report(settings.database_path,gid,None,date(2090,6,1),date(2090,6,1))
     assert result["events"][0]["activity_cells"]=={"present":"positive"}
-    assert c.post(event+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
+    assert c.post(event+"/manage",json={"action":"unpublish","confirmed":True}).status_code==200
     second=c.post(urls[1]+"/start-entry",json={"revision":2,"confirmed":True}).json()["linked"]
     save(second)
     review.update(expected_sessions=2,revisions={first["session_id"]:2,second["session_id"]:1})
@@ -92,7 +92,7 @@ def test_grouped_bear_finalization_requires_all_planned_sessions(authenticated_c
     assert response.status_code==200,response.text
     assert c.put(urls[2]+"/entry-group",json={"revision":1,"cycle_date":"2090-06-01","session_key":"trap_3"}).status_code==409
     assert c.put(urls[0]+"/event-link",json={"revision":3,"event_id":None}).status_code==409
-    assert c.post(event+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
+    assert c.post(event+"/manage",json={"action":"unpublish","confirmed":True}).status_code==200
     assert c.put(urls[2]+"/entry-group",json={"revision":1,"cycle_date":"2090-06-01","session_key":"trap_3"}).status_code==200
     assert c.post(event+"/manage",json={"action":"delete_session","confirmed":True,"session_id":second["session_id"]}).status_code==200
     assert c.get(urls[1]+"/event-link").json()["revision"]==4

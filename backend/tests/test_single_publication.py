@@ -89,7 +89,7 @@ def test_single_mobilization_missing_is_not_zero_and_full_requires_scores(authen
     data=c.get(root+"/analytics?start=2026-11-01&end=2026-11-30").json()["events"][0]
     assert data["contribution_points"]=={"registered":"0"}
     assert not data["contribution_complete"]
-    assert c.post(eroot+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
+    assert c.post(eroot+"/manage",json={"action":"unpublish","confirmed":True}).status_code==200
     s=c.get(eroot+"/editor").json()["sessions"][0]
     result=c.post(eroot+"/publish-single",json={**payload,"revision":s["revision"],"rows":[rows[0],row("missing",metrics={"points":100}),rows[2]]})
     assert result.status_code==200,result.text

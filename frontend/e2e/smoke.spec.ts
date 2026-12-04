@@ -280,6 +280,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(champCard.getByText("88/99 registered",{exact:true})).toBeVisible();
   await champCard.getByText("Previous championships (1)",{exact:true}).click();
   const bearCard=page.getByLabel("Bear Hunt participation");
+  await expect(page.locator(".participation-summary").getByText("Published events",{exact:true})).toHaveCount(0);
+  const [champBounds,bearBounds]=await Promise.all([champCard.boundingBox(),bearCard.boundingBox()]);
+  expect(champBounds).not.toBeNull();
+  expect(bearBounds).not.toBeNull();
+  expect(champBounds!.width).toBeCloseTo(bearBounds!.width,1);
+  expect(champBounds!.x).toBeCloseTo(bearBounds!.x,1);
   await expect(bearCard).toContainText("52.94%");
   await expect(bearCard).toContainText("54/102 attended");
   await expect(bearCard).toContainText("3 traps");

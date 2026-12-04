@@ -69,7 +69,7 @@ def overview(database_path: str, group_id: str, alliance_id: str | None = None, 
         events = database.execute(
             """
             SELECT COUNT(*) FROM events e JOIN alliances a ON a.id = e.alliance_id
-            WHERE a.group_id = ? AND (? IS NULL OR e.alliance_id = ?) AND (?=0 OR e.status='published')
+            WHERE a.group_id = ? AND (? IS NULL OR e.alliance_id = ?) AND e.correction_of IS NULL AND (?=0 OR e.status='published')
             """,
             (group_id,event_scope,event_scope,int(published_only)),
         ).fetchone()[0]
@@ -87,7 +87,7 @@ def overview(database_path: str, group_id: str, alliance_id: str | None = None, 
             FROM events e
             JOIN alliances a ON a.id = e.alliance_id
             LEFT JOIN event_participants ep ON ep.event_id = e.id
-            WHERE a.group_id = ? AND (? IS NULL OR e.alliance_id = ?) AND (?=0 OR e.status='published')
+            WHERE a.group_id = ? AND (? IS NULL OR e.alliance_id = ?) AND e.correction_of IS NULL AND (?=0 OR e.status='published')
             GROUP BY e.id
             ORDER BY e.occurred_on DESC, e.created_at DESC
             LIMIT 5
@@ -428,7 +428,7 @@ def list_events(
                    e.created_at, e.updated_at, e.bear_cycle_complete
             FROM events e LEFT JOIN event_participants ep ON ep.event_id = e.id
             WHERE e.alliance_id = ?
-              AND (?=0 OR e.status='published')
+              AND e.correction_of IS NULL AND (?=0 OR e.status='published')
             GROUP BY e.id
             ORDER BY {sort_column} {sort_direction}, e.created_at DESC
             LIMIT 100
@@ -444,7 +444,7 @@ def get_event(database_path: str, group_id: str, event_id: str, *, published_onl
         event = database.execute(
             """
             SELECT e.id, e.alliance_id, a.name AS alliance_name, e.event_type, e.occurred_on,
-                   e.status, e.created_at, e.updated_at
+                   e.status, e.created_at, e.updated_at, e.correction_of
             FROM events e JOIN alliances a ON a.id = e.alliance_id
             WHERE e.id = ? AND a.group_id = ? AND (?=0 OR (e.status='published' AND a.alliance_type='primary'))
             """,

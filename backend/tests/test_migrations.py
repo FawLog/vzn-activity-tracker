@@ -40,7 +40,7 @@ def test_modified_applied_migration_is_rejected(tmp_path: Path, monkeypatch: pyt
 
 def test_migration_versions_must_be_contiguous(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     migration_directory = copy_migrations(tmp_path)
-    (migration_directory / "0036_gap.sql").write_text("SELECT 1;\n", encoding="utf-8")
+    (migration_directory / f"{max(int(p.name.split('_', 1)[0]) for p in migration_directory.glob('*.sql')) + 2:04d}_gap.sql").write_text("SELECT 1;\n", encoding="utf-8")
     monkeypatch.setattr(database, "MIGRATIONS_DIR", migration_directory)
 
     with pytest.raises(RuntimeError, match="unique, contiguous"):

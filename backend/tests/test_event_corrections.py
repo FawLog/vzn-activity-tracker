@@ -109,7 +109,7 @@ def test_linked_championship_correction_keeps_calendar_and_member_results(authen
     session=c.get(event+"/editor").json()["sessions"][0]
     roster=["first","second"]
     first=[single_row("first",registration="registered"),single_row("second",registration="not_registered")]
-    res=c.post(event+"/publish-single",json={"session_id":session["id"],"revision":session["revision"],"mode":"complete","rows":first,"roster":roster})
+    res=c.post(event+"/publish-single",json={"session_id":session["id"],"revision":session["revision"],"mode":"complete","rows":first,"roster":roster,"expected_registered":1})
     assert res.status_code==200,res.text
     assert c.put("/api/v1/admin/member-access",json={"group_id":gid,"password":MEMBER_PASSWORD}).status_code==200
     viewer=TestClient(c.app)
@@ -133,7 +133,7 @@ def test_linked_championship_correction_keeps_calendar_and_member_results(authen
     assert c.get(event).json()["status"]=="published"
     assert c.get(event+"/editor").json()["event_id"]==link["id"]
     assert c.post(event+"/manage",json={"action":"unpublish","confirmed":True}).status_code==409
-    res=c.post(corrected+"/publish-single",json={"session_id":session_draft["id"],"revision":session_draft["revision"],"mode":"complete","rows":second,"roster":roster})
+    res=c.post(corrected+"/publish-single",json={"session_id":session_draft["id"],"revision":session_draft["revision"],"mode":"complete","rows":second,"roster":roster,"expected_registered":1})
     assert res.status_code==200,res.text
     assert res.json()["event_id"]==link["id"]
     assert res.json()["sessions"][0]["id"]==session["id"]

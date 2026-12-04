@@ -218,6 +218,7 @@
 .overview-page .participation-summary .participation-cycle-history summary { cursor:pointer; padding-block:8px; }
 .overview-page .participation-summary .participation-cycle-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:12px; padding:10px 0; border-top:1px solid var(--line-soft); }
 .overview-page .participation-summary .participation-cycle-row > div { display:grid; gap:4px; min-width:0; }
+.overview-page .participation-summary .participation-battle-history-row { display:grid; gap:8px; padding:10px 0; border-top:1px solid var(--line-soft); }
 .overview-page .participation-summary .participation-cycle-row strong { margin:0; font-size:16px; }
 @media(max-width:360px) {
  .overview-page .participation-summary :is(.participation-pair,.participation-bear-result) > :first-child { padding-right:8px; }

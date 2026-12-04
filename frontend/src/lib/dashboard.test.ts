@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import {combineCounts,championshipRegistrations,heatCell,heatmapEvents,overallDistribution,foundryPerformance} from "./dashboard";
+import {battleParticipationEvents,combineCounts,championshipRegistrations,heatCell,heatmapEvents,overallDistribution,foundryPerformance} from "./dashboard";
 import type {AnalyticsReport} from "./analytics";
 it("weights known outcomes, not event percentages",()=>{const c=combineCounts([{positive:1,negative:0,known:1,unknown:2,excused:0,rate:100},{positive:0,negative:9,known:9,unknown:0,excused:1,rate:0}]);expect(c.rate).toBe(10);expect(c.unknown).toBe(2)});
 it("does not turn missing evidence into zero or absence",()=>{expect(combineCounts([]).rate).toBeNull();const e:AnalyticsReport["events"][number]={id:"event-1",event_type:"bear_trap",occurred_on:"2026-11-25",recorded_players:1,unknown_home_players:0,metrics:{observed_events:1,observed_sessions:1},session_count:1,activity_cells:{x:"positive"}};expect(heatCell(e,"y")).toBe("unknown");expect(heatCell(e,"x")).toBe("positive")});
@@ -68,4 +68,17 @@ it("lists Championship registration against each reviewed historical roster",()=
  expect(championshipRegistrations(report).map(e=>[e.id,e.registration?.positive,e.registration?.known])).toEqual([["recent",89,103],["old",88,100]]);
  expect(championshipRegistrations({...report,events:[bear]})).toEqual([]);
  expect(championshipRegistrations({...report,events:[{...recent,chat_participation:undefined},old]})[0].registration).toBeUndefined();
+});
+
+it("keeps each battle roster separate for both Foundry and Canyon",()=>{
+ const battle=(id:string,event_type:string,occurred_on:string,eligible:number)=>({
+  id,event_type,occurred_on,recorded_players:eligible,unknown_home_players:0,session_count:2,activity_cells:{},
+  metrics:{observed_events:eligible,observed_sessions:eligible},
+  participation:{eligible,unresolved_home:0,session_count:2,conflicting_legions:0}
+ });
+ const old=battle("old","foundry","2026-11-25",99), latest=battle("latest","foundry","2026-12-02",101);
+ const canyon=battle("canyon","canyon","2026-11-26",102), unreviewed=battle("unreviewed","canyon","2026-12-03",103);
+ const report={events:[old,latest,canyon,{...unreviewed,participation:undefined}]} as unknown as AnalyticsReport;
+ expect(battleParticipationEvents(report,"foundry").map(e=>[e.id,e.participation?.eligible])).toEqual([["latest",101],["old",99]]);
+ expect(battleParticipationEvents(report,"canyon").map(e=>[e.id,e.participation?.eligible])).toEqual([["unreviewed",undefined],["canyon",102]]);
 });

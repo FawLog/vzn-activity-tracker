@@ -39,14 +39,12 @@ function Rate({counts:c,label}:{counts:Counts|undefined;label:"Registration"|"At
 }
 function ChampionshipCard({data}:{data:AnalyticsReport}){
  const [latest,...previous]=championshipRegistrations(data);
- const result=(event:ReturnType<typeof championshipRegistrations>[number])=><>
-  <div className="participation-cycle-header"><button className="table-link" onClick={()=>navigate("/events/"+encodeURIComponent(event.id))}>{event.date}</button></div>
-  <Rate counts={event.registration} label="Registration"/>
- </>;
- return <div aria-label={trUi("Championship registration")}>
+ const dateLink=(event:ReturnType<typeof championshipRegistrations>[number])=><button className="table-link" onClick={()=>navigate("/events/"+encodeURIComponent(event.id))}>{event.date}</button>;
+ return <div className="participation-championship" aria-label={trUi("Championship registration")}>
   <small className="game-label"><EventIcon eventType="alliance_championship"/><span>{trUi("Championship registration")}</span></small>
-  {latest?<><span>{trUi("Latest published championship")}</span>{result(latest)}
-   {previous.length>0&&<details className="participation-cycle-history"><summary>{trUi("Previous championships ({count})",{count:previous.length})}</summary><div className="participation-cycle-list">{previous.map(event=><div key={event.id} className="participation-cycle-row">{result(event)}</div>)}</div></details>}
+  {latest?<><div className="participation-cycle-header"><span>{trUi("Latest published championship")}</span>{dateLink(latest)}</div>
+   <Rate counts={latest.registration} label="Registration"/>
+   {previous.length>0&&<details className="participation-cycle-history"><summary>{trUi("Previous championships ({count})",{count:previous.length})}</summary><div className="participation-cycle-list">{previous.map(event=><div key={event.id} className="participation-cycle-row"><div>{dateLink(event)}</div><Rate counts={event.registration} label="Registration"/></div>)}</div></details>}
   </>:<span>{trUi("No published championships in this period")}</span>}
  </div>;
 }
@@ -91,7 +89,7 @@ export function AllianceAnalytics({groupId}:{groupId:string}){
  return <section className="data-panel analytics-panel"><div className="section-header"><div><h2>{trUi("Alliance activity")}</h2><p>{trUi("Published event evidence · independent dimensions")}</p></div><button className="button button--quiet" onClick={()=>navigate("/activity")}>{trUi("Player activity →")}</button></div>
  <div className="activity-toolbar"><PeriodSelect days={days} onChange={setDays}/></div>
  {error?<ErrorState message={error}/>:!data?<LoadingState label={trUi("Loading alliance analytics")}/>:!data.published_events?<><div className="section-header"><div><h2>{trUi("Overall activity")}</h2><p>{trUi("Export a custom period")}</p></div>{exportButton}</div><EmptyState compact title={trUi("No published events in this period")} description={trUi("Publish reviewed event results to populate charts and activity statistics.")}/></>:<>
- <div className="analytics-summary participation-summary"><div><small>{trUi("Published events")}</small><strong>{data.published_events}</strong><span>{trUi("{count} with session evidence",{count:data.coverage.events_with_sessions})}</span></div><ChampionshipCard data={data}/>
+ <div className="analytics-summary participation-summary"><ChampionshipCard data={data}/>
  <BearCard data={data}/>
  <BattleCard data={data} kind="foundry"/><BattleCard data={data} kind="canyon"/></div>
  <details className="analytics-note"><summary>{trUi("Data coverage")}</summary><p className="activity-explainer">{trUi("Participation cards use event-date primary membership or compatible reviewed roster, never the trap host. Percentages use known outcomes only; unknown and excused are excluded. Both legions are one registration and one attendance opportunity per player. Bear Hunt shows the latest published cycle within the selected period; previous cycles retain separate historical rosters. Three traps are one attendance opportunity per primary member in a cycle. Battle totals across multiple events are player-event counts, not distinct players. Mobilization is excluded from active analytics.")} {trUi("{count} events without session evidence.",{count:data.coverage.events_without_sessions})} {trUi("Bear player-cycle records with unknown historical affiliation excluded: {count}.",{count:data.events.filter(e=>e.event_type==="bear_trap").reduce((n,e)=>n+e.unknown_home_players,0)})}</p></details>

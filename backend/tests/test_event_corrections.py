@@ -127,7 +127,12 @@ def test_linked_championship_correction_keeps_calendar_and_member_results(authen
     assert viewer.get(event+"/editor").json()==original_view
     assert viewer.get(root+interval).json()["events"][0]["activity_cells"]==original_stats
     assert c.get(calendar+"/event-link").json()==original_calendar
-    assert c.post(event+"/manage",json={"action":"reopen","confirmed":True}).status_code==409
+    stale_ui=c.post(event+"/manage",json={"action":"reopen","confirmed":True})
+    assert stale_ui.status_code==200,stale_ui.text
+    assert stale_ui.json()["event_id"]==corrected.rsplit("/",1)[1]
+    assert c.get(event).json()["status"]=="published"
+    assert c.get(event+"/editor").json()["event_id"]==link["id"]
+    assert c.post(event+"/manage",json={"action":"unpublish","confirmed":True}).status_code==409
     res=c.post(corrected+"/publish-single",json={"session_id":session_draft["id"],"revision":session_draft["revision"],"mode":"complete","rows":second,"roster":roster})
     assert res.status_code==200,res.text
     assert res.json()["event_id"]==link["id"]

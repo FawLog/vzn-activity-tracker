@@ -68,7 +68,7 @@ class GroupLoginRequest(BaseModel):
 
 class EventManagement(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["delete","reopen","date","delete_session","correct","discard_correction"]
+    action: Literal["delete","reopen","date","delete_session","correct","discard_correction","unpublish"]
     confirmed: bool
     occurred_on: date | None = None
     session_id: str | None = None

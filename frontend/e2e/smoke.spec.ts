@@ -2358,7 +2358,7 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(publishedRow.getByRole("cell",{name:"Registered",exact:true})).toBeVisible();
     await expect(viewer.locator(".published-results")).toHaveCSS("border-radius","16px");
     await expect(publishedRow.locator(".event-outcome--registered")).toHaveCSS("color","rgb(81, 214, 138)");
-    await expect(viewer.getByRole("button",{name:"Reopen event",exact:true})).toHaveCount(0);
+    await expect(viewer.getByRole("button",{name:"Correct published results",exact:true})).toHaveCount(0);
     await expect(viewer.getByRole("button",{name:"Delete event",exact:true})).toHaveCount(0);
     await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await viewer.screenshot({path:testInfo.outputPath("member-results.png"),fullPage:true});

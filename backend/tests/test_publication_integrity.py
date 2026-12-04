@@ -41,7 +41,7 @@ def test_republish_corrected_legion_preserves_roster_and_unrelated_outcomes(auth
     assert res.status_code==200,res.text
     before=res.json()
     cells=report(c,root)["activity_cells"]
-    assert c.post(event+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
+    assert c.post(event+"/manage",json={"action":"unpublish","confirmed":True}).status_code==200
     draft=c.get(event+"/editor").json()
     assert draft["previous_publication"]=={"mode":"complete","roster":sorted(roster),"expected_registered":None}
     assert draft["completion"]==before["completion"]
@@ -71,7 +71,7 @@ def test_single_complete_retains_exact_roster_after_draft_save(authenticated_cli
     request={"session_id":s["id"],"revision":s["revision"],"mode":"complete","rows":rows,"roster":roster}
     r=c.post(event+"/publish-single",json=request)
     assert r.status_code==200,r.text
-    assert c.post(event+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
+    assert c.post(event+"/manage",json={"action":"unpublish","confirmed":True}).status_code==200
     draft=c.get(event+"/editor").json()
     assert draft["previous_publication"]=={"mode":"complete","roster":sorted(roster),"expected_registered":None}
     s=draft["sessions"][0]
@@ -97,7 +97,7 @@ def test_bear_complete_downgrade_requires_explicit_request_and_no_negative_snaps
     state=save(c,event,second,[bear_row("present",100)])
     r=c.post(event+"/publish-bear",json=bear_payload(state,mode="complete",expected_keys=["trap_1","trap_2"],roster=["present","absent"]))
     assert r.status_code==200,r.text
-    assert c.post(event+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
+    assert c.post(event+"/manage",json={"action":"unpublish","confirmed":True}).status_code==200
     draft=c.get(event+"/editor").json()
     assert draft["previous_publication"]["mode"]=="complete"
     assert c.post(event+"/publish-bear",json=bear_payload(draft)).status_code==409

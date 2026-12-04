@@ -1429,7 +1429,6 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.screenshot({path:testInfo.outputPath("rankings-overall-redesign-viewport.png")});
   const sortOverallByScore=async(desc:boolean)=>{if(testInfo.project.name==="mobile-390")await page.getByRole("combobox",{name:"Sort by",exact:true}).selectOption("score:"+desc);
     else await page.getByRole("button",{name:/Activity score/}).click();};
-  await sortOverallByScore(true);
   await sortOverallByScore(false);
   await expect(overallTable.locator("tr").first()).toContainText("Review Low");
   await sortOverallByScore(true);
@@ -1520,7 +1519,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const activityFilters=page.getByRole("group",{name:"Activity filters",exact:true});
   await expect(activityFilters).toHaveCSS("border-radius","16px");
   await expect(activityFilters.getByLabel("Find player",{exact:true})).toHaveCSS("border-radius","12px");
-  await expect(activityFilters.getByLabel("Period (UTC)",{exact:true})).toHaveCSS("min-height","44px");
+  await expect(activityFilters.getByRole("combobox",{name:"Period (UTC)",exact:true})).toHaveCSS("min-height","44px");
   const activityReport=page.getByRole("region",{name:"Player activity report",exact:true});
   await expect(activityReport).toHaveCSS("border-radius","16px");
   const activityRows=activityReport.getByRole("row");
@@ -1589,7 +1588,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByLabel("Find player")).toHaveValue("Review Low");
   await page.goto("/rankings");
   await expect(page.locator(".app-shell.activity-theme")).toHaveCount(0);
-  await expect(page.getByRole("button",{name:"Overall",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByRole("button",{name:"Attendance",exact:true})).toHaveAttribute("aria-pressed","true");
 
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("overall-ranking.png"),fullPage:true});

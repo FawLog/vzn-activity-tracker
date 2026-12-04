@@ -1,5 +1,6 @@
 import {eventName,type AnalyticsReport,type Counts} from "./analytics";
 import {overallRows} from "./overall";
+import {eventParticipationCounts} from "./dashboard";
 
 export type ReportFormat="compact"|"detailed";
 export const CHAT_LIMIT=512;
@@ -13,19 +14,14 @@ export function validReportRange(start:string,end:string,today:string){
  const valid=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
  return valid(start)&&valid(end)&&start<=end&&end<=today&&(Date.parse(end)-Date.parse(start))/86400000<=365;
 }
-// Game-chat ratios intentionally use the whole confirmed roster or selected
-// registration list, unlike known-outcome rates in the analytics dashboards.
-function ratio(n:number|null|undefined,d:number|null|undefined){
- return n==null||d==null||d<=0?"N/A":n+"/"+d+" ("+pct(100*n/d)+")";
-}
-function participation(c:Counts|undefined|null,total:number|null|undefined){
- return c?ratio(c.positive,total):"N/A";
+// Match the card's known outcomes rather than dividing by the full roster.
+function participation(c:Counts|undefined|null){
+ if(!c)return "N/A";
+ const value=c.known>0&&c.rate!==null?c.positive+"/"+c.known+" ("+Number(c.rate.toFixed(2))+"%)":"N/A";
+ const excluded=[c.unknown>0?c.unknown+" unknown":"",c.excused>0?c.excused+" excused":""].filter(Boolean);
+ return value+(excluded.length?" ["+excluded.join(", ")+"]":"");
 }
 function assigned(n:number|null|undefined,complete:boolean|undefined){return n==null?"N/A":String(n)+(complete?"":" recorded")}
-// The saved selected roster is registration in VZN analytics; eligible is the historical primary roster.
-function registered(p:AnalyticsReport["events"][number]["chat_participation"]){
- return ratio(p?.assigned,p?.eligible)+(p?.assigned!=null&&!!p.eligible&&!p.assignment_complete?" recorded":"");
-}
 
 export function buildChatReport(report:AnalyticsReport,format:ReportFormat){
  const blocks=["VZN Activity Report | "+dateLabel(report.start)+" - "+dateLabel(report.end)];
@@ -33,26 +29,26 @@ export function buildChatReport(report:AnalyticsReport,format:ReportFormat){
   const events=report.events.filter(e=>e.event_type===kind&&e.occurred_on>=report.start&&e.occurred_on<=report.end).sort((a,b)=>a.occurred_on.localeCompare(b.occurred_on)||a.id.localeCompare(b.id));
   for(const e of events){
    const p=e.chat_participation;
-   // Legacy ordinary-event aggregates may include unresolved homes.
-   // Never substitute them for the stricter report projection.
+   const counts=eventParticipationCounts(e);
    const heading=eventName(kind)+(events.length>1||kind==="bear_trap"?" "+dayLabel(e.occurred_on):"");
    const lines=[heading];
    if(kind==="bear_trap"){
-    lines.push("Attended: "+participation(p?.attendance,p?.eligible)+(p&&!p.complete?" [partial]":""));
+    lines.push("Attended: "+participation(counts.attendance)+(e.participation?.complete_cycles===0?" [partial]":""));
    }else if(kind==="alliance_championship"){
-    lines.push("Registered: "+participation(p?.registration,p?.eligible));
+    lines.push("Registered: "+participation(counts.registration));
    }else{
-    lines.push("Registered: "+registered(p),
-      "Attended: "+participation(p?.attendance,p?.assigned));
+    lines.push("Registered: "+participation(counts.registration),
+      "Attended: "+participation(counts.attendance));
     if(format==="detailed"){
      for(const key of ["legion_1","legion_2"] as const){
       const legion=p?.legions?.find(l=>l.key===key);
       const outcome=kind==="canyon"?(legion?.rank?({1:"1st place",2:"2nd place",3:"3rd place"} as const)[legion.rank]:"Unknown place"):(legion?.outcome==="victory"?"Victory":legion?.outcome==="defeat"?"Defeat":"Unknown");
       lines.push("Legion "+key.slice(-1)+" - "+outcome,
-       "Registered: "+assigned(legion?.assigned,legion?.assignment_complete)+" | Attended: "+participation(legion?.attendance,legion?.assigned));
+       "Registered: "+assigned(legion?.assigned,legion?.assignment_complete)+" | Attended: "+participation(legion?.attendance));
      }
     }
    }
+   if(counts.unresolved>0)lines.push("Membership unverified: "+counts.unresolved+" excluded");
    blocks.push(lines.join("\n"));
   }
  }

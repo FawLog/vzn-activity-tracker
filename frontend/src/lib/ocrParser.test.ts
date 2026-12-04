@@ -14,13 +14,13 @@ describe("screenshot layouts",()=>{
  });
  it("reads championship names, ignores rank and numeric value, rejects clipped rows",()=>{
   const preview=fixture([["Registered: 89/60",238,552,240],["Léo2025",132,618,100],["4,886",490,640,70],["R3",132,660,30],["KaraCentauri",132,730,150],["3,791",490,750,70],["R3",132,772,30],["Clipped name",132,840,140]]);
-  expect(parseScreenshot(preview,"alliance_championship","main","champ").rows).toEqual([{nickname:"Léo2025",source:"champ"},{nickname:"KaraCentauri",source:"champ"}]);
+  expect(parseScreenshot(preview,"alliance_championship","main","champ").rows).toMatchObject([{nickname:"Léo2025",source:"champ"},{nickname:"KaraCentauri",source:"champ"}]);
  });
 });
 
  it("reads Russian registration header and rank",()=>{
  const preview=fixture([["Зарегистрировано: 89/60",238,552,240],["Léo2025",132,618,100],["4 886",490,640,70],["Р3",132,660,30]]);
- expect(parseScreenshot(preview,"alliance_championship","main","ru").rows).toEqual([{nickname:"Léo2025",source:"ru"}]);
+ expect(parseScreenshot(preview,"alliance_championship","main","ru").rows).toMatchObject([{nickname:"Léo2025",source:"ru"}]);
  });
  it("reads ordinary mobilization row with Russian missions label",()=>{
  const preview=fixture([["Рейтинг",68,840,100],["Личные очки",470,840,170],["[VZN]NOVA EBRU",262,900,200],["11 353",565,920,70],["Задания: 23/23",262,940,170]]);
@@ -36,10 +36,24 @@ describe("screenshot layouts",()=>{
  expect(parsed.rows.map(r=>r.nickname)).toEqual(names.map(n=>n==="Piro"?"Piro e":n));
  expect(parsed.warnings).toContain("Registration rows: 11 of 11 detected rank anchors; verify against the screenshot.");
  });
- it("warns about an incomplete rank row instead of borrowing another player's name",()=>{
- const parsed=parseScreenshot(fixture([["Alice",132,200,50],["4,200",490,222,65],["R3",132,243,30],["R4",132,354,30],["4,000",490,333,65]]),"alliance_championship","main","partial");
- expect(parsed.rows.map(r=>r.nickname)).toEqual(["Alice"]);expect(parsed.warnings.some(w=>w.includes("Skipped registration row"))).toBe(true);
+ it("preserves an unnamed Championship card without borrowing the neighbouring nickname",()=>{
+ const parsed=parseScreenshot(fixture([["Player A",132,200,75],["4,200",490,222,65],["R3",132,243,30],["R4",132,354,30],["4,000",490,333,65],["R2",132,465,30]]),"alliance_championship","main","page");
+ expect(parsed.rows.map(r=>r.nickname)).toEqual(["Player A","Unreadable nickname"]);
+ expect(parsed.rows[1]).toMatchObject({unreadableName:true,registrationAnchor:364,avatarRegion:{source:"page",x:17,y:283,size:109}});
+ expect(parsed.warnings).toContain("Incomplete or ambiguous registration row near y=475");
+ expect(parsed.rows[1].points).toBeUndefined();
  });
+ it("accepts split rank, split punctuation, and missing right-hand numbers without creating scores",()=>{
+ const preview=fixture([["Sample A",132,200,80],["3.395",490,222,60],["R",132,243,12],["3",147,243,12],["Sample B",132,311,80],["R4",132,354,30],["Sample C",132,422,80],["3",490,444,14],[",",505,444,5],["209",512,444,45],["R3",132,465,30]]);
+ const parsed=parseScreenshot(preview,"alliance_championship","main","page");
+ expect(parsed.rows.map(r=>r.nickname)).toEqual(["Sample A","Sample B","Sample C"]);
+ expect(parsed.rows.every(r=>r.points===undefined&&r.avatarRegion?.source==="page")).toBe(true);
+ });
+ it("keeps a repeated rank lane and ignores a detached rank-like artifact in an avatar",()=>{
+ const preview=fixture([["Sample A",132,200,80],["4,200",490,222,65],["R3",132,243,30],["R5",42,280,30],["Sample B",132,311,80],["4,100",490,333,65],["R4",132,354,30],["Sample C",132,422,80],["4,000",490,444,65],["R3",132,465,30]]);
+ expect(parseScreenshot(preview,"alliance_championship","main","page").rows.map(r=>r.nickname)).toEqual(["Sample A","Sample B","Sample C"]);
+ });
+
 
 it("reads both Trap 2 pages reconstructed from IMG_9241 and IMG_9242 despite intervening avatar OCR",()=>{
  const names=["Léo2025","watermelon","CHAPO INFINITY X","乂 T KsA 乂","Lord NFSIEBEN","Ziggy","FALCON","송하민","KIRIKOU","EvlShrine"];

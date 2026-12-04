@@ -8,7 +8,7 @@ import { api, type OcrPreview } from "../lib/api";
 import { parseScreenshot, normalizeName, type FoundryImportInfo, type ScoreRegion } from "../lib/ocrParser";
 import {makeScoreCrop} from "../lib/ocrScoreRetry";
 import { matchPlayerWithRemembered,readRememberedNames,storeRememberedNames,clearRememberedNames } from "../lib/ocrMatching";
-import { reviewImportState, reviewRowIssue, canyonReviewRows, type ReviewRow } from "../lib/ocrReview";
+import { previewRowKey, reviewImportState, reviewRowIssue, canyonReviewRows, type ReviewRow } from "../lib/ocrReview";
 import type { Player } from "../lib/types";
 import {CanyonSummaryView} from "./CanyonSummaryView";
 import {FoundryReportView} from "./FoundryReportView";
@@ -140,13 +140,14 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPe
   const [emptySources,setEmptySources]=useState<string[]>([]);
   const [initialExactIds,setInitialExactIds]=useState<Set<number>>(new Set());
   const [showExact,setShowExact]=useState(false);
+  const championship=eventType==="alliance_championship";
   const mobilization=eventType==="alliance_mobilization";
   const foundryReg=eventType==="foundry_registration"||eventType==="canyon_registration",foundryResults=eventType==="foundry_results"||eventType==="canyon_results";
   const [foundryInfo,setFoundryInfo]=useState<FoundryImportInfo>({});
   const [metadataIssues,setMetadataIssues]=useState<string[]>([]);
-  const supported=eventType==="bear_trap"||eventType==="alliance_championship"||mobilization||foundryReg||foundryResults;
+  const supported=eventType==="bear_trap"||championship||mobilization||foundryReg||foundryResults;
   const buildReview=(batch:Item[])=>{
-    const parsed=batch.flatMap(i=>i.status==="done"&&i.result?[{file:i.file.name,providerWarnings:i.result.warnings,...parseScreenshot(i.result,eventType,sessionKey,i.file.name)}]:[]);
+    const parsed=batch.flatMap(i=>i.status==="done"&&i.result?[{itemId:i.id,file:i.file.name,providerWarnings:i.result.warnings,...parseScreenshot(i.result,eventType,sessionKey,i.file.name)}]:[]);
     setEmptySources(parsed.filter(p=>!p.rows.length&&!Object.values(p.foundry??{}).some(v=>v!==undefined)).map(p=>p.file));
     const unique=new Map<string,typeof reviewRows[number]>();
     const metadata:Record<string,unknown>={},conflicting=new Set<string>();
@@ -171,12 +172,13 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPe
       const overlap=new Set(page.rows.flatMap(r=>[...(knownRoles.get(normalizeName(r.nickname))??[])]));
       return page.rows.map(r=>{const direct=knownRoles.get(normalizeName(r.nickname));const role=direct?.size===1?[...direct][0]:!page.rows.some(v=>v.role)&&overlap.size===1?[...overlap][0]:undefined;return r.role||!role?r:{...r,role}});
     });
+    const sourceInstance=new Map(parsed.flatMap(page=>page.rows.map(row=>[row,page.itemId] as const)));
     const remembered=readRememberedNames(groupId);
     for(const row of foundryResults?canyonReviewRows(batchRows,ends.length===1?ends[0]:undefined):batchRows){
       const match=row.unreadableName?{fid:"",match:"unknown" as const}:matchPlayerWithRemembered(row.nickname,players,remembered);
-      const key=normalizeName(row.nickname)+":"+JSON.stringify([row.damage,row.completed,row.total,row.points,row.role,row.rank]);
+      const key=previewRowKey(row,sourceInstance.get(row));
       const existing=unique.get(key);
-      if(!existing)unique.set(key,{...row,...match,include:true});
+      if(!existing)unique.set(key,{...row,...match,include:true,...(championship?{previewItemId:sourceInstance.get(row)}:{})});
       else unique.set(key,{...existing,source:[...new Set([existing.source,row.source])].join("; ")});
     }
     const built=[...unique.values()];
@@ -248,7 +250,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPe
     const issue=reviewRowIssue(r,eventType),clash=r.include&&summary.conflicts.has(r.fid);
     const needsMetrics=foundryResults&&(r.points===undefined||r.rank===undefined||!Number.isSafeInteger(r.points)||r.points<0||!Number.isInteger(r.rank)||r.rank<1||r.rank>40||clash);
     const sourceItems=items.filter(item=>r.source.split("; ").includes(item.file.name));
-    const avatarItems=items.filter(item=>item.file.name===r.avatarRegion?.source&&item.prepared);
+    const avatarItems=items.filter(item=>item.prepared&&(r.previewItemId===undefined?item.file.name===r.avatarRegion?.source:item.id===r.previewItemId));
     const scoreItems=items.filter(item=>item.file.name===r.scoreRegion?.source&&item.prepared);
     return <article key={i} className={"ocr-review-card"+(clash?" ocr-conflict-row":"")} aria-label={t("OCR row {player}",{player:r.nickname})}>
       <div className="ocr-card-heading">
@@ -259,7 +261,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPe
       {clash&&<small className="ocr-conflict-label">{t("Conflicting results — keep one or correct values")}</small>}
       {r.include&&issue&&<small className="ocr-conflict-label">{displayError(issue)}</small>}
       <OcrPlayerPicker row={r} players={players} onChoose={fid=>editRow(i,{fid,match:fid?"manual":"unknown",remembered:false})}/>
-      {foundryResults&&r.include&&(r.match==="unknown"||r.match==="suggested")&&r.avatarRegion&&avatarItems.length===1&&<AvatarMatchHint region={r.avatarRegion} image={avatarItems[0].prepared!} players={players} onChoose={fid=>editRow(i,{fid,match:"manual",remembered:false})}/>}
+      {(foundryResults||championship)&&r.include&&(r.match==="unknown"||r.match==="suggested")&&r.avatarRegion&&avatarItems.length===1&&<AvatarMatchHint region={r.avatarRegion} image={avatarItems[0].prepared!} players={players} onChoose={fid=>editRow(i,{fid,match:"manual",remembered:false})}/>}
       {eventType==="bear_trap"&&<label className="ocr-card-field">{t("Damage")}<input aria-label={t("Damage for {player}",{player:r.nickname})} type="number" min={1} value={r.damage??""} onChange={e=>editRow(i,{damage:e.target.value?Number(e.target.value):undefined})}/></label>}
       {foundryReg&&<label className="ocr-card-field">{t("Role")}<select aria-label={t("Role for {player}",{player:r.nickname})} value={r.role??""} onChange={e=>editRow(i,{role:(e.target.value||undefined) as ReviewRow["role"]})}><option value="">{t("Confirm role")}</option><option value="main">{t("Main")}</option><option value="substitute">{t("Substitute")}</option></select></label>}
       {foundryResults&&<details className="ocr-metric-editor" open={needsMetrics||undefined}><summary>{t("Edit rank / points")}</summary><div className="ocr-card-metrics">

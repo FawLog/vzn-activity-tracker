@@ -51,6 +51,6 @@ export function AvatarMatchHint({region,image,players,onChoose}:{region:AvatarRe
   <button type="button" className="button button--quiet" disabled={state==="running"} onClick={()=>void search()}>{t(state==="running"?"Comparing avatar images…":"Find avatar suggestion")}</button>
   <canvas ref={canvas} hidden={!cropReady} role="img" aria-label={t("Screenshot avatar crop")}/>
   {note&&<small role="status">{displayAvatarFeedback(note)}</small>}
-  {candidate&&<div className="ocr-avatar-candidate"><PlayerAvatar url={candidate.avatar_url}/><span>{candidate.nickname??candidate.fid}</span><button type="button" className="button button--secondary" onClick={()=>onChoose(candidate.fid)}>{t("Use suggested player")}</button></div>}
+  {candidate&&<div className="ocr-avatar-candidate"><PlayerAvatar url={candidate.avatar_url}/><span>{candidate.nickname?.trim()||candidate.fid}</span><button type="button" className="button button--secondary" onClick={()=>onChoose(candidate.fid)}>{t("Use suggested player")}</button></div>}
  </div>;
 }

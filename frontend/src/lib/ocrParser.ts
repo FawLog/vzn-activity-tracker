@@ -2,7 +2,7 @@ import type { OcrPreview } from "./api";
 
 export type AvatarRegion = {source:string;x:number;y:number;size:number};
 export type ScoreRegion = {source:string;x:number;y:number;width:number;height:number};
-export type ParsedRow = { scoreRegion?:ScoreRegion; avatarRegion?:AvatarRegion; nickname: string; damage?: number; completed?: number; total?: number; points?: number; role?: "main"|"substitute"; rank?: number; unreadableName?: boolean; source: string };
+export type ParsedRow = { registrationAnchor?:number; scoreRegion?:ScoreRegion; avatarRegion?:AvatarRegion; nickname: string; damage?: number; completed?: number; total?: number; points?: number; role?: "main"|"substitute"; rank?: number; unreadableName?: boolean; source: string };
 type Word = { text: string; x: number; y: number; right: number; height: number };
 type Line = { words: Word[]; y: number; height: number };
 export const normalizeName = (name:string) => name.normalize("NFC").trim().replace(/^\s*\[[^\]]+\]\s*/, "").replace(/\s+/g," ").toLowerCase();
@@ -493,27 +493,52 @@ export function parseScreenshot(preview:OcrPreview,eventType:string,sessionKey:s
     const header=lines.find(l=>/(?:Registered|зарегистрирован[оы]?|регистрация)\s*:\s*\d+\s*\/\s*\d+/iu.test(lineText(l)));
     if(!header)warnings.push("Registration header not visible; verify screenshot type manually.");
     const all=lines.flatMap(l=>l.words).filter(w=>w.y>(header?.y??-1));
-    // Use each rank's own coordinates, not the baseline of a nearby OCR word.
-    // Adjacent rank anchors bound the row, so a missing name cannot borrow its neighbour.
+    // The rank labels (R1–R5) anchor cards, not player identity. Accept a split
+    // "R" + digit only on the same baseline with a small horizontal gap.
     const isRank=(w:Word)=>/^[RР]\s*[1-5]$/iu.test(w.text);
-    const ranks=all.filter(isRank).sort((a,b)=>a.y-b.y);
+    const candidates=all.filter(isRank);
+    const splitParts=new Set<Word>();
+    for(const lead of all.filter(w=>/^[RР]$/iu.test(w.text))){
+      const next=all.filter(w=>/^[1-5]$/u.test(w.text)&&w.x>=lead.right-1&&w.x-lead.right<=lead.height*.65&&Math.abs(w.y-lead.y)<=Math.min(w.height,lead.height)*.4)
+        .sort((a,b)=>a.x-b.x)[0];
+      if(next&&!splitParts.has(next)){
+        splitParts.add(lead);splitParts.add(next);
+        candidates.push({text:lead.text+next.text,x:lead.x,right:next.right,y:(lead.y+next.y)/2,height:Math.max(lead.height,next.height)});
+      }
+    }
+    const median=(values:number[])=>{const sorted=[...values].sort((a,b)=>a-b);return sorted[Math.floor(sorted.length/2)]};
+    const typicalHeight=median(candidates.map(w=>w.height))??0;
+    const lane=candidates.map(a=>candidates.filter(b=>Math.abs(a.x-b.x)<=typicalHeight*.8))
+      .sort((a,b)=>b.length-a.length)[0]??[];
+    // A repeated left lane distinguishes real rank labels from text in avatars.
+    const ranks=(lane.length>=3&&lane.length*2>candidates.length?lane:candidates).sort((a,b)=>a.y-b.y)
+      .filter((w,i,sorted)=>i===0||Math.abs(w.y-sorted[i-1].y)>typicalHeight*.55);
+    const rankX=median(ranks.map(r=>r.x))??0;
+    const rightValue=(w:Word)=>w.x>rankX+typicalHeight*6&&/^\d[\d.,\s]*$/u.test(w.text);
+    const pageValueX=median(all.filter(rightValue).map(w=>w.x));
     for(let i=0;i<ranks.length;i++){
       const rank=ranks[i],previous=ranks[i-1],next=ranks[i+1];
       const top=Math.max(header?.y??-1,rank.y-rank.height*4.5,previous?(previous.y+rank.y)/2-rank.height*.5:-Infinity);
       const bottom=Math.min(rank.y+rank.height*.65,next?(rank.y+next.y)/2:Infinity);
       const region=all.filter(w=>w.y>top&&w.y<=bottom);
-      const scores=region.filter(w=>w.x>rank.x+rank.height*6&&numberFrom(w.text)!==undefined);
+      const rightWords=region.filter(w=>rightValue(w)&&(pageValueX===undefined||Math.abs(w.x-pageValueX)<=typicalHeight*4));
       const left=rank.x-rank.height*.65;
-      const right=scores.length?Math.min(...scores.map(w=>w.x)):rank.x+rank.height*14;
-      const nameWords=region.filter(w=>w.y<rank.y-rank.height*.4&&w.x>=left&&w.right<right&&!isRank(w));
+      const right=Math.min(rightWords.length?Math.min(...rightWords.map(w=>w.x)):Infinity,pageValueX??rank.x+rank.height*18);
+      const nameWords=region.filter(w=>w.y<rank.y-rank.height*.4&&w.x>=left&&w.right<right&&!isRank(w)&&!splitParts.has(w));
       // Preserve offset decorations when they share the same nickname baseline.
       const base=nameWords.filter(w=>/\p{L}|\p{N}/u.test(w.text)).sort((a,b)=>b.height-a.height||a.y-b.y)[0];
-      const name=base?nameWords.filter(w=>Math.abs(w.y-base.y)<=Math.max(w.height,base.height)*.95).sort((a,b)=>a.x-b.x).map(w=>w.text).join(" ").trim():"";
-      if(!name||scores.length!==1){
-        warnings.push("Skipped registration row near y="+Math.round(rank.y)+": "+(name||"(nickname unreadable)")+"; "+(!name?"no nickname":scores.length?"ambiguous right-hand value":"no readable right-hand value")+".");
+      const visibleName=base?nameWords.filter(w=>Math.abs(w.y-base.y)<=Math.max(w.height,base.height)*.95).sort((a,b)=>a.x-b.x).map(w=>w.text).join(" ").trim():"";
+      const name=/^(?:Mail$|Delete$|Expires\s+at(?:\s|$))/iu.test(visibleName)?"":visibleName;
+      // The right-hand number is visual row evidence only, not a result we import.
+      // No OCR name + no corroborating value is insufficient even with a rank.
+      if(!name&&!rightWords.length){
+        warnings.push("Incomplete or ambiguous registration row near y="+Math.round(rank.y));
         continue;
       }
-      rows.push({nickname:name,source});
+      const size=Math.round(typicalHeight*5.45);
+      const x=Math.round(rankX-size-typicalHeight*.3),y=Math.round(rank.y-typicalHeight*1.35-size/2);
+      const avatarRegion=size>=20&&x>=0&&y>=0?{source,x,y,size}:undefined;
+      rows.push({nickname:name||"Unreadable nickname",...(!name?{unreadableName:true,registrationAnchor:Math.round(rank.y)}:{}),...(avatarRegion?{avatarRegion}:{}),source});
     }
     if(!ranks.length)warnings.push("No registration rank anchors recognized.");
     warnings.push("Registration rows: "+rows.length+" of "+ranks.length+" detected rank anchors; verify against the screenshot.");

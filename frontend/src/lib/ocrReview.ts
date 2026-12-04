@@ -1,5 +1,11 @@
 import {normalizeName,type ParsedRow} from "./ocrParser";
-export type ReviewRow=ParsedRow & {remembered?:boolean;fid:string;include:boolean;match:"exact"|"suggested"|"unknown"|"manual"};
+export type ReviewRow=ParsedRow & {previewItemId?:number;remembered?:boolean;fid:string;include:boolean;match:"exact"|"suggested"|"unknown"|"manual"};
+// Two nameless cards on the same page must not be collapsed into one
+// before an officer identifies them. Confirmed registrations still dedup by FID.
+export function previewRowKey(row:ParsedRow, sourceInstance?:number):string{
+ if(row.registrationAnchor!==undefined)return JSON.stringify(["registration-card",sourceInstance??row.source,row.registrationAnchor]);
+ return normalizeName(row.nickname)+":"+JSON.stringify([row.damage,row.completed,row.total,row.points,row.role,row.rank]);
+}
 export function summarizeReview(rows:ReviewRow[],eventType:string){
  const byFid=new Map<string,ReviewRow>();
  const conflicts=new Set<string>();

@@ -86,7 +86,7 @@ function OriginalScreenshot({file,label=t("Original screenshot")}:{file:File;lab
   </>}</details>;
 }
 
-export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPendingChange,eventType,sessionKey,players,bearScope,onImport}:{groupId:string;eventId:string;sessionId:string;disabled:boolean;onBusy:(busy:boolean)=>void;onPendingChange?:(key:string,pending:boolean)=>void;eventType:string;sessionKey:string;players:Player[];bearScope?:BearOcrScope;onImport:(rows:ReviewRow[],info?:FoundryImportInfo)=>Promise<void>}) {
+export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPendingChange,eventType,sessionKey,players,eventScope,bearScope,onImport}:{groupId:string;eventId:string;sessionId:string;disabled:boolean;onBusy:(busy:boolean)=>void;onPendingChange?:(key:string,pending:boolean)=>void;eventType:string;sessionKey:string;players:Player[];eventScope?:BearOcrScope;bearScope?:BearOcrScope;onImport:(rows:ReviewRow[],info?:FoundryImportInfo)=>Promise<void>}) {
   const [config,setConfig]=useState<{configured:boolean;max_image_bytes:number}|null>(null);
   const [error,setError]=useState("");
   const [items,setItems]=useState<Item[]>([]);
@@ -262,7 +262,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPe
       {foundryResults&&<div className="ocr-card-score">{r.points===undefined?t("Points missing"):r.points.toLocaleString("en-US")}<small>{t("Personal points")}</small></div>}
       {clash&&<small className="ocr-conflict-label">{t("Conflicting results — keep one or correct values")}</small>}
       {r.include&&issue&&<small className="ocr-conflict-label">{displayError(issue)}</small>}
-      <OcrPlayerPicker row={r} players={players} onChoose={fid=>editRow(i,{fid,match:fid?"manual":"unknown",remembered:false})}/>
+      <OcrPlayerPicker row={r} players={players} eventScope={eventScope??bearScope} onChoose={fid=>editRow(i,{fid,match:fid?"manual":"unknown",remembered:false})}/>
       {bearScope&&r.include&&!issue&&!clash&&r.match!=="suggested"&&<small className="manual-help">{t(({
          primary:"Counts toward primary activity",
          outside:"Trap evidence only · outside primary activity",

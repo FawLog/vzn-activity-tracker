@@ -396,7 +396,22 @@ def record_overall_coverage(coverage, event, home_sets, entries, completed, fina
     return personal
 
 
-def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, managed=False):
+def project_viewer_report(data):
+    """Keep published outcomes and counts, not the editor's evidence/provenance."""
+    for event in data["events"]:
+        event.pop("evidence", None)
+    for player in data["players"]:
+        for entry in player.get("history", []):
+            entry["sessions"] = [
+                {key: value for key, value in session.items()
+                 if key in ("session_id", "session_key", "started_at", "role",
+                            "registration_outcome", "attendance_outcome", "metrics")}
+                for session in entry["sessions"]
+            ]
+    return data
+
+
+def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, managed=False, viewer=False):
     if end < start or (end-start).days > 365:
         raise ValueError("Date range must be between 1 and 366 days")
     with connection(path) as db:
@@ -578,10 +593,11 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
                         **({"history":history} if fid is not None else {})})
     chat_overall={"chat_overall":{"members":len(chat_current),"active_participants":len(chat_active),
                                  "all_eligible_events":len(chat_active-chat_disqualified)}} if managed and fid is None else {}
-    return {"group_id":group_id,"alliance_id":alliance_id,"start":start.isoformat(),"end":end.isoformat(),**chat_overall,
+    result = {"group_id":group_id,"alliance_id":alliance_id,"start":start.isoformat(),"end":end.isoformat(),**chat_overall,
             "published_events":len(events),"events":event_reports,"players":players,
             "coverage":{"events_with_sessions":sum(bool(sessions[e["id"]]) for e in events),"events_without_sessions":sum(not sessions[e["id"]] for e in events)},
             "semantics":{"rates":"known positive / (known positive + known negative); unknown and excused excluded","population":"recorded score evidence; personal coverage uses confirmed event-date home, unresolved membership is separate","bear":"one event is one cycle","legacy":"no session evidence means no analytics","metric_total":"decimal string"}}
+    return project_viewer_report(result) if viewer else result
 
 
 def activity_cell(entry, kind=None):

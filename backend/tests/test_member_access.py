@@ -63,11 +63,32 @@ def test_member_access_is_scoped_read_only_and_revocable(authenticated_client,se
     assert member.get(other_root).status_code==403
     assert member.get(other_root+"/players").status_code==403
     assert member.get(other_root+"/alliances/"+other_aid+"/events").status_code==403
-    assert member.get(root+"/analytics?start=2026-11-01&end=2026-11-30").status_code==200
-    assert member.get(root+"/players/member-fid/activity?start=2026-11-01&end=2026-11-30").status_code==200
+    period="?start=2026-11-01&end=2026-11-30"
+    for endpoint in ("/analytics",f"/alliances/{aid}/analytics","/players/member-fid/activity"):
+        public=member.get(root+endpoint+period)
+        private=admin.get(root+endpoint+period)
+        assert public.status_code==private.status_code==200
+        public_event=public.json()["events"][0]
+        private_event=private.json()["events"][0]
+        assert "evidence" not in public_event and "evidence" in private_event
+        assert {k:v for k,v in private_event.items() if k!="evidence"}==public_event
+        if endpoint.endswith("/activity"):
+            public_session=public.json()["players"][0]["history"][0]["sessions"][0]
+            private_session=private.json()["players"][0]["history"][0]["sessions"][0]
+            assert public_session["registration_outcome"]==private_session["registration_outcome"]=="positive"
+            assert "registered_by" in private_session
+            assert not {"registered_by","registration","attendance","eligibility","host_alliance_id","nickname"} & public_session.keys()
     overview=member.get(root+"/overview").json()
     assert overview["events"]==overview["published_events"]==1
     assert [e["id"] for e in overview["recent_events"]]==[pub_id]
+    assert [e["id"] for e in overview["recent_published_events"]]==[pub_id]
+    for day in ("2026-11-29","2026-11-30","2026-12-01","2026-12-02"):
+        created=admin.post(root+f"/alliances/{aid}/events",json={"event_type":"alliance_championship","occurred_on":day})
+        assert created.status_code==201,created.text
+    officer_overview=admin.get(root+"/overview").json()
+    assert len(officer_overview["recent_events"])==5
+    assert all(record["status"]=="draft" for record in officer_overview["recent_events"])
+    assert [e["id"] for e in officer_overview["recent_published_events"]]==[pub_id]
     assert [e["id"] for e in member.get(root+"/alliances/"+aid+"/events").json()["items"]]==[pub_id]
     assert member.get(root+"/events/"+draft_id).status_code==404
     assert member.get(root+"/events/"+draft_id+"/editor").status_code==404

@@ -80,21 +80,23 @@ def overview(database_path: str, group_id: str, alliance_id: str | None = None, 
             """,
             (group_id,event_scope,event_scope),
         ).fetchone()[0]
-        recent = database.execute(
-            """
-            SELECT e.id, e.alliance_id, a.name AS alliance_name, e.event_type, e.occurred_on,
-                   e.status, e.created_at, e.updated_at, e.bear_cycle_complete
-            FROM events e
-            JOIN alliances a ON a.id = e.alliance_id
-            LEFT JOIN event_participants ep ON ep.event_id = e.id
-            WHERE a.group_id = ? AND (? IS NULL OR e.alliance_id = ?) AND e.correction_of IS NULL AND (?=0 OR e.status='published')
-            GROUP BY e.id
-            ORDER BY e.occurred_on DESC, e.created_at DESC
-            LIMIT 5
-            """,
-            (group_id,event_scope,event_scope,int(published_only)),
-        ).fetchall()
-        recent = [{**dict(row), **event_participation_summary(database, row)} for row in recent]
+        def recent_records(only_published):
+            rows = database.execute(
+                """
+                SELECT e.id, e.alliance_id, a.name AS alliance_name, e.event_type, e.occurred_on,
+                       e.status, e.created_at, e.updated_at, e.bear_cycle_complete
+                FROM events e JOIN alliances a ON a.id = e.alliance_id
+                WHERE a.group_id = ? AND (? IS NULL OR e.alliance_id = ?)
+                  AND e.correction_of IS NULL AND (?=0 OR e.status='published')
+                ORDER BY e.occurred_on DESC, e.created_at DESC, e.id DESC
+                LIMIT 5
+                """,
+                (group_id,event_scope,event_scope,int(only_published)),
+            ).fetchall()
+            return [{**dict(row), **event_participation_summary(database, row)} for row in rows]
+
+        recent = recent_records(published_only)
+        recent_published = recent if published_only or all(row["status"] == "published" for row in recent) else recent_records(True)
         snapshot = None
         previous_snapshot = None
         if selected_alliance:
@@ -116,7 +118,11 @@ def overview(database_path: str, group_id: str, alliance_id: str | None = None, 
         alliance_stats["previous_source_observed_at"] = previous_snapshot["source_observed_at"] if previous_snapshot else None
         alliance_stats["power_change"] = (alliance_stats["power"] - previous_snapshot["power"]
                                           if previous_snapshot and alliance_stats["power"] is not None and previous_snapshot["power"] is not None else None)
-    return {"players": players, "events": events, "published_events": published, "recent_events": [dict(row) for row in recent], "alliance": alliance_stats}
+        if published_only:
+            for field in ("received_at", "source_observed_at", "previous_source_observed_at"):
+                alliance_stats.pop(field, None)
+    return {"players": players, "events": events, "published_events": published, "recent_events": recent,
+            "recent_published_events": recent_published, "alliance": alliance_stats}
 
 
 def list_players(

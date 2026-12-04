@@ -2571,7 +2571,8 @@ test("portal language switches without discarding input and persists across logi
  await expect(page.getByLabel("Имя пользователя (личный аккаунт)")).toHaveValue("keep-my-input");
  await expect(page.getByLabel("Пароль",{exact:true})).toHaveValue(password);
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
- await page.getByLabel("Имя пользователя (личный аккаунт)").fill("");
+ await expect(page.getByLabel("Имя пользователя (личный аккаунт)")).toHaveAttribute("autocomplete","username");
+ await page.getByLabel("Имя пользователя (личный аккаунт)").fill("admin");
  await page.getByRole("button",{name:"Войти",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Оперативный обзор",exact:true})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
@@ -2675,7 +2676,7 @@ test("Discord viewer entry and officer form remain separate", async ({page}) => 
   await page.getByRole("button",{name:"Member sign-in with password"}).click();
   await expect(page.getByLabel("Group name",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Back to sign-in options"}).click();
-  await page.getByRole("button",{name:"Officer sign-in"}).click();
+  await page.getByRole("button",{name:"Officer or owner sign-in"}).click();
   await expect(page.getByLabel("Password",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Back to sign-in options"}).click();
   await expect(page.getByRole("link",{name:"Sign in with Discord"})).toBeVisible();

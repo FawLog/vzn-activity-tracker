@@ -55,7 +55,7 @@ export function LoginPage() {
           <h1 id="login-heading">{t("Sign in")}</h1>
           <p>{t(memberSignIn ? "Use the group name and the password provided by an officer." :
             showChoices && method === null ? "Choose how you want to sign in." :
-            "Use your personal username and password, or leave the username empty for owner access.")}</p>
+            "Use your personal credentials. The owner signs in as admin.")}</p>
         </div>
         {discordError && method === null && <div className="form-message form-message--error" role="alert">
           {t(discordError === "not_member" ? "This Discord account is not a member of the alliance server." :
@@ -65,16 +65,17 @@ export function LoginPage() {
         {!loading && showChoices && method === null && <div className="login-form">
           {discordEnabled && <a className="button button--primary button--large" href="/api/v1/auth/discord/start">{t("Sign in with Discord")}</a>}
           {groupPasswordEnabled && <button type="button" className={discordEnabled ? "button button--large" : "button button--primary button--large"} onClick={()=>switchMethod("member")}>{t("Member sign-in with password")}</button>}
-          <button type="button" className="button button--large" onClick={()=>switchMethod("officer")}>{t("Officer sign-in")}</button>
+          <button type="button" className="button button--large" onClick={()=>switchMethod("officer")}>{t("Officer or owner sign-in")}</button>
         </div>}
         {!loading && localVisible && <form onSubmit={submit} className="login-form">
           <label htmlFor="username">{t(memberSignIn ? "Group name" : "Username (personal account)")}</label>
-          <input id="username" value={username} onChange={event=>setUsername(event.target.value)} autoComplete="username"
-            maxLength={memberSignIn ? 120 : 32} required={memberSignIn} placeholder={memberSignIn ? undefined : t("Leave blank for the owner")} />
+          <input id="username" value={username} onChange={event=>setUsername(event.target.value)} name="username" autoComplete="username"
+            maxLength={memberSignIn ? 120 : 32} required={memberSignIn} placeholder={memberSignIn ? undefined : "admin"} />
           <label htmlFor="password">{t("Password")}</label>
           <div className="password-field">
             <input
               id="password"
+              name="password"
               type={visible ? "text" : "password"}
               value={password}
               onChange={(event) => setPassword(event.target.value)}

@@ -174,7 +174,10 @@ def create_api_router(settings: Settings) -> APIRouter:
             raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again later")
         account=None
         member=None
-        if payload.username is not None:
+        if payload.username is not None and payload.username.casefold() == "admin":
+            # 'admin' is reserved and never falls back to a shared viewer password.
+            valid = await asyncio.to_thread(verify_password, payload.password, settings.admin_password_hash)
+        elif payload.username is not None:
             account=accounts.credentials(settings,payload.username)
             # Do equivalent password work for an unknown/disabled account.
             matched=await asyncio.to_thread(verify_password,payload.password,account["password_hash"] if account else settings.admin_password_hash)

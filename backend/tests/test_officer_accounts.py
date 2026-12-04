@@ -147,3 +147,22 @@ def test_officers_in_two_groups_cannot_access_each_others_events(authenticated_c
             assert client.post(roots[other] + f"/events/{eid}/manage",
                                json={"action":"delete","confirmed":True}).status_code == 403
             assert owner.get(roots[other] + f"/events/{eid}").status_code == 200
+
+
+def test_reserved_admin_login_uses_only_the_owner_password(authenticated_client):
+    owner = authenticated_client
+    gid = create_onboarded_group(owner)["id"]
+    shared = "test-only shared viewer password"
+    owner_password = "a sufficiently long test password"
+    assert owner.put("/api/v1/admin/member-access", json={"group_id":gid,"password":shared}).status_code == 200
+    assert owner.post(ACCOUNTS, json={"username":"ADMIN","group_id":gid,"role":"officer","password":PASSWORD}).status_code == 409
+    create(owner, gid, "actual-officer")
+    with TestClient(owner.app) as browser:
+        assert login(browser, "admin", shared).status_code == 401
+        assert login(browser, "admin", PASSWORD).status_code == 401
+        assert login(browser, "actual-officer", owner_password).status_code == 401
+        result = login(browser, "admin", owner_password)
+        assert result.status_code == 200, result.text
+        assert result.json()["role"] == "admin"
+        assert browser.get("/api/v1/admin/accounts").status_code == 200
+        assert browser.get("/api/v1/auth/session").json()["role"] == "admin"

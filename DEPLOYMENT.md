@@ -220,7 +220,9 @@ Optional `GOOGLE_VISION_API_KEY` in the existing root-protected production `.env
    They choose member password sign-in, enter their group's display name
    (case-insensitive) and its own shared password. Each active group has a
    distinct login name and can have its own password. Changing or disabling
-   one group's password revokes only that group's password sessions. The
+   one group's password revokes only that group's password sessions. The owner
+   signs in as `admin` with the existing administrator password; older clients
+   may still omit the owner username. The
    existing password and sessions migrate unchanged in schema version 34.
 
 Discord viewer sessions keep the access token only in the single backend worker's

@@ -1791,6 +1791,8 @@ export const ru = {
   "Review screenshots": "Проверить скриншоты",
   "Import or clear the pasted list before publishing.": "Перед публикацией импортируй или очисти вставленный список.",
   "Open pasted list": "Открыть вставленный список",
+  "Go to draft conflict": "Перейти к обновлению черновика",
+  "Go to draft save": "Перейти к сохранению черновика",
   "Save the draft before publishing.": "Сохрани черновик перед публикацией.",
   "Restore or discard the saved publication review.": "Восстанови или сбрось сохранённую проверку публикации.",
   "Open saved review": "Открыть сохранённую проверку",

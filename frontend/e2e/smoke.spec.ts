@@ -2478,7 +2478,10 @@ test("draft autosave is revision checked, recoverable and never publishes",async
     await page.screenshot({path:testInfo.outputPath("autosave-conflict.png")});
     const actual=await (await page.request.get(eroot+"/editor")).json();
     expect(actual.sessions[0].rows[0].metrics.points).toBe(150);
-    await page.getByRole("button",{name:"Reload server draft",exact:true}).click();
+    const reloadServerDraft=page.getByRole("button",{name:"Reload server draft",exact:true});
+    await page.getByRole("status",{name:"Publication readiness"}).getByRole("button",{name:"Go to draft conflict",exact:true}).click();
+    await expect(reloadServerDraft).toBeFocused();
+    await reloadServerDraft.click();
     const dialog=page.getByRole("dialog",{name:"Reload server draft?",exact:true});
     await dialog.getByRole("button",{name:"Reload draft",exact:true}).click();
     await expect(points).toHaveValue("150");

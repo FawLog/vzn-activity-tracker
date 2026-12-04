@@ -17,16 +17,23 @@ export function allianceParticipation(report:AnalyticsReport,kind:"bear_trap"|"f
   registration:combineCounts(summaries.map(s=>s.registration)),
   attendance:combineCounts(summaries.map(s=>s.attendance))};
 }
+// Overview cards report people in one published event, never sums of rosters.
+function eventsNewestFirst(report:AnalyticsReport,kind:EventKind){
+ return report.events.filter(e=>e.event_type===kind).sort((a,b)=>b.occurred_on.localeCompare(a.occurred_on)||b.id.localeCompare(a.id));
+}
+export function battleParticipationEvents(report:AnalyticsReport,kind:"foundry"|"canyon"){
+ return eventsNewestFirst(report,kind).map(e=>({id:e.id,date:e.occurred_on,participation:e.participation}));
+}
 // The overview uses the reviewed roster for each Championship, not a sum
 // of registration opportunities across events.
 export function championshipRegistrations(report:AnalyticsReport){
- return report.events.filter(e=>e.event_type==="alliance_championship").sort((a,b)=>b.occurred_on.localeCompare(a.occurred_on)||b.id.localeCompare(a.id)).map(e=>({
+ return eventsNewestFirst(report,"alliance_championship").map(e=>({
   id:e.id,date:e.occurred_on,registration:e.chat_participation?.registration
  }));
 }
 // Each Bear cycle has its own historical primary-alliance population.
 export function bearParticipationCycles(report:AnalyticsReport){
- return report.events.filter(e=>e.event_type==="bear_trap").sort((a,b)=>b.occurred_on.localeCompare(a.occurred_on)||b.id.localeCompare(a.id)).map(e=>({
+ return eventsNewestFirst(report,"bear_trap").map(e=>({
   id:e.id,date:e.occurred_on,eligible:e.participation?.eligible??null,
   attendance:e.participation?.attendance,unresolved:e.participation?.unresolved_home??e.unknown_home_players,
   traps:e.participation?.session_count??e.session_count,complete:e.participation?.complete_cycles===1

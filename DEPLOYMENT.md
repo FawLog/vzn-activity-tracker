@@ -216,9 +216,10 @@ Optional `GOOGLE_VISION_API_KEY` in the existing root-protected production `.env
    configuration or no unique active group match, the Discord option is absent.
 5. In separate browser sessions test a guild member, a nonmember, officer and
    owner logins. Verify a member sees published statistics only and writes are
-   denied. Keep local shared access during testing; then explicitly disable it
-   in **Admin → Member access** if Discord should be the only member entry point.
-   This does not disable named officer or owner accounts.
+   denied. Keep **Admin → Member access** enabled for members without Discord.
+   They choose member password sign-in, enter the active group's display name
+   (case-insensitive) and the existing shared password. Changing the password
+   revokes group-password sessions but not Discord, officer, or owner sessions.
 
 Discord viewer sessions keep the access token only in the single backend worker's
 memory, capped by the site's session lifetime and the Discord token expiration.

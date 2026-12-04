@@ -2250,6 +2250,8 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(page.locator(".member-access-enabled")).toHaveCSS("color","rgb(81, 214, 138)");
     await expect(page.getByRole("button",{name:"Disable member access",exact:true})).toHaveCSS("color","rgb(244, 140, 146)");
     await viewer.goto("/login");
+    await viewer.getByRole("button",{name:"Member sign-in with password"}).click();
+    await viewer.getByLabel("Group name",{exact:true}).fill(group.name);
     await viewer.getByLabel("Password",{exact:true}).fill(memberPassword);
     await viewer.getByRole("button",{name:"Sign in",exact:true}).click();
     await expect(viewer.getByRole("heading",{name:"Operational overview"})).toBeVisible();
@@ -2664,12 +2666,15 @@ test("portal language switches without discarding input and persists across logi
 
 test("Discord viewer entry and officer form remain separate", async ({page}) => {
   await page.route("**/api/v1/auth/csrf", route => route.fulfill({json:{
-    csrf_token:"test-csrf", authenticated:false, role:null, discord_enabled:true,
+    csrf_token:"test-csrf", authenticated:false, role:null, discord_enabled:true, group_password_enabled:true,
   }}));
   await page.goto("/login?discord=not_member");
   await expect(page.getByRole("alert")).toContainText("not a member");
   await expect(page.getByRole("link",{name:"Sign in with Discord"})).toHaveAttribute("href","/api/v1/auth/discord/start");
   await expect(page.getByLabel("Password",{exact:true})).toHaveCount(0);
+  await page.getByRole("button",{name:"Member sign-in with password"}).click();
+  await expect(page.getByLabel("Group name",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Back to sign-in options"}).click();
   await page.getByRole("button",{name:"Officer sign-in"}).click();
   await expect(page.getByLabel("Password",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Back to sign-in options"}).click();

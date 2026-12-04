@@ -271,7 +271,7 @@ def clear_login_failures(request: Request, settings: Settings) -> None:
 
 def member_credentials(settings: Settings):
     with connection(settings.database_path) as db:
-        return db.execute("""SELECT m.group_id,m.password_hash,m.generation FROM member_access m
+        return db.execute("""SELECT m.group_id,m.password_hash,m.generation,g.name AS group_name FROM member_access m
             JOIN alliance_groups g ON g.id=m.group_id WHERE m.singleton=1 AND g.status='active'""").fetchone()
 
 

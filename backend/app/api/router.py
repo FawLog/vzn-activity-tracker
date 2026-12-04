@@ -59,6 +59,12 @@ class MemberAccessRequest(BaseModel):
     password: str = Field(min_length=14, max_length=512)
 
 
+class GroupLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    group_name: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=1, max_length=512)
+
+
 class EventManagement(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["delete","reopen","date","delete_session"]
@@ -123,8 +129,11 @@ def create_api_router(settings: Settings) -> APIRouter:
         if session is None:
             session = create_session(settings, response)
         result = {"csrf_token": session.csrf_token, "authenticated": session.is_authenticated, "role": session.role, "username": session.username}
-        if not session.is_authenticated and request.app.state.discord_access.group_id():
-            result["discord_enabled"] = True
+        if not session.is_authenticated:
+            if request.app.state.discord_access.group_id():
+                result["discord_enabled"] = True
+            if member_credentials(settings):
+                result["group_password_enabled"] = True
         return result
 
     @router.get("/auth/discord/start", include_in_schema=False)
@@ -183,6 +192,30 @@ def create_api_router(settings: Settings) -> APIRouter:
             request.app.state.discord_access.forget(session.raw_token)
         clear_login_failures(request,settings)
         return {"authenticated":True,"csrf_token":authenticated.csrf_token,"role":authenticated.role,"username":authenticated.username}
+
+    @router.post("/auth/member/login")
+    async def group_password_login(request: Request, response: Response, payload: GroupLoginRequest) -> dict[str, object]:
+        session = load_session(request, settings)
+        if session is None:
+            raise HTTPException(status_code=403, detail="Start a session before signing in")
+        require_csrf(request, session)
+        if login_is_blocked(request, settings):
+            raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again later")
+        member = member_credentials(settings)
+        group_name = " ".join(payload.group_name.split()).casefold()
+        # Equivalent password work when no shared access exists; never use the
+        # fallback hash to authorize this endpoint.
+        matched = await asyncio.to_thread(verify_password, payload.password,
+                                          member["password_hash"] if member else settings.admin_password_hash)
+        if not member or not matched or group_name != member["group_name"].casefold():
+            record_login_failure(request, settings)
+            raise HTTPException(status_code=401, detail="Invalid credentials")
+        authenticated = rotate_authenticated_session(settings, response, session,
+            member_group_id=member["group_id"], member_generation=member["generation"])
+        if session.raw_token.startswith(SESSION_PREFIX):
+            request.app.state.discord_access.forget(session.raw_token)
+        clear_login_failures(request, settings)
+        return {"authenticated":True, "csrf_token":authenticated.csrf_token, "role":authenticated.role, "username":None}
 
     @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
     async def logout(request: Request, response: Response) -> Response:

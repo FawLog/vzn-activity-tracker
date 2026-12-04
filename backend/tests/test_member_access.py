@@ -139,3 +139,37 @@ def test_member_bear_projection_keeps_raw_host_evidence_admin_only(authenticated
     assert {r["fid"] for r in data["completion"]}=={"primary-visitor","reviewed-primary"}
     assert len(admin.get(eroot+"/editor").json()["sessions"][0]["rows"])==4
     member.close()
+
+
+def test_group_name_password_is_read_only_scoped_and_revoked(authenticated_client):
+    admin = authenticated_client
+    gid = create_onboarded_group(admin, "VZN")["id"]
+    other = admin.post("/api/v1/groups", json=group_payload("ABC")).json()["id"]
+    access = "/api/v1/admin/member-access"
+    key = "/api/v1/auth/member/login"
+    viewer = TestClient(admin.app)
+    try:
+        assert "group_password_enabled" not in viewer.get("/api/v1/auth/csrf").json()
+        assert admin.put(access, json={"group_id": gid, "password": MEMBER_PASSWORD}).status_code == 200
+        capabilities = viewer.get("/api/v1/auth/csrf").json()
+        assert capabilities["group_password_enabled"] is True
+        assert "group_name" not in capabilities
+        headers = {"X-CSRF-Token": capabilities["csrf_token"]}
+        assert viewer.post(key, json={"group_name":"VZN","password":MEMBER_PASSWORD}).status_code == 403
+        assert viewer.post(key, json={"group_name":"ABC","password":MEMBER_PASSWORD}, headers=headers).status_code == 401
+        assert viewer.post(key, json={"group_name":"VZN","password":"a sufficiently long test password"}, headers=headers).status_code == 401
+        response = viewer.post(key, json={"group_name":"  vzn  ","password":MEMBER_PASSWORD}, headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["role"] == "member"
+        assert [x["id"] for x in viewer.get("/api/v1/groups").json()["items"]] == [gid]
+        assert viewer.get(f"/api/v1/groups/{other}").status_code == 403
+        headers = {"X-CSRF-Token": response.json()["csrf_token"]}
+        assert viewer.post(f"/api/v1/groups/{gid}/players", json={"fid":"test","nickname":"Write"}, headers=headers).status_code == 403
+        assert admin.put(access, json={"group_id":gid, "password":NEW_PASSWORD}).status_code == 200
+        assert viewer.get("/api/v1/groups").status_code == 401
+        headers = {"X-CSRF-Token": viewer.get("/api/v1/auth/csrf").json()["csrf_token"]}
+        assert viewer.post(key, json={"group_name":"VZN","password":MEMBER_PASSWORD}, headers=headers).status_code == 401
+        assert viewer.post(key, json={"group_name":"VZN","password":NEW_PASSWORD}, headers=headers).status_code == 200
+        assert admin.get("/api/v1/auth/session").json()["role"] == "admin"
+    finally:
+        viewer.close()

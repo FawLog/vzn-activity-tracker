@@ -205,6 +205,89 @@ def _audit(db, event_id, action):
     db.execute("INSERT INTO audit_log(action, entity_type, entity_id, actor) VALUES (?, 'event', ?,vzn_actor())", (action, event_id))
 
 
+
+def _copy_rows(db, table, column, source, target):
+    # All identifiers here come from internal table/column names and schema metadata.
+    cols = [row["name"] for row in db.execute(f"PRAGMA table_info({table})")]
+    projection = ",".join("?" if c == column else c for c in cols)
+    db.execute(f"INSERT INTO {table} ({','.join(cols)}) SELECT {projection} FROM {table} WHERE {column}=?", (target, source))
+
+
+def _event_revision(db, event):
+    return [event["updated_at"], [[s["id"], s["revision"]] for s in db.execute(
+        "SELECT id, revision FROM event_sessions WHERE event_id=? ORDER BY id", (event["id"],))]]
+
+
+def _create_correction(db, event):
+    if event["status"] != "published" or event["event_type"] not in SESSION_KEYS:
+        raise ValueError("Only supported published events can be corrected")
+    existing = db.execute("SELECT id FROM events WHERE correction_of=?", (event["id"],)).fetchone()
+    if existing:
+        return existing["id"]
+    sessions = list(db.execute("SELECT * FROM event_sessions WHERE event_id=?", (event["id"],)))
+    if not sessions:
+        raise ValueError("This historical event has no editable sessions")
+    draft_id = uuid.uuid4().hex
+    baseline = event["previous_publication_json"] or json.dumps(_publication_baseline(db, event))
+    db.execute("""
+        INSERT INTO events (id,alliance_id,event_type,occurred_on,status,previous_publication_json,correction_of,correction_revision_json)
+        VALUES (?,?,?,?,'draft',?,?,?)
+    """, (draft_id,event["alliance_id"],event["event_type"],event["occurred_on"],baseline,event["id"],json.dumps(_event_revision(db,event))))
+    for session in sessions:
+        draft_session = uuid.uuid4().hex
+        cols = list(session.keys())
+        values = {**dict(session), "id":draft_session,"event_id":draft_id}
+        db.execute(f"INSERT INTO event_sessions ({','.join(cols)}) VALUES ({','.join('?' for _ in cols)})",
+                   tuple(values[c] for c in cols))
+        for table in ("event_session_roster","event_session_metrics","foundry_session_details"):
+            _copy_rows(db, table, "session_id", session["id"], draft_session)
+    for table in ("event_completion_roster","event_completion_reviews"):
+        _copy_rows(db, table, "event_id", event["id"], draft_id)
+    _audit(db, event["id"], "event_correction_started")
+    return draft_id
+
+
+def _promote_correction(db, group_id, event_id):
+    """Replace evidence and completion atomically while retaining the public record ID."""
+    draft = _event(db, group_id, event_id)
+    source_id = draft["correction_of"]
+    if not source_id:
+        return event_id
+    source = _event(db, group_id, source_id)
+    if source["status"]!="published" or _event_revision(db,source)!=json.loads(draft["correction_revision_json"]):
+        raise ValueError("Published event changed; discard this correction and start again")
+    old = {s["session_key"]:s for s in db.execute("SELECT * FROM event_sessions WHERE event_id=?", (source_id,))}
+    new = {s["session_key"]:s for s in db.execute("SELECT * FROM event_sessions WHERE event_id=?", (event_id,))}
+    for key, original in old.items():
+        revised = new.get(key)
+        linked = db.execute("SELECT 1 FROM calendar_event_links WHERE session_id=?", (original["id"],)).fetchone()
+        if linked and (not revised or any(original[field]!=revised[field] for field in ("started_at","host_alliance_id"))):
+            raise ValueError("Calendar-linked sessions cannot be removed or rescheduled in a correction")
+        if not revised:
+            db.execute("DELETE FROM event_sessions WHERE id=?", (original["id"],))
+            continue
+        columns = [c for c in revised.keys() if c not in ("id","event_id","session_key","revision")]
+        sets = ",".join(c+"=?" for c in columns)
+        db.execute(f"UPDATE event_sessions SET {sets},revision=revision+1 WHERE id=?",
+                   tuple(revised[c] for c in columns)+(original["id"],))
+        db.execute("DELETE FROM event_session_roster WHERE session_id=?", (original["id"],))
+        db.execute("DELETE FROM foundry_session_details WHERE session_id=?", (original["id"],))
+        for table in ("event_session_roster","event_session_metrics","foundry_session_details"):
+            _copy_rows(db, table, "session_id", revised["id"], original["id"])
+    for key in new.keys()-old.keys():
+        db.execute("UPDATE event_sessions SET event_id=?,revision=revision+1 WHERE id=?", (source_id,new[key]["id"]))
+    for table in ("event_completion_roster","event_completion_reviews"):
+        db.execute(f"DELETE FROM {table} WHERE event_id=?", (source_id,))
+        _copy_rows(db, table, "event_id", event_id, source_id)
+    db.execute("UPDATE events SET bear_cycle_complete=?,previous_publication_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+               (draft["bear_cycle_complete"],draft["previous_publication_json"],source_id))
+    db.execute("""UPDATE calendar_occurrences SET revision=revision+1,updated_at=CURRENT_TIMESTAMP
+        WHERE id IN (SELECT occurrence_id FROM calendar_event_links WHERE event_id=?)""",(source_id,))
+    _audit(db, source_id, "event_correction_published")
+    db.execute("DELETE FROM events WHERE id=?", (event_id,))
+    return source_id
+
+
 def historical_home_sets(db, group_id, occurred_on):
     return event_home_sets(db, group_id, occurred_on)
 
@@ -218,14 +301,15 @@ def bear_plan(db, group_id, event):
     from .calendar import missing_bear_forecasts
     slots = [dict(r) for r in db.execute("""SELECT c.id,c.entry_session_key AS key,c.alliance_id AS host_alliance_id,
         a.tag,c.starts_at,c.precision,c.confidence,c.schedule_status,c.revision,
-        CASE WHEN l.event_id=? AND s.event_id=l.event_id AND s.session_key=c.entry_session_key
+        CASE WHEN l.event_id=? AND s.session_key=c.entry_session_key
         AND s.host_alliance_id=c.alliance_id AND c.precision='minute'
         AND substr(s.started_at,1,16)=substr(c.starts_at,1,16) THEN 1 ELSE 0 END AS linked
         FROM calendar_occurrences c JOIN alliances a ON a.id=c.alliance_id
         LEFT JOIN calendar_event_links l ON l.occurrence_id=c.id
-        LEFT JOIN event_sessions s ON s.id=l.session_id
+        LEFT JOIN event_sessions linked ON linked.id=l.session_id
+        LEFT JOIN event_sessions s ON s.event_id=? AND s.session_key=linked.session_key
         WHERE c.group_id=? AND c.event_type='bear_trap' AND c.entry_cycle_date=? AND c.entry_session_key IS NOT NULL
-        ORDER BY c.starts_at,c.id""",(event["id"],group_id,event["occurred_on"]))]
+        ORDER BY c.starts_at,c.id""",(event["correction_of"] or event["id"],event["id"],group_id,event["occurred_on"]))]
     cancelled = {s["key"] for s in slots if s["schedule_status"]=="cancelled"}
     active = {s["key"] for s in slots if s["schedule_status"]=="scheduled"}
     actual = {s["session_key"] for s in db.execute("SELECT session_key FROM event_sessions WHERE event_id=?",(event["id"],))}
@@ -425,14 +509,15 @@ def require_planned_sessions(db, event, group_id):
     missing = db.execute("""
         SELECT c.entry_session_key FROM calendar_occurrences c
         LEFT JOIN calendar_event_links l ON l.occurrence_id=c.id AND l.event_id=?
-        LEFT JOIN event_sessions s ON s.id=l.session_id AND s.event_id=l.event_id
+        LEFT JOIN event_sessions linked ON linked.id=l.session_id AND linked.event_id=l.event_id
+        LEFT JOIN event_sessions s ON s.event_id=? AND s.session_key=linked.session_key
         WHERE c.group_id=? AND c.event_type=? AND c.entry_cycle_date=?
           AND c.schedule_status='scheduled' AND (?='bear_trap' OR c.alliance_id=?)
           AND (s.id IS NULL OR s.session_key<>c.entry_session_key
                OR s.host_alliance_id<>c.alliance_id OR c.precision<>'minute'
                OR substr(s.started_at,1,16)<>substr(c.starts_at,1,16))
         ORDER BY c.entry_session_key
-    """, (event["id"],group_id,event["event_type"],event["occurred_on"],
+    """, (event["correction_of"] or event["id"],event["id"],group_id,event["event_type"],event["occurred_on"],
           event["event_type"],event["alliance_id"])).fetchall()
     if missing:
         raise ValueError("Record and link all planned cycle sessions before finalizing: "
@@ -663,6 +748,7 @@ def publish_legions(path,group_id,event_id,payload: LegionPublication):
             review=CompletionReview(revisions=payload.revisions,roster=payload.roster,
                 excused=payload.excused,no_duty=payload.no_duty,expected_sessions=2,confirm_legion_evidence=True)
             _publish_event(db,group_id,event_id,completion=review,empty_rankings=empty)
+        event_id = _promote_correction(db, group_id, event_id)
     return read(path,group_id,event_id)
 
 
@@ -738,6 +824,7 @@ def publish_single(path, group_id, event_id, payload: SinglePublication):
             results_complete=complete and kind == "alliance_mobilization"))
         _publish_event(db, group_id, event_id)
         db.execute("UPDATE events SET previous_publication_json=? WHERE id=?", (json.dumps({"mode":payload.mode,"roster":sorted(roster),"expected_registered":payload.expected_registered}),event_id))
+        event_id = _promote_correction(db, group_id, event_id)
     return read(path, group_id, event_id)
 
 
@@ -827,6 +914,7 @@ def publish_bear(path,group_id,event_id,payload: BearPublication):
             db.execute("INSERT INTO event_completion_reviews(event_id) VALUES (?) ON CONFLICT(event_id) DO UPDATE SET completed_at=CURRENT_TIMESTAMP",(event_id,))
             db.execute("UPDATE events SET status='published',bear_cycle_complete=0,previous_publication_json=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?",(event_id,))
             _audit(db,event_id,"bear_partial_review_published")
+        event_id = _promote_correction(db, group_id, event_id)
     return read(path,group_id,event_id)
 
 
@@ -845,18 +933,34 @@ def manage_event(path, group_id, event_id, action, confirmed, occurred_on=None, 
         if event["alliance_status"] != "active" or event["group_status"] != "active":
             raise ValueError("Only active groups and alliances can be edited")
         resolve_alliance_scope(db, group_id).require_event_owner(event["alliance_id"])
+        if action == "correct":
+            return {"event_id": _create_correction(db,event)}
+        if action == "discard_correction":
+            if event["status"]!="draft" or not event["correction_of"]:
+                raise ValueError("Only a correction draft can be discarded")
+            _audit(db,event["correction_of"],"event_correction_discarded")
+            db.execute("DELETE FROM events WHERE id=?", (event_id,))
+            return {"event_id": event["correction_of"]}
         if action == "delete":
+            if event["correction_of"] or db.execute("SELECT 1 FROM events WHERE correction_of=?", (event_id,)).fetchone():
+                raise ValueError("Discard the correction draft before deleting the event")
             db.execute("UPDATE calendar_occurrences SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id IN (SELECT occurrence_id FROM calendar_event_links WHERE event_id=?)", (event_id,))
             _audit(db,event_id,"event_deleted")
             db.execute("DELETE FROM events WHERE id=?", (event_id,))
             return
         if action == "reopen":
+            # Compatibility for explicit legacy schedule surgery only; the UI
+            # uses correction drafts instead and never calls this route.
+            if db.execute("SELECT 1 FROM events WHERE correction_of=?", (event_id,)).fetchone():
+                raise ValueError("An active correction draft already exists")
             if event["status"] != "published":
                 raise ValueError("Only published events can be reopened")
             baseline=json.loads(event["previous_publication_json"]) if event["previous_publication_json"] else _publication_baseline(db,event)
             db.execute("UPDATE events SET status='draft',bear_cycle_complete=0,previous_publication_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (json.dumps(baseline),event_id))
             db.execute("UPDATE event_sessions SET revision=revision+1 WHERE event_id=?", (event_id,))
         elif action == "date":
+            if event["correction_of"]:
+                raise ValueError("A correction must keep the original event date")
             if db.execute("SELECT 1 FROM calendar_event_links WHERE event_id=?",(event_id,)).fetchone():
                 raise ValueError("Unlink calendar schedules before changing the event date")
             if event["status"] != "draft" or occurred_on is None:
@@ -866,6 +970,11 @@ def manage_event(path, group_id, event_id, action, confirmed, occurred_on=None, 
             db.execute("UPDATE events SET occurred_on=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (occurred_on.isoformat(),event_id))
             db.execute("UPDATE event_sessions SET started_at=? || substr(started_at,11), revision=revision+1 WHERE event_id=?", (occurred_on.isoformat(),event_id))
         elif action == "delete_session":
+            if event["correction_of"] and db.execute("""SELECT 1 FROM event_sessions draft
+                JOIN event_sessions original ON original.event_id=? AND original.session_key=draft.session_key
+                JOIN calendar_event_links l ON l.session_id=original.id
+                WHERE draft.event_id=? AND draft.id=?""",(event["correction_of"],event_id,session_id)).fetchone():
+                raise ValueError("Calendar-linked sessions cannot be removed or rescheduled in a correction")
             if event["status"] != "draft":
                 raise ValueError("Reopen event before removing a session")
             if event["event_type"] in {"alliance_championship","alliance_mobilization"}:

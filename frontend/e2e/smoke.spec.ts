@@ -2245,6 +2245,14 @@ test("member access renders read-only views and denies direct mutations", async 
     expect(registration(fid)).toBe("registered");
     expect(registration(extras[0][0])).toBe("excused");
     expect(registration(extras[1][0])).toBe("not_registered");
+    await page.getByRole("button",{name:"Correct published results",exact:true}).click();
+    await expect(page.getByText("Correction draft",{exact:true})).toBeVisible();
+    await expect(page.getByText("The published results stay visible until you publish this correction.",{exact:true})).toBeVisible();
+    expect((await (await page.request.get(root+"/events/"+publishedId)).json()).status).toBe("published");
+    await page.getByRole("button",{name:"Discard correction",exact:true}).click();
+    await page.getByRole("dialog",{name:"Discard correction?",exact:true}).getByRole("button",{name:"Discard correction",exact:true}).click();
+    await expect(page).toHaveURL("/events/"+publishedId);
+    await expect(page.getByRole("button",{name:"Correct published results",exact:true})).toBeVisible();
     // Membership controls are admin-only and never preselect a departure.
     await page.goto("/players/"+fid);
     await page.getByRole("tab",{name:"History",exact:true}).click();

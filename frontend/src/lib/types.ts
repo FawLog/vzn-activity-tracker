@@ -166,6 +166,7 @@ export interface EventRecord {
   event_type: string;
   occurred_on: string;
   status: EventStatus;
+  correction_of?: string | null;
   participant_count?: number | null;
   participant_label?: string;
   participant_complete?: boolean;

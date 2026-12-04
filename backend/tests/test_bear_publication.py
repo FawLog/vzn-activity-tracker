@@ -92,7 +92,7 @@ def test_bear_partial_positive_only_preserves_raw_and_reviewed_home(authenticate
         assert member.post(event+"/publish-bear",json=p).status_code==403
 
 
-def test_bear_complete_requires_all_expected_sessions_and_resolved_homes(authenticated_client,settings):
+def test_bear_complete_requires_all_expected_sessions_not_guest_home(authenticated_client,settings):
     c=authenticated_client
     root,aid,host=fixture(c,settings)
     event=create_event(c,root,aid)
@@ -106,19 +106,18 @@ def test_bear_complete_requires_all_expected_sessions_and_resolved_homes(authent
     assert c.post(event+"/publish-bear",json=payload(empty,**{k:v for k,v in p.items() if k not in ("revisions","plan_revisions","expected_keys")},expected_keys=["trap_1","trap_2"])).status_code==409
     editor=save(c,event,trap2,[row("present",200),row("visitor",500)])
     p=payload(editor,mode="complete",expected_keys=["trap_1","trap_2"],roster=p["roster"],excused=p["excused"],no_duty=p["no_duty"],home_alliances={})
-    assert c.post(event+"/publish-bear",json=p).status_code==409
-    assert c.get(event+"/editor").json()==editor
-    p["home_alliances"]={"unknown":aid}
     res=c.post(event+"/publish-bear",json=p)
     assert res.status_code==200,res.text
     assert res.json()["bear_cycle_complete"] is True
     assert res.json()["sessions"]==editor["sessions"]
+    unknown=next(r for r in res.json()["completion"] if r["fid"]=="unknown")
+    assert unknown["outcome"]=="positive" and unknown["home_alliance_id"] is None and not unknown["roster_member"]
     summary=report(c,root)
-    assert summary["activity_cells"]=={"present":"positive","unknown":"positive","absent":"negative","excused":"excused","no-duty":"excused"}
-    assert summary["metrics"]["damage"]["total"]=="350"
-    assert summary["metrics"]["attendance"]["positive"]==2
+    assert summary["activity_cells"]=={"present":"positive","absent":"negative","excused":"excused","no-duty":"excused"}
+    assert summary["metrics"]["damage"]["total"]=="300"
+    assert summary["metrics"]["attendance"]["positive"]==1
     listing=c.get(root+f"/alliances/{aid}/events").json()["items"][0]
-    assert listing["participant_count"]==2 and listing["participant_complete"] is True
+    assert listing["participant_count"]==1 and listing["participant_complete"] is True
 
 
 def test_bear_calendar_requires_linked_plan_and_accepts_explicit_cancellation(authenticated_client,settings):
@@ -237,16 +236,16 @@ def test_automatic_three_traps_needs_no_individual_home_review(authenticated_cli
     root,aid,host=fixture(c,settings)
     event=create_event(c,root,aid)
     first=create_trap(c,event,"trap_1",aid)
-    save(c,event,first,[row("present",100),row("unknown",50)])
+    save(c,event,first,[row("visitor",100),row("unknown",50)])
     second=create_trap(c,event,"trap_2",aid)
-    save(c,event,second,[row("present",200)])
+    save(c,event,second,[row("visitor",200)])
     third=create_trap(c,event,"trap_3",host)
     editor=c.get(event+"/editor").json()
     args=dict(mode="complete",automatic=True,expected_keys=["trap_1","trap_2","trap_3"],
               roster=["present","absent","excused","no-duty"],excused=["excused"],no_duty=["no-duty"])
     assert c.post(event+"/publish-bear",json=payload(editor,**args)).status_code==409
     assert c.get(event+"/editor").json()==editor
-    editor=save(c,event,third,[row("visitor",500)])
+    editor=save(c,event,third,[row("visitor",500),row("present",300)])
     res=c.post(event+"/publish-bear",json=payload(editor,**args))
     assert res.status_code==200,res.text
     data=res.json()

@@ -73,7 +73,7 @@ it("reads both Trap 2 pages reconstructed from IMG_9241 and IMG_9242 despite int
 });
 it("never borrows the preceding Bear nickname when a later row is missing",()=>{
  const parsed=parseScreenshot(fixture([["Trap 2 Damage Rewards",185,310,340],["Ranking",110,462,90],["Damage Points",296,462,160],["[VZN]Alice",266,528,140],["Damage Points:100",266,570,240],["7",85,650,24],["Damage Points:200",266,703,240]]),"bear_trap","trap_2","partial");
- expect(parsed.rows).toEqual([{nickname:"Alice",damage:100,source:"partial"}]);
+ expect(parsed.rows).toMatchObject([{nickname:"Alice",damage:100,source:"partial"},{nickname:"Unreadable nickname",unreadableName:true,damage:200,source:"partial",bearDamageAnchor:713}]);
  expect(parsed.warnings.some(w=>w.includes("Cannot associate damage"))).toBe(true);
 });
 

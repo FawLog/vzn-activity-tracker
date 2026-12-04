@@ -73,7 +73,6 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
  if(!roster.length)issues.push("Review a nonempty primary roster.");
  if(roster.some(f=>homes[f]!==allianceId||conflicts.has(f)||!candidates.some(p=>p.fid===f)))issues.push("Confirm primary home or remove every uncertain or conflicting roster member.");
  if([...excused,...noDuty].some(f=>roster.includes(f)&&present.has(f)))issues.push("Recorded attendance conflicts with a prior exception. Review the exceptions.");
- if(modeChoice!=="auto"&&summary.unresolved.length)issues.push("Resolve historical home for every recorded participant.");
  const rawIssues=summary.conflicts.length?"Positive evidence conflicts with a recorded exception: "+summary.conflicts.map(name).join(", ")+". Correct the session first.":"";
  const changedHomes=[...relevant].filter(f=>reviewed[f]&&(conflicts.has(f)||!validHomeIds.has(reviewed[f])||!!known[f]&&known[f]!==reviewed[f]));
  if(changedHomes.length)issues.push("Historical home changed for "+changedHomes.map(name).join(", ")+". Reconcile the previous review.");
@@ -98,7 +97,7 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
    })}
   </div>
   <p>{t("{recorded} recorded sessions · {expected} expected",{recorded:event.sessions.length,expected:expected?.length??"?"})} · {t(plan.slots.length?"Calendar grouping":"Historical / unscheduled cycle")}</p>
-  <p>{t(modeChoice==="auto"?(mode==="complete"?"All planned lists recorded. Publish to calculate attendance automatically.":"Waiting for all planned lists. Missing results are not absences."):"Manual publication mode")}</p>
+  <p>{t(modeChoice==="auto"?(mode==="complete"?"All planned traps have results. Confirm all lists are complete before marking absences.":"Waiting for all planned lists. Missing results are not absences."):"Manual publication mode")}</p>
   <details open={modeChoice!=="auto"?true:undefined}><summary>{t("Advanced settings")}</summary>  <fieldset disabled={disabled}>
    <legend>{t("Publication")}</legend>
    <label><input type="radio" name="bear-publication" checked={mode==="partial"} onChange={()=>setMode("partial")}/> {t("Publish recorded attendance")}</label>
@@ -108,12 +107,18 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
    {modeChoice!=="auto"&&<button type="button" className="button button--quiet" onClick={()=>setMode("auto")}>{t("Use automatic publication mode")}</button>}
   </fieldset></details>
   {mode==="complete"&&!plan.slots.length&&<details><summary>{t("Adjust historical expected traps")}</summary><label><input type="checkbox" checked={adjustExpected} disabled={disabled} onChange={e=>setAdjustExpected(e.target.checked)}/> {t("Explicitly review the expected trap numbers")}</label>{adjustExpected&&<label>{t("Expected trap numbers")}<input value={expectedInput} disabled={disabled} onChange={e=>setExpectedInput(e.target.value)} placeholder="1, 2, 3"/></label>}<p>{t("Both original traps are required unless cancelled explicitly in Calendar. Include all recorded and expected traps.")}</p></details>}
+  <div className="ocr-review-counts" role="status" aria-label={t("Bear cycle reconciliation")}>
+   <span>{t("Recorded across all traps: {count} players",{count:summary.present.size})}</span>
+   <span>{t("Primary activity: {count} players",{count:summary.managed.length})}</span>
+   <span>{t("Outside primary activity: {count} players",{count:summary.excluded.length})}</span>
+   {!!summary.unresolved.length&&<span>{t("Membership uncertain: {count} matched players",{count:summary.unresolved.length})}</span>}
+  </div>
   <div className="bear-cycle-summary" role="status">
-   {[[summary.managed.length,"Primary present"],[mode==="complete"?summary.absent.length:summary.eligible.filter(f=>!summary.present.has(f)).length,mode==="complete"?"Would be absent":"Known roster without attendance (unknown)"],[mode==="complete"?summary.exceptions.length:0,"Excused"],[mode==="complete"?summary.ineligible.length:0,"No duty"],[mode==="complete"?summary.unknown.length:summary.unresolved.length,"Unresolved home"],[summary.excluded.length,"Non-primary excluded"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{translateLabel(String(label))}</small></div>)}
+   {[[mode==="complete"?summary.absent.length:summary.eligible.filter(f=>!summary.present.has(f)).length,mode==="complete"?"Would be absent":"Known roster without attendance (unknown)"],[mode==="complete"?summary.exceptions.length:0,"Excused"],[mode==="complete"?summary.ineligible.length:0,"No duty"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{translateLabel(String(label))}</small></div>)}
   </div>
   {needsReview.length>0&&<details className="manual-review bear-home-review"><summary>{t("Review uncertain historical homes (optional)")}</summary>
    <h4>{t("Historical home review ({count})",{count:needsReview.length})}</h4>
-   <p>{t("Current alliance and trap host do not establish historical home. Assign only players whose home on {date} you verified. Conflicting history cannot be overridden here.",{date:occurredOn})}</p>
+   <p>{t("Only review players who may belong to the primary roster on {date}. Other attendees can stay as trap evidence without counting toward primary activity.",{date:occurredOn})}</p>
    {assignable.length>0&&<div className="bear-home-actions">
     <label><input type="checkbox" checked={assignable.length>0&&assignable.every(f=>selected.includes(f))} disabled={disabled} onChange={e=>setSelected(e.target.checked?assignable:[])}/> {t("Select all reviewable players")}</label>
     <label>{t("Verified home alliance")}<select aria-label={t("Verified home alliance")} value={target} disabled={disabled} onChange={e=>setTarget(e.target.value)}><option value="">{t("Unknown / clear")}</option>{alliances.map(a=><option key={a.id} value={a.id}>{a.tag} · {a.name}{a.status==="archived"?t(" (archived)"):""}</option>)}</select></label>
@@ -139,6 +144,6 @@ export function BearCycleReview({event,candidates,alliances,allianceId,occurredO
   {!summary.present.size&&<p>{t("Record actual participants before publication.")}</p>}
   {hasUnsavedChanges&&<p role="status">{t("Save the selected trap draft before publishing the cycle.")}</p>}
   <p>{t(mode==="complete"?"By confirming, you attest the complete actual trap attendance and the reviewed event-date roster.":"By publishing, you attest the recorded participants and any explicitly reviewed historical homes.")}</p>
-  <div className="manual-controls"><button type="button" className="button button--primary" disabled={disabled||!ready} onClick={async()=>{if(await confirmAction({title:t("Publish event?"),message:t(mode==="complete"?"Unmarked players in the event roster count as absent. Explicit exceptions are preserved.":"Publish the recorded results only. Missing attendance will remain unknown."),confirmLabel:t("Confirm & publish")}))publish();}}>{mode==="complete"?t("Publish event"):t("Publish recorded attendance")}</button></div>
+  <div className="manual-controls"><button type="button" className="button button--primary" disabled={disabled||!ready} onClick={async()=>{if(await confirmAction({title:t("Publish event?"),message:mode==="complete"?t("Confirm all planned trap lists are complete. {present} primary players attended and {absent} will be marked absent. Outside attendees are not counted.",{present:summary.managed.length,absent:summary.absent.length}):t("Publish the recorded results only. Missing attendance will remain unknown."),confirmLabel:t("Confirm & publish")}))publish();}}>{mode==="complete"?t("Publish event"):t("Publish recorded attendance")}</button></div>
  </section>;
 }

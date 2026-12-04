@@ -1,3 +1,4 @@
+import {reviewRowIssue,summarizeReview,type ReviewRow} from "./ocrReview";
 import type {BearPlan,ManualEvent,ManualRow,ManualSession} from "./types";
 
 export const bearPresent=(row:ManualRow)=>row.attendance==="confirmed_present"||(row.metrics.damage??0)>0;
@@ -22,6 +23,29 @@ export function bearPlanIssues(plan:BearPlan,sessions:ManualSession[],expected:s
  if(empty.length)issues.push("Record participants for "+empty.map(s=>trapLabel(s.session_key)).join(", ")+".");
  return issues;
 }
+export type BearAttribution="primary"|"outside"|"unresolved";
+export type BearOcrScope={primaryId:string;homes:Readonly<Record<string,string|null>>;conflicts:ReadonlySet<string>};
+export function bearAttribution(fid:string,{primaryId,homes,conflicts}:BearOcrScope):BearAttribution {
+ if(conflicts.has(fid)||!homes[fid])return "unresolved";
+ return homes[fid]===primaryId?"primary":"outside";
+}
+
+// The first number is evidence rows, not people. Only matched, nonconflicting
+// FIDs may be counted as people; sightings in another host do not affect credit.
+export function bearOcrReconciliation(rows:ReviewRow[],scope:BearOcrScope){
+ const {conflicts}=summarizeReview(rows,"bear_trap");
+ const people=new Set<string>();
+ const counts={recognized:rows.length,primary:0,outside:0,unresolved:0,needsReview:0,omitted:0,duplicates:0};
+ for(const row of rows){
+  if(!row.include){counts.omitted++;continue}
+  if(row.match==="suggested"||reviewRowIssue(row,"bear_trap")||conflicts.has(row.fid)){counts.needsReview++;continue}
+  if(people.has(row.fid)){counts.duplicates++;continue}
+  people.add(row.fid);
+  counts[bearAttribution(row.fid,scope)]++;
+ }
+ return counts;
+}
+
 export function bearCycleSummary(event:ManualEvent,primary:string,homes:Record<string,string>,roster:string[],excused:string[],noDuty:string[]){
  const present=new Set(event.sessions.flatMap(s=>s.rows.filter(bearPresent).map(r=>r.fid)));
  const managed=[...present].filter(f=>homes[f]===primary);

@@ -3,6 +3,7 @@ export type ReviewRow=ParsedRow & {previewItemId?:number;remembered?:boolean;fid
 // Two nameless cards on the same page must not be collapsed into one
 // before an officer identifies them. Confirmed registrations still dedup by FID.
 export function previewRowKey(row:ParsedRow, sourceInstance?:number):string{
+ if(row.bearDamageAnchor!==undefined)return JSON.stringify(["bear-damage-row",sourceInstance??row.source,row.bearDamageAnchor]);
  if(row.registrationAnchor!==undefined)return JSON.stringify(["registration-card",sourceInstance??row.source,row.registrationAnchor]);
  return normalizeName(row.nickname)+":"+JSON.stringify([row.damage,row.completed,row.total,row.points,row.role,row.rank]);
 }

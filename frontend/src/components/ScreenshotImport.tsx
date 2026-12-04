@@ -1,3 +1,4 @@
+import {bearAttribution,bearOcrReconciliation,type BearOcrScope} from "../lib/bearCycle";
 import {t,translateLabel} from "../lib/i18n";
 import {displayError,displayOcrWarning} from "../lib/i18n/errors";
 import {useActionDialog} from "../lib/action-dialog";
@@ -85,7 +86,7 @@ function OriginalScreenshot({file,label=t("Original screenshot")}:{file:File;lab
   </>}</details>;
 }
 
-export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPendingChange,eventType,sessionKey,players,onImport}:{groupId:string;eventId:string;sessionId:string;disabled:boolean;onBusy:(busy:boolean)=>void;onPendingChange?:(key:string,pending:boolean)=>void;eventType:string;sessionKey:string;players:Player[];onImport:(rows:ReviewRow[],info?:FoundryImportInfo)=>Promise<void>}) {
+export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPendingChange,eventType,sessionKey,players,bearScope,onImport}:{groupId:string;eventId:string;sessionId:string;disabled:boolean;onBusy:(busy:boolean)=>void;onPendingChange?:(key:string,pending:boolean)=>void;eventType:string;sessionKey:string;players:Player[];bearScope?:BearOcrScope;onImport:(rows:ReviewRow[],info?:FoundryImportInfo)=>Promise<void>}) {
   const [config,setConfig]=useState<{configured:boolean;max_image_bytes:number}|null>(null);
   const [error,setError]=useState("");
   const [items,setItems]=useState<Item[]>([]);
@@ -199,6 +200,7 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPe
   const foundryReport=eventType==="foundry_results"?foundryInfo.foundry_report:undefined;
   const hasReport=!!canyonSummary||foundryReportReady(foundryReport);
   const {summary,issues,suggested,ready,confirmedRows}=reviewImportState(reviewRows,eventType,hasReport);
+  const bearCounts=bearScope&&bearOcrReconciliation(reviewRows,bearScope);
   const conflict=summary.conflicts.size>0;
   const ordered=reviewRows.map((r,i)=>({r,i})).sort((a,b)=>{
     const priority=(r:ReviewRow)=>!r.include?5:summary.conflicts.has(r.fid)?0:reviewRowIssue(r,eventType)?1:r.match==="suggested"?2:r.match==="manual"?3:4;
@@ -261,6 +263,11 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPe
       {clash&&<small className="ocr-conflict-label">{t("Conflicting results — keep one or correct values")}</small>}
       {r.include&&issue&&<small className="ocr-conflict-label">{displayError(issue)}</small>}
       <OcrPlayerPicker row={r} players={players} onChoose={fid=>editRow(i,{fid,match:fid?"manual":"unknown",remembered:false})}/>
+      {bearScope&&r.include&&!issue&&!clash&&r.match!=="suggested"&&<small className="manual-help">{t(({
+         primary:"Counts toward primary activity",
+         outside:"Trap evidence only · outside primary activity",
+         unresolved:"Primary membership not verified"
+       } as const)[bearAttribution(r.fid,bearScope)])}</small>}
       {(foundryResults||championship)&&r.include&&(r.match==="unknown"||r.match==="suggested")&&r.avatarRegion&&avatarItems.length===1&&<AvatarMatchHint region={r.avatarRegion} image={avatarItems[0].prepared!} players={players} onChoose={fid=>editRow(i,{fid,match:"manual",remembered:false})}/>}
       {eventType==="bear_trap"&&<label className="ocr-card-field">{t("Damage")}<input aria-label={t("Damage for {player}",{player:r.nickname})} type="number" min={1} value={r.damage??""} onChange={e=>editRow(i,{damage:e.target.value?Number(e.target.value):undefined})}/></label>}
       {foundryReg&&<label className="ocr-card-field">{t("Role")}<select aria-label={t("Role for {player}",{player:r.nickname})} value={r.role??""} onChange={e=>editRow(i,{role:(e.target.value||undefined) as ReviewRow["role"]})}><option value="">{t("Confirm role")}</option><option value="main">{t("Main")}</option><option value="substitute">{t("Substitute")}</option></select></label>}
@@ -308,7 +315,15 @@ export function ScreenshotImport({groupId,eventId,sessionId,disabled,onBusy,onPe
           <div className="ocr-review-counts" role="status">
             <span>{t("{count} exact matches ready",{count:clean.filter(({r})=>!r.remembered).length})}</span>{clean.some(({r})=>r.remembered)&&<span>{t("{count} remembered matches ready",{count:clean.filter(({r})=>r.remembered).length})}</span>}<span>{t("{count} suggested",{count:suggested.length})}</span><span>{t("{count} need correction",{count:issues.length})}</span><span>{t("{count} excluded",{count:reviewRows.filter(r=>!r.include).length})}</span>
           </div>
-          <p className="manual-help">{t("{rows} distinct recognized rows · {players} matched unique players.",{rows:reviewRows.length,players:summary.rows.length})}</p>
+          {bearCounts?<div className="ocr-review-counts" role="status" aria-label={t("Bear screenshot reconciliation")}>
+            <span>{t("On screenshots: {count} recognized rows",{count:bearCounts.recognized})}</span>
+            <span>{t("Primary activity: {count} players",{count:bearCounts.primary})}</span>
+            <span>{t("Outside primary activity: {count} players",{count:bearCounts.outside})}</span>
+            {!!bearCounts.unresolved&&<span>{t("Membership uncertain: {count} matched players",{count:bearCounts.unresolved})}</span>}
+            {!!bearCounts.needsReview&&<span>{t("To review: {count} rows",{count:bearCounts.needsReview})}</span>}
+            {!!bearCounts.omitted&&<span>{t("Skipped: {count} rows",{count:bearCounts.omitted})}</span>}
+            {!!bearCounts.duplicates&&<span>{t("Overlaps: {count} duplicate rows",{count:bearCounts.duplicates})}</span>}
+          </div>:<p className="manual-help">{t("{rows} distinct recognized rows · {players} matched unique players.",{rows:reviewRows.length,players:summary.rows.length})}</p>}
           {canyonSummary&&<CanyonSummaryView summary={canyonSummary}/>}
           {foundryReport&&<FoundryReportView report={foundryReport}/>}
           {metadataIssues.length>0&&<div role="alert" className="notice notice--error">{metadataIssues.map(issue=><p key={issue}>{displayError(issue)}</p>)}</div>}

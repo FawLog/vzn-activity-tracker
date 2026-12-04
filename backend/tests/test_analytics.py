@@ -44,7 +44,7 @@ def test_published_analytics_scope_and_bear_cycles(authenticated_client,settings
     assert p["players"][0]["metrics"]["bear_trap"]["attendance"]["positive"]==1
     assert c.get(root+"/analytics?start=2025-01-01&end=2026-11-30").status_code==422
     assert c.get(f"/api/v1/groups/other/alliances/{aid}/analytics?start=2026-11-01&end=2026-11-30").status_code==404
-    event_editor.manage_event(settings.database_path,gid,eid,"reopen",True)
+    event_editor.manage_event(settings.database_path,gid,eid,"unpublish",True)
     assert event_editor.read(settings.database_path,gid,eid)["bear_cycle_complete"] is False
     assert c.get(url).json()["published_events"]==0
     assert publish_saved(c,f"/api/v1/groups/{gid}/events/{eid}",allow_downgrade=True).status_code==200

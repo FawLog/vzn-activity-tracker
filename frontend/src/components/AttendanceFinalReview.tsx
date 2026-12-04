@@ -1,3 +1,4 @@
+import {PublicationReadiness, focusPublicationTarget, type PublicationBlocker} from "./publication-readiness";
 import {useActionDialog} from "../lib/action-dialog";
 import {displayError,displayReview} from "../lib/i18n/errors";
 import {t,translateLabel} from "../lib/i18n";
@@ -8,7 +9,7 @@ import {useNavigationGuard} from "../lib/navigation-guard";
 import type {LegionPublication,ManualEvent,Player} from "../lib/types";
 import {legionCyclePreview,legionReview,legionRegistrationConflicts} from "../lib/foundryRegistration";
 
-export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,disabled:parentDisabled,hasUnsavedChanges,publicationError,onEditLegion,onPublish,reviewScope,onReviewDirty}:{event:ManualEvent;candidates:Player[];allianceId:string;occurredOn:string;disabled:boolean;hasUnsavedChanges?:boolean;publicationError?:string;onEditLegion:(id:string,stage:"registration"|"results",fid?:string)=>void;onPublish:(payload:LegionPublication)=>void;reviewScope:string;onReviewDirty:(dirty:boolean)=>void}){
+export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,disabled:parentDisabled,parentBlocker,hasUnsavedChanges,publicationError,onEditLegion,onPublish,reviewScope,onReviewDirty}:{event:ManualEvent;candidates:Player[];allianceId:string;occurredOn:string;disabled:boolean;parentBlocker?:PublicationBlocker;hasUnsavedChanges?:boolean;publicationError?:string;onEditLegion:(id:string,stage:"registration"|"results",fid?:string)=>void;onPublish:(payload:LegionPublication)=>void;reviewScope:string;onReviewDirty:(dirty:boolean)=>void}){
  const {confirmAction}=useActionDialog(reviewScope);
  const historical=event.historical_homes??{};
  const conflicts=new Set(event.historical_conflicts??[]);
@@ -59,13 +60,25 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
  const mode=modeChoice==="auto"?(fullReady?"complete":"partial"):modeChoice;
  const summary=legionCyclePreview(event.sessions,roster,exceptions,ineligible,allianceId,historical,mode==="complete"&&fullReady,[...conflicts]);
  const previewReady=mode==="complete"&&fullReady;
+ const firstLegionWithIncompleteEvidence=legions.find(l=>!l.registrationReady||!l.rankingReady);
+ const open=(id:string)=>()=>focusPublicationTarget(id);
+ const blocker:PublicationBlocker|undefined=parentBlocker??(
+  checkpoint.pending?{text:t("Restore or discard the saved publication review."),label:t("Open saved review"),action:open("legion-review-recovery")}:
+  duplicateAssignments.length?{text:t("A player is recorded in both legions."),label:t("Review conflicting players"),action:open("legion-duplicate-players")}:
+  registrationConflicts.length?{text:t("Some battle results have no matching registration."),label:t("Review registration"),action:()=>onEditLegion(registrationConflicts[0].sessionId,"registration",registrationConflicts[0].fid)}:
+  mode==="complete"&&!evidenceReady?
+   {text:t("Complete registration and results for both legions."),label:t("Review legion evidence"),action:firstLegionWithIncompleteEvidence?.session?()=>onEditLegion(firstLegionWithIncompleteEvidence.session!.id,firstLegionWithIncompleteEvidence.registrationReady?"results":"registration"):open("manual-session-section")}:
+  mode==="complete"&&!fullReady?{text:t("Check the event roster and exceptions before publishing."),label:t("Review event roster"),action:open("legion-roster-review")}:
+  mode==="partial"&&!partialReady?{text:t("Record battle results before publishing."),label:t("Review legion evidence"),action:open("manual-session-section")}:
+  undefined
+ );
  const publish=()=>{if(disabled||(mode==="complete"?!fullReady:!partialReady))return;onPublish({mode,...(mode==="complete"?{automatic:true}:{}),...(previouslyComplete&&mode==="partial"?{allow_downgrade:true}:{}),revisions:Object.fromEntries(event.sessions.map(s=>[s.id,s.revision])),...(mode==="complete"?{roster,excused:exceptions,no_duty:ineligible,empty_rankings:legions.filter(l=>l.session&&l.canAttestEmpty&&emptyConfirmed(l.session.id)).map(l=>l.session!.id)}:{})})};
  const rosterRows=candidates.filter(p=>(allowed(p.fid)||eligible.has(p.fid))&&(query.trim()?((p.nickname??"")+" "+p.fid).toLowerCase().includes(query.toLowerCase()):eligible.has(p.fid))).sort((a,b)=>(a.nickname??a.fid).localeCompare(b.nickname??b.fid));
  return <section className="manual-review legion-publication" aria-label={t("Battle publication")}>
-   <ReviewRecoveryNotice pending={!!checkpoint.pending} stale={checkpoint.stale} warning={checkpoint.warning} disabled={parentDisabled} dirty={dirty} onRestore={()=>{const v=checkpoint.restore();if(v)applyChoices({...v,emptyRankings:checkpoint.stale?{}:v.emptyRankings})}} onDiscard={()=>{checkpoint.discard()}} onReset={resetChoices}/>
+   <div id="legion-review-recovery" tabIndex={-1}><ReviewRecoveryNotice pending={!!checkpoint.pending} stale={checkpoint.stale} warning={checkpoint.warning} disabled={parentDisabled} dirty={dirty} onRestore={()=>{const v=checkpoint.restore();if(v)applyChoices({...v,emptyRankings:checkpoint.stale?{}:v.emptyRankings})}} onDiscard={()=>{checkpoint.discard()}} onReset={resetChoices}/></div>
    <h3>{t("Review & publish")}</h3>
    <p>{t("Check both legions and the event-date roster ({date}). A proposed current roster is not historical proof.",{date:occurredOn})}</p>
-   {duplicateAssignments.length>0&&<p role="alert">{t("Players recorded in both legions: {players}. Correct registration and results before publishing.",{players:duplicateAssignments.map(name).join(", ")})}</p>}
+   {duplicateAssignments.length>0&&<p id="legion-duplicate-players" tabIndex={-1} role="alert">{t("Players recorded in both legions: {players}. Correct registration and results before publishing.",{players:duplicateAssignments.map(name).join(", ")})}</p>}
    {registrationConflicts.length>0&&<div className="notice notice--error" role="alert" aria-label={t("Battle registration conflicts")}><p>{t("Publication blocked: verify these players against the original registration screenshots, then correct the registration or battle results.")}</p>{registrationConflicts.map(issue=><p key={issue.sessionId+":"+issue.fid}>{issue.nickname} (FID {issue.fid}) · {t(issue.sessionKey==="legion_1"?"Legion 1":"Legion 2")} <button type="button" className="button button--quiet" disabled={disabled} onClick={()=>onEditLegion(issue.sessionId,"registration",issue.fid)}>{t("Review registration")}</button></p>)}</div>}
    <div className="legion-evidence-list" role="group" aria-label={t("Legion evidence")}>{legions.map(l=><div className="legion-evidence-row" key={l.key}>
      <div className="legion-evidence-title"><strong>{l.label}</strong><small>{t("{count} positive scores",{count:l.present})}</small></div>
@@ -85,7 +98,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
    <div className="bear-cycle-summary" role="status">{[[summary.registered.length,"Recorded unique registered"],[summary.present.length,"Recorded unique attendees"],[previewReady?summary.noShows.length:"—","Legion no-shows"],[previewReady?summary.notRegistered.length:"—","Not registered"],[previewReady?exceptions.length:"—","Excused"],[previewReady?ineligible.length:"—","No duty"]].map(([value,label])=><div className="bear-cycle-stat" key={label}><strong>{value}</strong><small>{translateLabel(String(label))}</small></div>)}</div>
    {previewReady?<><p>{t("Registration and attendance are unique per event across both legions. Each player can be assigned to only one legion.")}</p><details><summary>{t("Legion no-shows ({count})",{count:summary.noShows.length})}</summary><p>{summary.noShows.map(r=>name(r.fid)+" · "+translateLabel(r.session_key.replace("_"," "))).join(", ")||t("None")}</p></details><details><summary>{t("Not registered ({count})",{count:summary.notRegistered.length})}</summary><p>{summary.notRegistered.map(name).join(", ")||t("None")}</p></details></>:<p>{t("Missing registrations and attendance are not classified as new absences until the full evidence and roster are confirmed.")}</p>}
    {mode==="complete"&&<>
-    <details><summary>{t("Roster & exceptions ({count})",{count:roster.length})}</summary>
+    <details id="legion-roster-review"><summary>{t("Roster & exceptions ({count})",{count:roster.length})}</summary>
      <p>{t("Review the actual event-date primary roster. Known non-primary and conflicting historical membership cannot be included.")}</p>
      <label>{t("Find roster player")}<input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Nickname or FID")}/></label>
      <div className="table-wrap"><table><thead><tr><th>{t("Player")}</th><th>{t("Event roster")}</th><th>{t("Excused")}</th><th>{t("No duty")}</th></tr></thead><tbody>{rosterRows.map(p=><tr key={p.fid}><td>{name(p.fid)}<small className="table-subline">{historical[p.fid]===allianceId?t("Historical primary"):t("Review eligibility")}</small></td>
@@ -103,6 +116,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
    {hasUnsavedChanges&&<p role="status">{t("Save the current draft before publishing.")}</p>}
    {publicationError&&<div className="notice notice--error" role="alert">{displayError(publicationError)}</div>}
    <p>{t(mode==="complete"?"Confirming publishes both full lists and rankings and attests the reviewed event-date roster. Missing or zero points for selected players establish no-shows; no zero score is fabricated.":"Publish only the recorded evidence. Use complete publication when both legions and the historical roster are ready.")}</p>
-   <button type="button" className="button button--primary" disabled={disabled||(mode==="complete"?!fullReady:!partialReady)} onClick={async()=>{if(await confirmAction({title:t("Publish event?"),message:t(mode==="complete"?"Unmarked players in the event roster count as absent. Explicit exceptions are preserved.":"Publish the recorded results only. Missing attendance will remain unknown."),confirmLabel:t("Confirm & publish")}))publish();}}>{mode==="complete"?t("Publish event"):t("Publish recorded results")}</button>
+   <PublicationReadiness blocker={blocker}/>
+   <button type="button" className="button button--primary" disabled={disabled||(mode==="complete"?!fullReady:!partialReady)} onClick={async()=>{if(await confirmAction({title:t("Publish event?"),message:mode==="complete"?t("Publish {present} attendees, {absent} legion no-shows, {notRegistered} not registered, and {excused} excused?",{present:summary.present.length,absent:summary.noShows.length,notRegistered:summary.notRegistered.length,excused:exceptions.length}):t("Publish the recorded results only. Missing attendance will remain unknown."),confirmLabel:t("Confirm & publish")}))publish();}}>{mode==="complete"?t("Publish event"):t("Publish recorded results")}</button>
  </section>;
 }

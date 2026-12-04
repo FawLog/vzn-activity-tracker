@@ -68,7 +68,7 @@ class GroupLoginRequest(BaseModel):
 
 class EventManagement(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["delete","reopen","date","delete_session"]
+    action: Literal["delete","reopen","date","delete_session","correct","discard_correction","unpublish"]
     confirmed: bool
     occurred_on: date | None = None
     session_id: str | None = None
@@ -1008,12 +1008,12 @@ def create_api_router(settings: Settings) -> APIRouter:
     async def manage_event(request: Request, group_id: str, event_id: str, payload: EventManagement):
         require_csrf(request, require_operator(request,settings,group_id))
         try:
-            event_editor.manage_event(settings.database_path, group_id, event_id, payload.action, payload.confirmed, payload.occurred_on, payload.session_id)
+            result = event_editor.manage_event(settings.database_path, group_id, event_id, payload.action, payload.confirmed, payload.occurred_on, payload.session_id)
         except LookupError as error:
             raise _not_found(str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
-        return {"status":"ok"}
+        return {"status":"ok",**(result or {})}
 
     @router.get("/groups/{group_id}/events/{event_id}/editor")
     async def get_event_editor(request: Request, group_id: str, event_id: str):

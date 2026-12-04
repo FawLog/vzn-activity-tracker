@@ -18,8 +18,8 @@ def copy_migrations(tmp_path: Path) -> Path:
 def test_migrations_are_idempotent(tmp_path: Path) -> None:
     database_path = str(tmp_path / "idempotent.sqlite3")
 
-    assert database.migrate(database_path) == 34
-    assert database.migrate(database_path) == 34
+    assert database.migrate(database_path) == 35
+    assert database.migrate(database_path) == 35
 
 
 def test_modified_applied_migration_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -40,7 +40,7 @@ def test_modified_applied_migration_is_rejected(tmp_path: Path, monkeypatch: pyt
 
 def test_migration_versions_must_be_contiguous(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     migration_directory = copy_migrations(tmp_path)
-    (migration_directory / "0036_gap.sql").write_text("SELECT 1;\n", encoding="utf-8")
+    (migration_directory / f"{max(int(p.name.split('_', 1)[0]) for p in migration_directory.glob('*.sql')) + 2:04d}_gap.sql").write_text("SELECT 1;\n", encoding="utf-8")
     monkeypatch.setattr(database, "MIGRATIONS_DIR", migration_directory)
 
     with pytest.raises(RuntimeError, match="unique, contiguous"):
@@ -85,8 +85,9 @@ def test_applied_migration_file_cannot_disappear(
     (migration_directory / "0032_player_dossier_boards.sql").unlink()
     (migration_directory / "0033_player_game_refresh.sql").unlink()
     (migration_directory / "0034_group_member_access.sql").unlink()
+    (migration_directory / "0035_event_correction_drafts.sql").unlink()
 
-    with pytest.raises(RuntimeError, match="files are missing: 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0014, 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034"):
+    with pytest.raises(RuntimeError, match="files are missing: 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0014, 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035"):
         database.migrate(database_path)
 
 
@@ -95,7 +96,7 @@ def test_v2_database_data_is_preserved_by_multi_alliance_migration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     migration_directory = copy_migrations(tmp_path)
-    for migration in [*migration_directory.glob("000[3456789]_*.sql"), *migration_directory.glob("0010_*.sql"), *migration_directory.glob("0011_*.sql"), *migration_directory.glob("0012_*.sql"), *migration_directory.glob("0013_*.sql"), *migration_directory.glob("0014_*.sql"), *migration_directory.glob("0015_*.sql"), *migration_directory.glob("0016_*.sql"), *migration_directory.glob("0017_*.sql"), *migration_directory.glob("0018_*.sql"), *migration_directory.glob("0019_*.sql"), *migration_directory.glob("0020_*.sql"), *migration_directory.glob("0021_*.sql"), *migration_directory.glob("0022_*.sql"), *migration_directory.glob("0023_*.sql"), *migration_directory.glob("0024_*.sql"), *migration_directory.glob("0025_*.sql"), *migration_directory.glob("0026_*.sql"), *migration_directory.glob("0027_*.sql"), *migration_directory.glob("0028_*.sql"), *migration_directory.glob("0029_*.sql"), *migration_directory.glob("0030_*.sql"), *migration_directory.glob("0031_*.sql"), *migration_directory.glob("0032_*.sql"), *migration_directory.glob("0033_*.sql"), *migration_directory.glob("0034_*.sql")]:
+    for migration in [*migration_directory.glob("000[3456789]_*.sql"), *migration_directory.glob("0010_*.sql"), *migration_directory.glob("0011_*.sql"), *migration_directory.glob("0012_*.sql"), *migration_directory.glob("0013_*.sql"), *migration_directory.glob("0014_*.sql"), *migration_directory.glob("0015_*.sql"), *migration_directory.glob("0016_*.sql"), *migration_directory.glob("0017_*.sql"), *migration_directory.glob("0018_*.sql"), *migration_directory.glob("0019_*.sql"), *migration_directory.glob("0020_*.sql"), *migration_directory.glob("0021_*.sql"), *migration_directory.glob("0022_*.sql"), *migration_directory.glob("0023_*.sql"), *migration_directory.glob("0024_*.sql"), *migration_directory.glob("0025_*.sql"), *migration_directory.glob("0026_*.sql"), *migration_directory.glob("0027_*.sql"), *migration_directory.glob("0028_*.sql"), *migration_directory.glob("0029_*.sql"), *migration_directory.glob("0030_*.sql"), *migration_directory.glob("0031_*.sql"), *migration_directory.glob("0032_*.sql"), *migration_directory.glob("0033_*.sql"), *migration_directory.glob("0034_*.sql"), *migration_directory.glob("0035_*.sql")]:
         migration.unlink()
     monkeypatch.setattr(database, "MIGRATIONS_DIR", migration_directory)
     database_path = str(tmp_path / "legacy.sqlite3")
@@ -108,7 +109,7 @@ def test_v2_database_data_is_preserved_by_multi_alliance_migration(
                           VALUES ('legacy-event', 'legacy-fid', 'unknown', 'main', 0)""")
         legacy.execute("INSERT INTO audit_log(action, entity_type, entity_id, actor) VALUES ('created', 'event', 'legacy-event', 'admin')")
     monkeypatch.setattr(database, "MIGRATIONS_DIR", Path(__file__).resolve().parents[1] / "migrations")
-    assert database.migrate(database_path) == 34
+    assert database.migrate(database_path) == 35
     with sqlite3.connect(database_path) as migrated:
         assert migrated.execute("SELECT nickname FROM players WHERE fid = 'legacy-fid'").fetchone()[0] == "Legacy Player"
         assert migrated.execute("SELECT alliance_id FROM events WHERE id = 'legacy-event'").fetchone()[0] is None
@@ -153,6 +154,7 @@ def test_avatar_hostname_migration_is_exact_and_idempotent(
     (migration_directory / "0032_player_dossier_boards.sql").unlink()
     (migration_directory / "0033_player_game_refresh.sql").unlink()
     (migration_directory / "0034_group_member_access.sql").unlink()
+    (migration_directory / "0035_event_correction_drafts.sql").unlink()
     assert database.migrate(database_path) == 6
 
     obsolete = "https://gof-format-avatar.akamaized.net/avatar.png?size=64"
@@ -168,8 +170,8 @@ def test_avatar_hostname_migration_is_exact_and_idempotent(
         connection.commit()
 
     monkeypatch.setattr(database, "MIGRATIONS_DIR", Path(__file__).resolve().parents[1] / "migrations")
-    assert database.migrate(database_path) == 34
-    assert database.migrate(database_path) == 34
+    assert database.migrate(database_path) == 35
+    assert database.migrate(database_path) == 35
     with sqlite3.connect(database_path) as connection:
         urls = [row[0] for row in connection.execute(
             "SELECT avatar_url FROM player_whiteoutstats_profiles ORDER BY player_fid"
@@ -193,6 +195,7 @@ def test_foundry_migration_preserves_existing_cycle_links(tmp_path,monkeypatch):
     (migration_directory / "0032_player_dossier_boards.sql").unlink()
     (migration_directory / "0033_player_game_refresh.sql").unlink()
     (migration_directory / "0034_group_member_access.sql").unlink()
+    (migration_directory / "0035_event_correction_drafts.sql").unlink()
     monkeypatch.setattr(database,"MIGRATIONS_DIR",migration_directory)
     path=str(tmp_path/"cycle-migration.sqlite3")
     assert database.migrate(path)==20
@@ -203,7 +206,7 @@ def test_foundry_migration_preserves_existing_cycle_links(tmp_path,monkeypatch):
         db.execute("""INSERT INTO calendar_occurrences(id,group_id,cycle_id,event_type,scope,state_id,starts_at,precision,confidence,phase)
             VALUES ('old-phase','old-group','old-cycle','svs_preparation','state','1001','2026-01-01','date','confirmed','Preparation')""")
     monkeypatch.setattr(database,"MIGRATIONS_DIR",Path(__file__).resolve().parents[1]/"migrations")
-    assert database.migrate(path)== 34
+    assert database.migrate(path)== 35
     with database.connection(path) as db:
         assert db.execute("SELECT cycle_id FROM calendar_occurrences WHERE id='old-phase'").fetchone()[0]=="old-cycle"
         assert db.execute("SELECT kind FROM calendar_cycles WHERE id='old-cycle'").fetchone()[0]=="svs"
@@ -222,13 +225,14 @@ def test_member_access_migration_preserves_legacy_admin_and_anonymous_sessions(t
     (migration_directory / "0032_player_dossier_boards.sql").unlink()
     (migration_directory / "0033_player_game_refresh.sql").unlink()
     (migration_directory / "0034_group_member_access.sql").unlink()
+    (migration_directory / "0035_event_correction_drafts.sql").unlink()
     monkeypatch.setattr(database,"MIGRATIONS_DIR",migration_directory)
     path=str(tmp_path/"member-migration.sqlite3")
     assert database.migrate(path)==24
     with database.transaction(path) as db:
         db.executemany("INSERT INTO admin_sessions(token_hash,csrf_token,is_authenticated,created_at,updated_at,expires_at) VALUES (?,?,?,1,1,9999999999)",[("admin","a",1),("anonymous","b",0)])
     monkeypatch.setattr(database,"MIGRATIONS_DIR",Path(__file__).resolve().parents[1]/"migrations")
-    assert database.migrate(path)== 34
+    assert database.migrate(path)== 35
     with database.connection(path) as db:
         assert [tuple(row) for row in db.execute("SELECT token_hash,is_authenticated,member_group_id,member_generation FROM admin_sessions ORDER BY token_hash")]==[("admin",1,None,None),("anonymous",0,None,None)]
         assert db.execute("SELECT COUNT(*) FROM member_access").fetchone()[0]==0
@@ -243,6 +247,7 @@ def test_officer_migration_preserves_v27_owner_member_and_anonymous(tmp_path,mon
     (migration_directory / "0032_player_dossier_boards.sql").unlink()
     (migration_directory / "0033_player_game_refresh.sql").unlink()
     (migration_directory / "0034_group_member_access.sql").unlink()
+    (migration_directory / "0035_event_correction_drafts.sql").unlink()
     monkeypatch.setattr(database,"MIGRATIONS_DIR",migration_directory)
     path=str(tmp_path/"officer-upgrade.sqlite3")
     assert database.migrate(path)==27
@@ -252,8 +257,8 @@ def test_officer_migration_preserves_v27_owner_member_and_anonymous(tmp_path,mon
         db.execute("INSERT INTO admin_sessions(token_hash,csrf_token,is_authenticated,created_at,updated_at,expires_at) VALUES ('owner','a',1,1,1,9999999999),('anon','b',0,1,1,9999999999)")
         db.execute("INSERT INTO admin_sessions(token_hash,csrf_token,is_authenticated,created_at,updated_at,expires_at,member_group_id,member_generation) VALUES ('member','c',0,1,1,9999999999,'g','generation')")
     monkeypatch.setattr(database,"MIGRATIONS_DIR",Path(__file__).resolve().parents[1]/"migrations")
-    assert database.migrate(path)==34
-    assert database.migrate(path)==34
+    assert database.migrate(path)== 35
+    assert database.migrate(path)== 35
     with database.connection(path) as db:
         assert [tuple(r) for r in db.execute("SELECT token_hash,is_authenticated,member_group_id,account_id FROM admin_sessions ORDER BY token_hash")]==[("anon",0,None,None),("member",0,"g",None),("owner",1,None,None)]
         assert [tuple(row) for row in db.execute("SELECT group_id,password_hash,generation FROM member_access")]==[("g","hash","generation")]
@@ -268,6 +273,7 @@ def test_v29_upgrade_requeues_uncached_player_details_without_disturbing_good_sn
     (migration_directory / "0032_player_dossier_boards.sql").unlink()
     (migration_directory / "0033_player_game_refresh.sql").unlink()
     (migration_directory / "0034_group_member_access.sql").unlink()
+    (migration_directory / "0035_event_correction_drafts.sql").unlink()
     monkeypatch.setattr(database, "MIGRATIONS_DIR", migration_directory)
     path = str(tmp_path / "player-details-upgrade.sqlite3")
     assert database.migrate(path) == 29
@@ -297,6 +303,7 @@ def test_v30_gear_refresh_requeues_only_visible_legacy_items(tmp_path, monkeypat
     (migration_directory / "0032_player_dossier_boards.sql").unlink()
     (migration_directory / "0033_player_game_refresh.sql").unlink()
     (migration_directory / "0034_group_member_access.sql").unlink()
+    (migration_directory / "0035_event_correction_drafts.sql").unlink()
     monkeypatch.setattr(database, "MIGRATIONS_DIR", migration_directory)
     path = str(tmp_path / "gear-visual-upgrade.sqlite3")
     assert database.migrate(path) == 30
@@ -330,6 +337,7 @@ def test_v31_dossier_requeues_legacy_snapshots_but_keeps_pending_backoff(tmp_pat
     (legacy / "0032_player_dossier_boards.sql").unlink()
     (legacy / "0033_player_game_refresh.sql").unlink()
     (legacy / "0034_group_member_access.sql").unlink()
+    (legacy / "0035_event_correction_drafts.sql").unlink()
     monkeypatch.setattr(database, "MIGRATIONS_DIR", legacy)
     path = str(tmp_path / "v31-dossier.sqlite3")
     assert database.migrate(path) == 31
@@ -341,8 +349,8 @@ def test_v31_dossier_requeues_legacy_snapshots_but_keeps_pending_backoff(tmp_pat
         db.executemany("INSERT INTO player_game_details VALUES (?,?,?,?,?)",
                        [("1",observed,old,attempt,0),("2",observed,old,attempt,1)])
     monkeypatch.setattr(database, "MIGRATIONS_DIR", Path(__file__).resolve().parents[1] / "migrations")
-    assert database.migrate(path) == 34
-    assert database.migrate(path) == 34
+    assert database.migrate(path) == 35
+    assert database.migrate(path) == 35
     with database.connection(path) as db:
         assert [tuple(row) for row in db.execute(
             "SELECT player_fid,details_json,next_attempt_at,pending_retry FROM player_game_details ORDER BY player_fid"
@@ -354,6 +362,7 @@ def test_v32_manual_refresh_preserves_existing_snapshot_and_schedule(tmp_path, m
     legacy = copy_migrations(tmp_path)
     (legacy / "0033_player_game_refresh.sql").unlink()
     (legacy / "0034_group_member_access.sql").unlink()
+    (legacy / "0035_event_correction_drafts.sql").unlink()
     monkeypatch.setattr(database, "MIGRATIONS_DIR", legacy)
     path = str(tmp_path / "v32-refresh.sqlite3")
     assert database.migrate(path) == 32
@@ -361,8 +370,8 @@ def test_v32_manual_refresh_preserves_existing_snapshot_and_schedule(tmp_path, m
         db.execute("INSERT INTO players(fid,nickname) VALUES ('101','Scout')")
         db.execute("INSERT INTO player_game_details VALUES ('101','observed','{}','scheduled',1)")
     monkeypatch.setattr(database, "MIGRATIONS_DIR", Path(__file__).resolve().parents[1] / "migrations")
-    assert database.migrate(path) == 34
-    assert database.migrate(path) == 34
+    assert database.migrate(path) == 35
+    assert database.migrate(path) == 35
     with database.connection(path) as db:
         assert tuple(db.execute("SELECT * FROM player_game_details").fetchone()) == (
             "101", "observed", "{}", "scheduled", 1, None, None, None,

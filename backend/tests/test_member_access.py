@@ -128,7 +128,7 @@ def test_member_bear_projection_keeps_raw_host_evidence_admin_only(authenticated
     assert member.get(root+f"/alliances/{host}/analytics?start=2026-11-01&end=2026-11-30").status_code==422
     assert {r["fid"] for r in member.get(eroot+"/editor").json()["sessions"][0]["rows"]}=={"primary-visitor"}
     assert len(admin.get(eroot+"/editor").json()["sessions"][0]["rows"])==4
-    assert admin.post(eroot+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
+    assert admin.post(eroot+"/manage",json={"action":"unpublish","confirmed":True}).status_code==200
     revision=admin.get(eroot+"/editor").json()["sessions"][0]["revision"]
     # Partial Bear review resolves a participant home without claiming full attendance.
     assert revision>0

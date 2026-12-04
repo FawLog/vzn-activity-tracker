@@ -80,7 +80,7 @@ def test_event_management_lifecycle(authenticated_client):
     assert client.put(root+"/sessions/"+sid,json={"revision":session["revision"],"rows":[{"fid":"p1","nickname":"Player","registration":"registered"}]}).status_code==200
     assert client.post(root+"/manage",json={"action":"date","confirmed":True,"occurred_on":"2026-11-27"}).status_code==409
     assert publish_saved(client,root).status_code==200
-    assert client.post(root+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
+    assert client.post(root+"/manage",json={"action":"unpublish","confirmed":True}).status_code==200
     assert client.get(root).json()["status"]=="draft"
     assert client.get(root+"/editor").json()["sessions"][0]["rows"][0]["fid"]=="p1"
     assert client.post(root+"/manage",json={"action":"delete","confirmed":True},headers={"X-CSRF-Token":"invalid"}).status_code==403
@@ -164,7 +164,7 @@ def test_finalize_complete_attendance(authenticated_client, settings, kind):
         assert data["events"][0]["metrics"]["no_shows"]==1
     personal=report(settings.database_path,gid,None,date(2026,11,25),date(2026,11,25),"absent")
     assert personal["players"][0]["history"][0]["cycle_attendance"]=="negative"
-    assert c.post(root+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
+    assert c.post(root+"/manage",json={"action":"unpublish","confirmed":True}).status_code==200
     reopened=c.get(root+"/editor").json()
     assert len(reopened["completion"])==len(expected)
     assert report(settings.database_path,gid,aid,date(2026,11,25),date(2026,11,25))["published_events"]==0
@@ -173,7 +173,7 @@ def test_finalize_complete_attendance(authenticated_client, settings, kind):
     response=complete_cycle(c,root,review)
     assert response.status_code==200,response.text
     assert next(r for r in response.json()["completion"] if r["fid"]=="absent")["outcome"]=="excused"
-    assert c.post(root+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
+    assert c.post(root+"/manage",json={"action":"unpublish","confirmed":True}).status_code==200
     assert publish_saved(c,root).status_code==409
     assert publish_saved(c,root,allow_downgrade=True,homes=review.get("home_alliances") if kind=="bear_trap" else None).status_code==200
     completion=c.get(root+"/editor").json()["completion"]
@@ -319,7 +319,7 @@ def test_complete_ranking_missing_and_zero_are_no_show(authenticated_client,sett
     partial=report(settings.database_path,gid,aid,date(2026,11,28),date(2026,11,28))
     missing=next(p for p in partial["players"] if p["fid"]=="missing")
     assert missing["metrics"][kind]["reliability"]["unknown"]==1
-    assert c.post(root+"/manage",json={"action":"reopen","confirmed":True}).status_code==200
+    assert c.post(root+"/manage",json={"action":"unpublish","confirmed":True}).status_code==200
     state=c.get(root+"/editor").json()
     first=next(s for s in state["sessions"] if s["id"]==ids[0])
     payload={k:first[k] for k in ("revision","rows","registration_complete","foundry_details")}

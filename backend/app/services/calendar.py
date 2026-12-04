@@ -499,7 +499,7 @@ def update_locked(db,group_id,occurrence_id,payload):
         require_open_cycle_for_grouping(db,group_id,"bear_trap",row["entry_cycle_date"],row["alliance_id"])
         if db.execute("""SELECT 1 FROM event_sessions s JOIN events e ON e.id=s.event_id
             JOIN alliances a ON a.id=e.alliance_id
-            WHERE a.group_id=? AND e.event_type='bear_trap'
+            WHERE e.correction_of IS NULL AND a.group_id=? AND e.event_type='bear_trap'
             AND ((e.occurred_on=? AND s.session_key=?) OR
                 (s.host_alliance_id=? AND substr(s.started_at,1,16)=?))""",
             (group_id,row["entry_cycle_date"],row["entry_session_key"],row["alliance_id"],row["starts_at"][:16])).fetchone():
@@ -691,14 +691,14 @@ def scoped_single(db,group_id,row,schedule):
             if not session or session["group_id"]!=group_id or session["event_type"]!=row["event_type"] or session["host_alliance_id"]!=row["alliance_id"] or session["occurred_on"]!=(row["entry_cycle_date"] or row["starts_at"][:10]) or row["entry_session_key"] and session["session_key"]!=row["entry_session_key"] or session["started_at"][:16]!=row["starts_at"][:16]:
                 raise ValueError("Existing session identity or time differs; review the linked record")
             if db.execute("""SELECT 1 FROM event_sessions s JOIN events e ON e.id=s.event_id
-                WHERE e.event_type=? AND s.host_alliance_id=? AND substr(s.started_at,1,16)=? AND s.id<>?""",
+                WHERE e.correction_of IS NULL AND e.event_type=? AND s.host_alliance_id=? AND substr(s.started_at,1,16)=? AND s.id<>?""",
                 (row["event_type"],row["alliance_id"],schedule.starts_at[:16],session["id"])).fetchone():
                 raise ValueError("Another actual session already uses this time")
             db.execute("UPDATE event_sessions SET started_at=?,revision=revision+1 WHERE id=?",(parse(schedule.starts_at).isoformat(),session["id"]))
             db.execute("UPDATE events SET updated_at=CURRENT_TIMESTAMP WHERE id=?",(link["event_id"],))
             db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('session_time_corrected','event',?,vzn_actor())",(link["event_id"],))
         elif not link and past_bear and db.execute("""SELECT 1 FROM event_sessions s JOIN events e ON e.id=s.event_id
-                WHERE e.event_type='bear_trap' AND s.host_alliance_id=? AND
+                WHERE e.correction_of IS NULL AND e.event_type='bear_trap' AND s.host_alliance_id=? AND
                 (substr(s.started_at,1,16)=? OR (e.occurred_on=? AND s.session_key=?) OR substr(s.started_at,1,16)=?)""",
                 (row["alliance_id"],row["starts_at"][:16],row["entry_cycle_date"],row["entry_session_key"],schedule.starts_at[:16])).fetchone():
             raise ValueError("An unlinked actual session exists; review the existing record before correcting its time")
@@ -1270,7 +1270,7 @@ def cycle_has_results(db,rows):
         if db.execute("SELECT 1 FROM calendar_event_links WHERE occurrence_id=?",(row["id"],)).fetchone():
             return True
         if row["event_type"] in {"foundry","canyon"} and row["phase"] in {"Battle","Legion 1","Legion 2"}:
-            if db.execute("SELECT 1 FROM events WHERE alliance_id=? AND event_type=? AND occurred_on=?",
+            if db.execute("SELECT 1 FROM events WHERE correction_of IS NULL AND alliance_id=? AND event_type=? AND occurred_on=?",
                 (row["alliance_id"],row["event_type"],row["entry_cycle_date"] or row["starts_at"][:10])).fetchone():
                 return True
     return False
@@ -1341,7 +1341,7 @@ def validate_shifted_cycles(db,group_id,proposed,ids,now):
         for r in rows:
             CalendarInput.model_validate({k:r[k] for k in CalendarInput.model_fields})
             if r["phase"] in {"Battle","Legion 1","Legion 2"} and r["event_type"] in {"canyon","foundry"}:
-                if db.execute("SELECT 1 FROM events WHERE alliance_id=? AND event_type=? AND occurred_on=?",
+                if db.execute("SELECT 1 FROM events WHERE correction_of IS NULL AND alliance_id=? AND event_type=? AND occurred_on=?",
                     (r["alliance_id"],r["event_type"],r["entry_cycle_date"] or r["starts_at"][:10])).fetchone():
                     raise ValueError("A result record already exists on the target battle date")
             if r["entry_session_key"]:
@@ -1554,7 +1554,7 @@ def session_candidates(db,row,event_id=None):
     sessions=db.execute("""SELECT s.id,s.event_id,s.session_key,s.started_at,s.host_alliance_id,e.status,e.occurred_on
         FROM event_sessions s JOIN events e ON e.id=s.event_id
         JOIN alliances a ON a.id=e.alliance_id JOIN alliances h ON h.id=s.host_alliance_id
-        WHERE a.group_id=? AND h.group_id=? AND h.state_id=? AND h.id=? AND e.event_type=?
+        WHERE e.correction_of IS NULL AND a.group_id=? AND h.group_id=? AND h.state_id=? AND h.id=? AND e.event_type=?
         AND substr(s.started_at,1,10)=? AND (? IS NULL OR e.id=?)
         AND (e.event_type='bear_trap' OR e.alliance_id=h.id)
         AND NOT EXISTS (SELECT 1 FROM calendar_event_links l WHERE l.session_id=s.id AND l.occurrence_id<>?)
@@ -1571,7 +1571,7 @@ def link_candidates(db,row):
         return []
     return [dict(r) for r in db.execute("""SELECT e.id,e.event_type,e.occurred_on,e.status,e.alliance_id
         FROM events e JOIN alliances a ON a.id=e.alliance_id
-        WHERE a.group_id=? AND a.state_id=? AND e.alliance_id=? AND e.event_type=? AND e.occurred_on=?
+        WHERE e.correction_of IS NULL AND a.group_id=? AND a.state_id=? AND e.alliance_id=? AND e.event_type=? AND e.occurred_on=?
         ORDER BY e.created_at,e.id LIMIT 101""",(row["group_id"],row["state_id"],row["alliance_id"],row["event_type"],row["starts_at"][:10])).fetchall()]
 
 
@@ -1610,7 +1610,7 @@ def set_event_link(path,group_id,occurrence_id,payload):
                 raise ValueError("Bear schedules require an explicit trap session")
             else:
                 event=db.execute("""SELECT e.id FROM events e JOIN alliances a ON a.id=e.alliance_id
-                    WHERE e.id=? AND a.group_id=? AND a.state_id=? AND e.alliance_id=? AND e.event_type=? AND e.occurred_on=?""",
+                    WHERE e.correction_of IS NULL AND e.id=? AND a.group_id=? AND a.state_id=? AND e.alliance_id=? AND e.event_type=? AND e.occurred_on=?""",
                     (payload.event_id,group_id,row["state_id"],row["alliance_id"],row["event_type"],row["starts_at"][:10])).fetchone()
                 if event is None:
                     raise ValueError("Event must match alliance, state, type and UTC start date")
@@ -1678,13 +1678,13 @@ def create_linked_draft(path,group_id,occurrence_id,payload):
                 raise ValueError("Bear cycle date must be within seven days of the trap")
             owner=resolve_alliance_scope(db,group_id).primary_alliance_id
             candidates=db.execute("""SELECT e.id,e.status FROM events e JOIN alliances a ON a.id=e.alliance_id
-                WHERE a.group_id=? AND e.event_type=? AND e.occurred_on=?""",(group_id,kind,cycle)).fetchall()
+                WHERE e.correction_of IS NULL AND a.group_id=? AND e.event_type=? AND e.occurred_on=?""",(group_id,kind,cycle)).fetchall()
         else:
             if payload.cycle_date is not None:
                 raise ValueError("Cycle date applies only to Bear")
             cycle=day
             owner=row["alliance_id"]
-            candidates=db.execute("SELECT id,status FROM events WHERE alliance_id=? AND event_type=? AND occurred_on=?",(owner,kind,cycle)).fetchall()
+            candidates=db.execute("SELECT id,status FROM events WHERE correction_of IS NULL AND alliance_id=? AND event_type=? AND occurred_on=?",(owner,kind,cycle)).fetchall()
         if payload.event_id:
             chosen=next((x for x in candidates if x["id"]==payload.event_id),None)
             if chosen is None or chosen["status"]!="draft":
@@ -1701,7 +1701,7 @@ def create_linked_draft(path,group_id,occurrence_id,payload):
             if db.execute("SELECT 1 FROM event_sessions WHERE event_id=? AND session_key=?",(eid,payload.session_key)).fetchone():
                 raise ValueError("Session identifier already exists; choose or link the existing session")
             if db.execute("""SELECT 1 FROM event_sessions s JOIN events e ON e.id=s.event_id
-                WHERE e.event_type=? AND s.host_alliance_id=? AND substr(s.started_at,1,16)=?""",
+                WHERE e.correction_of IS NULL AND e.event_type=? AND s.host_alliance_id=? AND substr(s.started_at,1,16)=?""",
                 (kind,row["alliance_id"],row["starts_at"][:16])).fetchone():
                 raise ValueError("A session already exists at this host and time; link it instead")
             sid=uuid.uuid4().hex
@@ -1730,7 +1730,7 @@ def draft_bear_cycles(path,group_id,occurrence_id,cycle_date):
         if abs((parse(row["starts_at"][:10])-parse(cycle_date.isoformat())).days)>7:
             raise ValueError("Bear cycle date must be within seven days of the trap")
         return {"items":[dict(r) for r in db.execute("""SELECT e.id,e.status,e.occurred_on FROM events e
-            JOIN alliances a ON a.id=e.alliance_id WHERE a.group_id=? AND e.event_type='bear_trap' AND e.occurred_on=?
+            JOIN alliances a ON a.id=e.alliance_id WHERE e.correction_of IS NULL AND a.group_id=? AND e.event_type='bear_trap' AND e.occurred_on=?
             ORDER BY e.id""",(group_id,cycle_date.isoformat())).fetchall()]}
 
 def review_status(db,group_id,occurrence_ids,*,published_only=False):
@@ -1834,11 +1834,11 @@ def start_entry_locked(db,group_id,occurrence_id,payload):
         if kind=="bear_trap":
             event_owner=resolve_alliance_scope(db,group_id).primary_alliance_id
             events=db.execute("""SELECT e.id,e.status,e.alliance_id FROM events e JOIN alliances a ON a.id=e.alliance_id
-                WHERE a.group_id=? AND e.event_type=? AND e.occurred_on=? ORDER BY e.id""",(group_id,kind,day)).fetchall()
+                WHERE e.correction_of IS NULL AND a.group_id=? AND e.event_type=? AND e.occurred_on=? ORDER BY e.id""",(group_id,kind,day)).fetchall()
             if any(e["alliance_id"]!=event_owner for e in events):
                 raise ValueError("Existing Bear cycle owner requires review")
         else:
-            events=db.execute("SELECT id,status FROM events WHERE alliance_id=? AND event_type=? AND occurred_on=? ORDER BY id",(owner,kind,day)).fetchall()
+            events=db.execute("SELECT id,status FROM events WHERE correction_of IS NULL AND alliance_id=? AND event_type=? AND occurred_on=? ORDER BY id",(owner,kind,day)).fetchall()
         if old:
             events=[e for e in events if e["id"]==old["event_id"]]
             if not events:
@@ -1867,7 +1867,7 @@ def start_entry_locked(db,group_id,occurrence_id,payload):
             if not sid and not key:
                 raise ValueError("Choose the legion explicitly before entering data")
             if not sid and db.execute("""SELECT 1 FROM event_sessions s JOIN events e ON e.id=s.event_id
-                WHERE e.event_type=? AND s.host_alliance_id=? AND substr(s.started_at,1,16)=?""",(kind,owner,row["starts_at"][:16])).fetchone():
+                WHERE e.correction_of IS NULL AND e.event_type=? AND s.host_alliance_id=? AND substr(s.started_at,1,16)=?""",(kind,owner,row["starts_at"][:16])).fetchone():
                 raise ValueError("A session already exists at this host and time; review it first")
         if eid and not session_kind and db.execute("SELECT 1 FROM calendar_event_links WHERE event_id=? AND occurrence_id<>?",(eid,occurrence_id)).fetchone():
             raise ValueError("Event already linked to another schedule; review existing links")
@@ -1913,14 +1913,14 @@ def occurrence_workspace_state(db,group_id,occurrence_id):
         members=db.execute("""SELECT c.*,a.tag FROM calendar_occurrences c JOIN alliances a ON a.id=c.alliance_id
             WHERE c.group_id=? AND c.event_type='bear_trap' AND c.entry_cycle_date=? ORDER BY c.starts_at,c.id""",(group_id,day)).fetchall()
         candidates=db.execute("""SELECT e.id,e.status,e.alliance_id FROM events e JOIN alliances a ON a.id=e.alliance_id
-            WHERE a.group_id=? AND e.event_type='bear_trap' AND e.occurred_on=?""",(group_id,day)).fetchall()
+            WHERE e.correction_of IS NULL AND a.group_id=? AND e.event_type='bear_trap' AND e.occurred_on=?""",(group_id,day)).fetchall()
         if any(e["alliance_id"]!=owner for e in candidates):
             raise ValueError("Existing Bear cycle owner requires review")
     else:
         day=row["starts_at"][:10]
         owner=row["alliance_id"]
         members=[db.execute("SELECT c.*,a.tag FROM calendar_occurrences c JOIN alliances a ON a.id=c.alliance_id WHERE c.id=?",(occurrence_id,)).fetchone()]
-        candidates=db.execute("SELECT id,status,alliance_id FROM events WHERE alliance_id=? AND event_type=? AND occurred_on=?",(owner,kind,day)).fetchall()
+        candidates=db.execute("SELECT id,status,alliance_id FROM events WHERE correction_of IS NULL AND alliance_id=? AND event_type=? AND occurred_on=?",(owner,kind,day)).fetchall()
     if len(candidates)>1:
         raise ValueError("Multiple matching events; review Event History before entering data")
     event=candidates[0] if candidates else None
@@ -2003,7 +2003,7 @@ def cycle_workspace_state(db,group_id,cycle_id):
     if any((r["event_type"],r["alliance_id"],r["state_id"],r["scope"])!=(kind,owner,first["state_id"],"alliance") for r in rows) or any((r["entry_cycle_date"] or r["starts_at"][:10])!=day for r in battles):
         raise ValueError("Cycle has inconsistent owner or battle dates")
     events=db.execute("""SELECT e.id,e.status FROM events e JOIN alliances a ON a.id=e.alliance_id
-        WHERE a.group_id=? AND e.alliance_id=? AND e.event_type=? AND e.occurred_on=?""",(group_id,owner,kind,day)).fetchall()
+        WHERE e.correction_of IS NULL AND a.group_id=? AND e.alliance_id=? AND e.event_type=? AND e.occurred_on=?""",(group_id,owner,kind,day)).fetchall()
     if len(events)>1:
         raise ValueError("Multiple matching event records; review Event History before entering data")
     event=events[0] if events else None
@@ -2105,7 +2105,7 @@ def require_open_cycle_for_grouping(db, group_id, kind, day, owner):
     if day is None:
         return
     if db.execute("""SELECT 1 FROM events e JOIN alliances a ON a.id=e.alliance_id
-        WHERE a.group_id=? AND e.event_type=? AND e.occurred_on=? AND e.status='published'
+        WHERE e.correction_of IS NULL AND a.group_id=? AND e.event_type=? AND e.occurred_on=? AND e.status='published'
         AND (?='bear_trap' OR e.alliance_id=?) AND
         (e.bear_cycle_complete=1 OR EXISTS(SELECT 1 FROM event_completion_reviews r WHERE r.event_id=e.id))""",
         (group_id,kind,day,kind,owner)).fetchone():

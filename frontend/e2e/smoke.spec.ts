@@ -334,10 +334,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await from.fill("2026-11-23");
   await to.fill("2026-11-30");
   await expect(editor).toHaveValue(/23\.11\.2026 - 30\.11\.2026/);
-  await expect(editor).toHaveValue(/Registered: 59\/101 \(58.4%\)\nAttended: 50\/59/);
+  await expect(editor).toHaveValue(/Registered: 59\/101 \(58.42%\)\nAttended: 50\/59/);
   await expect(editor).not.toHaveValue(/Assigned:/);
-  await expect(editor).toHaveValue(/Championship\nRegistered: 89\/104 \(85.6%\)\n\n/);
-  await expect(editor).not.toHaveValue(/Eligible:|excused|unresolved home|No-shows:|Conflicting assignments:|Unmatched attendance:/);
+  await expect(editor).toHaveValue(/Championship\nRegistered: 89\/102 \(87.25%\) \[2 excused\]\n\n/);
+  await expect(editor).not.toHaveValue(/Eligible:|unresolved home|No-shows:|Conflicting assignments:|Unmatched attendance:/);
   const dateGeometry=await reportDialog.locator('.activity-report-dates').evaluate(el=>{
     const grid=el.getBoundingClientRect(),[a,b]=Array.from(el.querySelectorAll('.activity-report-date-field')).map(input=>input.getBoundingClientRect());
     return {contained:[a,b].every(r=>r.left>=grid.left-1&&r.right<=grid.right+1),separate:a.right<=b.left+1&&Math.abs(a.top-b.top)<1};
@@ -2005,7 +2005,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(registrationImport).toBeHidden();
   await expect(publishRecorded).toBeDisabled();
   await expect(page.getByText("Publication blocked: import or clear pending screenshots in every evidence block.",{exact:true})).toBeVisible();
-  await page.getByRole("button",{name:"Legion 1 · Registration",exact:true}).click();
+  const readiness=battlePublication.getByLabel("Publication readiness",{exact:true});
+  await expect(readiness).toContainText("Import or clear pending screenshots before publishing.");
+  await readiness.getByRole("button",{name:"Review screenshots",exact:true}).click();
+  await expect(registrationImport).toBeVisible();
   await registrationImport.getByRole("button",{name:"Clear screenshots",exact:true}).click();
   await expect(publishRecorded).toBeDisabled();
   await page.unroute("**/api/v1/ocr/status");
@@ -2194,6 +2197,7 @@ test("member access renders read-only views and denies direct mutations", async 
     await page.getByLabel("Choose screenshots",{exact:true}).setInputFiles({name:"championship-fixture.png",mimeType:"image/png",buffer:fixtureRaster});
     await page.getByRole("button",{name:"Recognize screenshots",exact:true}).click();
     const unreadableCard=page.getByRole("article",{name:"OCR row Unreadable nickname",exact:true});
+    await expect(unreadableCard.getByRole("group",{name:"Compare player identities",exact:true})).toBeVisible();
     await expect(unreadableCard.getByLabel("Match Unreadable nickname",{exact:true})).toHaveValue("");
     await page.getByText("Show 1 exact matches",{exact:true}).click();
     await expect(page.getByLabel("Match "+nickname,{exact:true})).toHaveValue(fid);
@@ -2241,6 +2245,14 @@ test("member access renders read-only views and denies direct mutations", async 
     expect(registration(fid)).toBe("registered");
     expect(registration(extras[0][0])).toBe("excused");
     expect(registration(extras[1][0])).toBe("not_registered");
+    await page.getByRole("button",{name:"Correct published results",exact:true}).click();
+    await expect(page.getByText("Correction draft",{exact:true})).toBeVisible();
+    await expect(page.getByText("The published results stay visible until you publish this correction.",{exact:true})).toBeVisible();
+    expect((await (await page.request.get(root+"/events/"+publishedId)).json()).status).toBe("published");
+    await page.getByRole("button",{name:"Discard correction",exact:true}).click();
+    await page.getByRole("dialog",{name:"Discard correction?",exact:true}).getByRole("button",{name:"Discard correction",exact:true}).click();
+    await expect(page).toHaveURL("/events/"+publishedId);
+    await expect(page.getByRole("button",{name:"Correct published results",exact:true})).toBeVisible();
     // Membership controls are admin-only and never preselect a departure.
     await page.goto("/players/"+fid);
     await page.getByRole("tab",{name:"History",exact:true}).click();
@@ -2346,7 +2358,7 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(publishedRow.getByRole("cell",{name:"Registered",exact:true})).toBeVisible();
     await expect(viewer.locator(".published-results")).toHaveCSS("border-radius","16px");
     await expect(publishedRow.locator(".event-outcome--registered")).toHaveCSS("color","rgb(81, 214, 138)");
-    await expect(viewer.getByRole("button",{name:"Reopen event",exact:true})).toHaveCount(0);
+    await expect(viewer.getByRole("button",{name:"Correct published results",exact:true})).toHaveCount(0);
     await expect(viewer.getByRole("button",{name:"Delete event",exact:true})).toHaveCount(0);
     await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await viewer.screenshot({path:testInfo.outputPath("member-results.png"),fullPage:true});
@@ -2466,7 +2478,10 @@ test("draft autosave is revision checked, recoverable and never publishes",async
     await page.screenshot({path:testInfo.outputPath("autosave-conflict.png")});
     const actual=await (await page.request.get(eroot+"/editor")).json();
     expect(actual.sessions[0].rows[0].metrics.points).toBe(150);
-    await page.getByRole("button",{name:"Reload server draft",exact:true}).click();
+    const reloadServerDraft=page.getByRole("button",{name:"Reload server draft",exact:true});
+    await page.getByRole("status",{name:"Publication readiness"}).getByRole("button",{name:"Go to draft conflict",exact:true}).click();
+    await expect(reloadServerDraft).toBeFocused();
+    await reloadServerDraft.click();
     const dialog=page.getByRole("dialog",{name:"Reload server draft?",exact:true});
     await dialog.getByRole("button",{name:"Reload draft",exact:true}).click();
     await expect(points).toHaveValue("150");

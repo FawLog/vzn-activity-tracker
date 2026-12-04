@@ -8,6 +8,14 @@ from typing import Any
 
 from ..database import connection, transaction
 from ..schemas import AllianceCreate, AllianceUpdate, GroupCreate, GroupUpdate
+from ..security import normalize_group_login
+
+
+def _require_unique_active_name(database: sqlite3.Connection, name: str, exclude: str | None = None) -> None:
+    key = normalize_group_login(name)
+    if any(row["id"] != exclude and normalize_group_login(row["name"]) == key
+           for row in database.execute("SELECT id,name FROM alliance_groups WHERE status='active'")):
+        raise ValueError("Active groups must have unique names for password sign-in")
 
 
 def _group_row(database: sqlite3.Connection, group_id: str) -> sqlite3.Row | None:
@@ -59,6 +67,7 @@ def _create_group(
     if legacy_events and require_empty_groups and not payload.assign_legacy_events:
         raise ValueError("Confirm whether legacy events should be assigned before completing onboarding")
 
+    _require_unique_active_name(database, payload.name)
     group_id = uuid.uuid4().hex
     alliance_id = uuid.uuid4().hex
     database.execute(
@@ -187,6 +196,11 @@ def update_group(database_path: str, group_id: str, payload: GroupUpdate) -> dic
         if payload.status is not None:
             values["status"] = payload.status
         if values:
+            if values.get("status", existing["status"]) == "active" and ("name" in values or existing["status"] != "active"):
+                name = values.get("name", existing["name"])
+                if not name:
+                    raise ValueError("Group name cannot be blank")
+                _require_unique_active_name(database, name, group_id)
             if values.get("status") == "archived":
                 database.execute("DELETE FROM admin_sessions WHERE member_group_id=?",(group_id,))
                 database.execute("DELETE FROM admin_sessions WHERE account_id IN (SELECT id FROM officer_accounts WHERE group_id=?)",(group_id,))

@@ -67,3 +67,8 @@ def token_hash(token: str) -> str:
 
 def keyed_identifier(value: str, secret: str) -> str:
     return hmac.new(secret.encode("utf-8"), value.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def normalize_group_login(name: str) -> str:
+    """Group display names double as case-insensitive shared login names."""
+    return " ".join(name.split()).casefold()

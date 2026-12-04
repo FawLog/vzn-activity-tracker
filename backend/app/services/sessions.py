@@ -12,7 +12,7 @@ from fastapi import HTTPException, Request, Response, status
 from ..config import Settings
 from ..database import connection, transaction, audit_actor
 from .discord_auth import SESSION_PREFIX
-from ..security import hash_password, keyed_identifier, token_hash, verify_password
+from ..security import hash_password, keyed_identifier, normalize_group_login, token_hash, verify_password
 
 COOKIE_NAME = "vzn_session"
 MAX_ANONYMOUS_SESSIONS = 2048
@@ -269,15 +269,31 @@ def clear_login_failures(request: Request, settings: Settings) -> None:
         connection.execute("DELETE FROM login_attempts WHERE client_key = ?", (key,))
 
 
-def member_credentials(settings: Settings):
+def member_credentials(settings: Settings, group_name: str | None = None):
     with connection(settings.database_path) as db:
-        return db.execute("""SELECT m.group_id,m.password_hash,m.generation,g.name AS group_name FROM member_access m
-            JOIN alliance_groups g ON g.id=m.group_id WHERE m.singleton=1 AND g.status='active'""").fetchone()
+        rows = db.execute("""SELECT m.group_id,m.password_hash,m.generation,g.name AS group_name
+            FROM member_access m JOIN alliance_groups g ON g.id=m.group_id WHERE g.status='active'""").fetchall()
+    # Older clients omit the group name. Keep that shortcut only while there is
+    # a single configured group; never choose one arbitrarily once there are two.
+    if group_name is not None:
+        key = normalize_group_login(group_name)
+        rows = [row for row in rows if normalize_group_login(row["group_name"]) == key]
+    return rows[0] if len(rows) == 1 else None
 
 
-def member_access_status(settings: Settings) -> dict:
+def has_member_password_access(settings: Settings) -> bool:
     with connection(settings.database_path) as db:
-        row=db.execute("SELECT group_id FROM member_access WHERE singleton=1").fetchone()
+        return bool(db.execute("""SELECT 1 FROM member_access m JOIN alliance_groups g
+            ON g.id=m.group_id WHERE g.status='active' LIMIT 1""").fetchone())
+
+
+def member_access_status(settings: Settings, group_id: str | None = None) -> dict:
+    if group_id is None:
+        row = member_credentials(settings)
+    else:
+        with connection(settings.database_path) as db:
+            row = db.execute("""SELECT m.group_id FROM member_access m JOIN alliance_groups g ON g.id=m.group_id
+                WHERE m.group_id=? AND g.status='active'""", (group_id,)).fetchone()
     return {"enabled": row is not None, "group_id": row["group_id"] if row else None}
 
 
@@ -286,20 +302,33 @@ def configure_member_access(settings: Settings, group_id: str, password: str) ->
         raise ValueError("Choose a nonblank password different from the administrator password")
     hashed=hash_password(password)
     with transaction(settings.database_path) as db:
-        if not db.execute("SELECT 1 FROM alliance_groups WHERE id=? AND status='active'",(group_id,)).fetchone():
+        groups = db.execute("SELECT id,name FROM alliance_groups WHERE status='active'").fetchall()
+        group = next((row for row in groups if row["id"] == group_id), None)
+        if group is None:
             raise ValueError("Select an active group")
-        db.execute("DELETE FROM admin_sessions WHERE member_group_id IS NOT NULL")
-        db.execute("""INSERT INTO member_access(singleton,group_id,password_hash,generation) VALUES (1,?,?,?)
-            ON CONFLICT(singleton) DO UPDATE SET group_id=excluded.group_id,password_hash=excluded.password_hash,generation=excluded.generation""",(group_id,hashed,secrets.token_urlsafe(32)))
+        key = normalize_group_login(group["name"])
+        if any(row["id"] != group_id and normalize_group_login(row["name"]) == key for row in groups):
+            raise ValueError("Active groups must have unique names for password sign-in")
+        other_passwords = db.execute("SELECT password_hash FROM member_access WHERE group_id<>?", (group_id,))
+        if any(verify_password(password, row["password_hash"]) for row in other_passwords):
+            raise ValueError("Choose a different password for each group")
+        db.execute("""INSERT INTO member_access(group_id,password_hash,generation) VALUES (?,?,?)
+            ON CONFLICT(group_id) DO UPDATE SET password_hash=excluded.password_hash,generation=excluded.generation""",
+            (group_id,hashed,secrets.token_urlsafe(32)))
+        db.execute("DELETE FROM admin_sessions WHERE member_group_id=?", (group_id,))
         db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('member_access_updated','alliance_group',?,'admin')",(group_id,))
     return {"enabled":True,"group_id":group_id}
 
 
-def disable_member_access(settings: Settings) -> dict:
+def disable_member_access(settings: Settings, group_id: str | None = None) -> dict:
     with transaction(settings.database_path) as db:
-        row=db.execute("SELECT group_id FROM member_access WHERE singleton=1").fetchone()
-        db.execute("DELETE FROM admin_sessions WHERE member_group_id IS NOT NULL")
-        db.execute("DELETE FROM member_access")
-        if row:
-            db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('member_access_disabled','alliance_group',?,'admin')",(row["group_id"],))
+        if group_id is None:
+            rows = db.execute("SELECT group_id FROM member_access LIMIT 2").fetchall()
+            if len(rows) > 1:
+                raise ValueError("Select the group whose password access should be disabled")
+            group_id = rows[0]["group_id"] if rows else None
+        if group_id is not None:
+            db.execute("DELETE FROM admin_sessions WHERE member_group_id=?", (group_id,))
+            if db.execute("DELETE FROM member_access WHERE group_id=?", (group_id,)).rowcount:
+                db.execute("INSERT INTO audit_log(action,entity_type,entity_id,actor) VALUES ('member_access_disabled','alliance_group',?,'admin')",(group_id,))
     return {"enabled":False,"group_id":None}

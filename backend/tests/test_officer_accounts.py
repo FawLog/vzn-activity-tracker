@@ -118,3 +118,31 @@ def test_named_login_cannot_fall_back_to_owner_or_shared_password(authenticated_
     assert c.get("/api/v1/auth/session").json()["role"]=="officer"
     assert c.post("/api/v1/auth/logout").status_code==204
     assert any(r["action"]=="account_signed_out" and r["actor"]=="officer:named" for r in owner.get("/api/v1/admin/audit").json()["items"])
+
+
+def test_officers_in_two_groups_cannot_access_each_others_events(authenticated_client):
+    owner = authenticated_client
+    first = create_onboarded_group(owner, "VZN")["id"]
+    second = owner.post("/api/v1/groups", json=group_payload("000")).json()["id"]
+    create(owner, first, "vzn-officer")
+    create(owner, second, "000-officer")
+    roots = [f"/api/v1/groups/{gid}" for gid in (first, second)]
+    aids = [owner.get(root + "/alliances").json()["items"][0]["id"] for root in roots]
+    def create_event(client, root, aid):
+        return client.post(root + f"/alliances/{aid}/events",
+                           json={"event_type":"alliance_championship","occurred_on":"2026-01-01"})
+    with TestClient(owner.app) as vzn, TestClient(owner.app) as group000:
+        assert login(vzn, "vzn-officer").status_code == 200
+        assert login(group000, "000-officer").status_code == 200
+        own = [create_event(client, root, aid) for client, root, aid in zip((vzn, group000), roots, aids)]
+        assert [response.status_code for response in own] == [201, 201]
+        for index, client in enumerate((vzn, group000)):
+            other = 1 - index
+            eid = own[other].json()["id"]
+            assert [x["id"] for x in client.get("/api/v1/groups").json()["items"]] == [(first, second)[index]]
+            assert create_event(client, roots[other], aids[other]).status_code == 403
+            assert client.get(roots[other] + f"/events/{eid}").status_code == 403
+            assert client.get(roots[index] + f"/events/{eid}").status_code == 404
+            assert client.post(roots[other] + f"/events/{eid}/manage",
+                               json={"action":"delete","confirmed":True}).status_code == 403
+            assert owner.get(roots[other] + f"/events/{eid}").status_code == 200

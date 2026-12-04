@@ -245,17 +245,17 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const blank={observed_events:0,observed_sessions:0};
     const counts={positive:1,negative:0,known:1,unknown:0,excused:0,rate:100};
     const m={observed_events:1,observed_sessions:1,attendance:counts};
-    body.published_events=7;
-    body.coverage={events_with_sessions:7,events_without_sessions:0};
+    body.published_events=8;
+    body.coverage={events_with_sessions:8,events_without_sessions:0};
     body.players=[{fid:"overview-review",nickname:"Overview Scout",group_status:"active",primary_alliance_id:body.alliance_id,avatar_url:"https://gof-formal-avatar.akamaized.net/overview-review.png",metrics:{bear_trap:m,alliance_championship:blank,alliance_mobilization:blank,foundry:blank,canyon:blank}}];
     const rate=(positive:number,negative:number)=>({positive,negative,known:positive+negative,unknown:0,excused:0,rate:Math.round(positive/(positive+negative)*10000)/100});
     const battle={eligible:101,unresolved_home:0,session_count:2,conflicting_legions:0,registration:rate(59,42),attendance:rate(50,9)};
     const bear=(id:string,date:string,positive:number,eligible:number)=>({id,event_type:"bear_trap",occurred_on:date,recorded_players:eligible,unknown_home_players:0,metrics:m,session_count:3,participation:{eligible,unresolved_home:0,session_count:3,conflicting_legions:0,complete_cycles:1,attendance:rate(positive,eligible-positive)},activity_cells:{"overview-review":"positive"}});
-    body.events=[bear("overview-bear-old","2026-11-23",42,101),bear("overview-bear-middle","2026-11-24",48,102),{id:"overview-champ",event_type:"alliance_championship",occurred_on:"2026-11-25",recorded_players:0,unknown_home_players:0,metrics:blank,session_count:1,activity_cells:{}},...["foundry","canyon","alliance_mobilization"].map(kind=>({id:"overview-"+kind,event_type:kind,occurred_on:"2026-11-26",recorded_players:0,unknown_home_players:0,metrics:blank,session_count:2,participation:kind==="canyon"?{...battle,attendance:{...rate(50,9),excused:1}}:battle,activity_cells:{}})),bear("overview-bear","2026-11-27",54,102)];
+    body.events=[{id:"overview-champ-old",event_type:"alliance_championship",occurred_on:"2026-11-22",recorded_players:99,unknown_home_players:0,metrics:{...blank,registration:rate(88,11)},session_count:1,activity_cells:{}},bear("overview-bear-old","2026-11-23",42,101),bear("overview-bear-middle","2026-11-24",48,102),{id:"overview-champ",event_type:"alliance_championship",occurred_on:"2026-11-25",recorded_players:104,unknown_home_players:0,metrics:{...blank,registration:rate(89,15)},session_count:1,activity_cells:{}},...["foundry","canyon","alliance_mobilization"].map(kind=>({id:"overview-"+kind,event_type:kind,occurred_on:"2026-11-26",recorded_players:0,unknown_home_players:0,metrics:blank,session_count:2,participation:kind==="canyon"?{...battle,attendance:{...rate(50,9),excused:1}}:battle,activity_cells:{}})),bear("overview-bear","2026-11-27",54,102)];
     body.chat_overall={members:1,active_participants:1,all_eligible_events:0};
     for(const event of body.events){
       if(event.event_type==="bear_trap")event.chat_participation={...event.participation,complete:true};
-      if(event.event_type==="alliance_championship")event.chat_participation={eligible:104,unresolved_home:0,registration:{...rate(89,13),excused:2}};
+      if(event.event_type==="alliance_championship")event.chat_participation=event.id==="overview-champ-old"?{eligible:99,unresolved_home:0,registration:rate(88,11)}:{eligible:104,unresolved_home:0,registration:{...rate(89,13),excused:2}};
       if(event.event_type==="foundry"||event.event_type==="canyon")event.chat_participation={...battle,applicants:null,assigned:59,assignment_complete:true,legions:[{key:"legion_1",assigned:30,assignment_complete:true,attendance:rate(26,4),outcome:"victory",rank:event.event_type==="canyon"?2:null},{key:"legion_2",assigned:29,assignment_complete:true,attendance:rate(24,5),outcome:"defeat",rank:event.event_type==="canyon"?3:null}]};
     }
     await route.fulfill({response,json:body});
@@ -269,9 +269,16 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(eventType).toHaveValue("overall");
   await expect(page.getByRole("heading",{name:"Overall activity",exact:true})).toBeVisible();
   const heatmap=page.locator(".analytics-heatmap");
-  await expect(heatmap.getByRole("columnheader")).toHaveCount(8);
+  await expect(heatmap.getByRole("columnheader")).toHaveCount(9);
   await expect(heatmap.getByRole("columnheader",{name:/Bear Hunt/})).toHaveCount(3);
-  await expect(heatmap.getByRole("columnheader",{name:/Championship/})).toBeVisible();
+  await expect(heatmap.getByRole("columnheader",{name:/Championship/})).toHaveCount(2);
+  const champCard=page.getByLabel("Championship registration",{exact:true});
+  await expect(champCard.getByText("89/102 registered (known)",{exact:true})).toBeVisible();
+  await expect(champCard).not.toContainText("177/203");
+  await expect(champCard.getByText("0 unknown",{exact:true})).toHaveCount(0);
+  await champCard.getByText("Previous championships (1)",{exact:true}).click();
+  await expect(champCard.getByText("88/99 registered",{exact:true})).toBeVisible();
+  await champCard.getByText("Previous championships (1)",{exact:true}).click();
   const bearCard=page.getByLabel("Bear Hunt participation");
   await expect(bearCard).toContainText("52.94%");
   await expect(bearCard).toContainText("54/102 attended");
@@ -358,7 +365,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByRole("heading",{name:"Bear Hunt trend"})).toBeVisible();
   await expect(heatmap.getByRole("columnheader")).toHaveCount(4);
   await eventType.selectOption("overall");
-  await expect(heatmap.getByRole("columnheader")).toHaveCount(8);
+  await expect(heatmap.getByRole("columnheader")).toHaveCount(9);
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("overview-overall.png"),fullPage:true});
   await page.unroute("**/api/v1/groups/*/analytics?*");

@@ -1,3 +1,5 @@
 fastapi==0.165.0
 uvicorn==0.54.0
 google-auth[requests]==2.43.0
+# FastAPI 0.165.0 still calls the pre-1.46 logging API.
+opentelemetry-api==1.45.3

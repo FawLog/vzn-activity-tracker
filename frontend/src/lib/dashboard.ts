@@ -17,6 +17,13 @@ export function allianceParticipation(report:AnalyticsReport,kind:"bear_trap"|"f
   registration:combineCounts(summaries.map(s=>s.registration)),
   attendance:combineCounts(summaries.map(s=>s.attendance))};
 }
+// The overview uses the reviewed roster for each Championship, not a sum
+// of registration opportunities across events.
+export function championshipRegistrations(report:AnalyticsReport){
+ return report.events.filter(e=>e.event_type==="alliance_championship").sort((a,b)=>b.occurred_on.localeCompare(a.occurred_on)||b.id.localeCompare(a.id)).map(e=>({
+  id:e.id,date:e.occurred_on,registration:e.chat_participation?.registration
+ }));
+}
 // Each Bear cycle has its own historical primary-alliance population.
 export function bearParticipationCycles(report:AnalyticsReport){
  return report.events.filter(e=>e.event_type==="bear_trap").sort((a,b)=>b.occurred_on.localeCompare(a.occurred_on)||b.id.localeCompare(a.id)).map(e=>({

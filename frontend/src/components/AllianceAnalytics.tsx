@@ -6,7 +6,7 @@ import {ActivityReportDialog} from "./ActivityReportDialog";
 import {useEffect,useState} from "react";
 import {api} from "../lib/api";
 import {eventName,eventNames,participationKinds,participationReport,period,type AnalyticsReport,type EventKind,type Counts} from "../lib/analytics";
-import {eventCounts,allianceParticipation,bearParticipationCycles,trend,heatCell,heatLabels,heatMarks,heatmapEvents,overallDistribution,foundryPerformance,type DashboardKind} from "../lib/dashboard";
+import {allianceParticipation,bearParticipationCycles,championshipRegistrations,trend,heatCell,heatLabels,heatMarks,heatmapEvents,overallDistribution,foundryPerformance,type DashboardKind} from "../lib/dashboard";
 import {PeriodSelect} from "./ActivityShared";
 import {EmptyState,ErrorState,LoadingState} from "./Feedback";
 import {navigate} from "../lib/router";
@@ -36,6 +36,19 @@ function Rate({counts:c,label}:{counts:Counts|undefined;label:"Registration"|"At
  const unknown=c?.unknown??0,excused=c?.excused??0;
  const knownOnly=unknown>0||excused>0;
  return <div className="participation-rate"><small className="participation-rate-label">{translateLabel(label)}</small><strong>{c?.rate==null?"—":c.rate.toLocaleString(getLocale(),{maximumFractionDigits:2})+"%"}</strong><span className="participation-rate-count">{c&&c.known>0?trUi(label==="Registration"?"{positive}/{known} registered":"{positive}/{known} attended",{positive:c.positive,known:c.known})+(knownOnly?trUi(" (known)"):""):trUi("No known outcomes")}</span>{knownOnly&&<span className="participation-rate-note">{[unknown>0?trUi("{count} unknown",{count:unknown}):"",excused>0?trUi("{count} excused",{count:excused}):""].filter(Boolean).join(" · ")}</span>}</div>;
+}
+function ChampionshipCard({data}:{data:AnalyticsReport}){
+ const [latest,...previous]=championshipRegistrations(data);
+ const result=(event:ReturnType<typeof championshipRegistrations>[number])=><>
+  <div className="participation-cycle-header"><button className="table-link" onClick={()=>navigate("/events/"+encodeURIComponent(event.id))}>{event.date}</button></div>
+  <Rate counts={event.registration} label="Registration"/>
+ </>;
+ return <div aria-label={trUi("Championship registration")}>
+  <small className="game-label"><EventIcon eventType="alliance_championship"/><span>{trUi("Championship registration")}</span></small>
+  {latest?<><span>{trUi("Latest published championship")}</span>{result(latest)}
+   {previous.length>0&&<details className="participation-cycle-history"><summary>{trUi("Previous championships ({count})",{count:previous.length})}</summary><div className="participation-cycle-list">{previous.map(event=><div key={event.id} className="participation-cycle-row">{result(event)}</div>)}</div></details>}
+  </>:<span>{trUi("No published championships in this period")}</span>}
+ </div>;
 }
 function BearCard({data}:{data:AnalyticsReport}){
  const cycles=bearParticipationCycles(data),latest=cycles[0],previous=cycles.slice(1);
@@ -78,7 +91,7 @@ export function AllianceAnalytics({groupId}:{groupId:string}){
  return <section className="data-panel analytics-panel"><div className="section-header"><div><h2>{trUi("Alliance activity")}</h2><p>{trUi("Published event evidence · independent dimensions")}</p></div><button className="button button--quiet" onClick={()=>navigate("/activity")}>{trUi("Player activity →")}</button></div>
  <div className="activity-toolbar"><PeriodSelect days={days} onChange={setDays}/></div>
  {error?<ErrorState message={error}/>:!data?<LoadingState label={trUi("Loading alliance analytics")}/>:!data.published_events?<><div className="section-header"><div><h2>{trUi("Overall activity")}</h2><p>{trUi("Export a custom period")}</p></div>{exportButton}</div><EmptyState compact title={trUi("No published events in this period")} description={trUi("Publish reviewed event results to populate charts and activity statistics.")}/></>:<>
- <div className="analytics-summary participation-summary"><div><small>{trUi("Published events")}</small><strong>{data.published_events}</strong><span>{trUi("{count} with session evidence",{count:data.coverage.events_with_sessions})}</span></div><div><small className="game-label"><EventIcon eventType="alliance_championship"/><span>{trUi("Championship registration")}</span></small><strong>{eventCounts(data,"alliance_championship")?.rate==null?"—":eventCounts(data,"alliance_championship")?.rate+"%"}</strong><span>{trUi("{positive}/{known} registered · {unknown} unknown",{positive:eventCounts(data,"alliance_championship")?.positive??0,known:eventCounts(data,"alliance_championship")?.known??0,unknown:eventCounts(data,"alliance_championship")?.unknown??0})}</span></div>
+ <div className="analytics-summary participation-summary"><div><small>{trUi("Published events")}</small><strong>{data.published_events}</strong><span>{trUi("{count} with session evidence",{count:data.coverage.events_with_sessions})}</span></div><ChampionshipCard data={data}/>
  <BearCard data={data}/>
  <BattleCard data={data} kind="foundry"/><BattleCard data={data} kind="canyon"/></div>
  <details className="analytics-note"><summary>{trUi("Data coverage")}</summary><p className="activity-explainer">{trUi("Participation cards use event-date primary membership or compatible reviewed roster, never the trap host. Percentages use known outcomes only; unknown and excused are excluded. Both legions are one registration and one attendance opportunity per player. Bear Hunt shows the latest published cycle within the selected period; previous cycles retain separate historical rosters. Three traps are one attendance opportunity per primary member in a cycle. Battle totals across multiple events are player-event counts, not distinct players. Mobilization is excluded from active analytics.")} {trUi("{count} events without session evidence.",{count:data.coverage.events_without_sessions})} {trUi("Bear player-cycle records with unknown historical affiliation excluded: {count}.",{count:data.events.filter(e=>e.event_type==="bear_trap").reduce((n,e)=>n+e.unknown_home_players,0)})}</p></details>

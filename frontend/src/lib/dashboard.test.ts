@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import {combineCounts,heatCell,heatmapEvents,overallDistribution,foundryPerformance} from "./dashboard";
+import {combineCounts,championshipRegistrations,heatCell,heatmapEvents,overallDistribution,foundryPerformance} from "./dashboard";
 import type {AnalyticsReport} from "./analytics";
 it("weights known outcomes, not event percentages",()=>{const c=combineCounts([{positive:1,negative:0,known:1,unknown:2,excused:0,rate:100},{positive:0,negative:9,known:9,unknown:0,excused:1,rate:0}]);expect(c.rate).toBe(10);expect(c.unknown).toBe(2)});
 it("does not turn missing evidence into zero or absence",()=>{expect(combineCounts([]).rate).toBeNull();const e:AnalyticsReport["events"][number]={id:"event-1",event_type:"bear_trap",occurred_on:"2026-11-25",recorded_players:1,unknown_home_players:0,metrics:{observed_events:1,observed_sessions:1},session_count:1,activity_cells:{x:"positive"}};expect(heatCell(e,"y")).toBe("unknown");expect(heatCell(e,"x")).toBe("positive")});
@@ -52,4 +52,20 @@ it("keeps Bear player populations separate across dates, not multiplied by traps
  expect(bearParticipationCycles({events:[]} as unknown as AnalyticsReport)).toEqual([]);
  const missing={...report.events[0],participation:undefined};
  expect(bearParticipationCycles({...report,events:[missing]})[0].eligible).toBeNull();
+});
+
+it("lists Championship registration against each reviewed historical roster",()=>{
+ const event=(id:string,event_type:string,occurred_on:string,positive:number,eligible:number)=>{
+  const registration={positive,negative:eligible-positive,known:eligible,unknown:0,excused:0,rate:Math.round(positive/eligible*10000)/100};
+  return {id,event_type,occurred_on,session_count:1,recorded_players:eligible,unknown_home_players:0,activity_cells:{},
+   metrics:{observed_events:eligible,observed_sessions:eligible,registration:{...registration,known:eligible+12}},
+   chat_participation:{eligible,unresolved_home:0,registration}};
+ };
+ const old=event("old","alliance_championship","2026-11-25",88,100);
+ const recent=event("recent","alliance_championship","2026-12-02",89,103);
+ const bear=event("bear","bear_trap","2026-12-03",10,101);
+ const report={events:[old,bear,recent]} as unknown as AnalyticsReport;
+ expect(championshipRegistrations(report).map(e=>[e.id,e.registration?.positive,e.registration?.known])).toEqual([["recent",89,103],["old",88,100]]);
+ expect(championshipRegistrations({...report,events:[bear]})).toEqual([]);
+ expect(championshipRegistrations({...report,events:[{...recent,chat_participation:undefined},old]})[0].registration).toBeUndefined();
 });

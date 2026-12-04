@@ -949,6 +949,8 @@ def manage_event(path, group_id, event_id, action, confirmed, occurred_on=None, 
             db.execute("DELETE FROM events WHERE id=?", (event_id,))
             return
         if action == "reopen":
+            # Compatibility for explicit legacy schedule surgery only; the UI
+            # uses correction drafts instead and never calls this route.
             if db.execute("SELECT 1 FROM events WHERE correction_of=?", (event_id,)).fetchone():
                 raise ValueError("An active correction draft already exists")
             if event["status"] != "published":
@@ -968,6 +970,11 @@ def manage_event(path, group_id, event_id, action, confirmed, occurred_on=None, 
             db.execute("UPDATE events SET occurred_on=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (occurred_on.isoformat(),event_id))
             db.execute("UPDATE event_sessions SET started_at=? || substr(started_at,11), revision=revision+1 WHERE event_id=?", (occurred_on.isoformat(),event_id))
         elif action == "delete_session":
+            if event["correction_of"] and db.execute("""SELECT 1 FROM event_sessions draft
+                JOIN event_sessions original ON original.event_id=? AND original.session_key=draft.session_key
+                JOIN calendar_event_links l ON l.session_id=original.id
+                WHERE draft.event_id=? AND draft.id=?""",(event["correction_of"],event_id,session_id)).fetchone():
+                raise ValueError("Calendar-linked sessions cannot be removed or rescheduled in a correction")
             if event["status"] != "draft":
                 raise ValueError("Reopen event before removing a session")
             if event["event_type"] in {"alliance_championship","alliance_mobilization"}:

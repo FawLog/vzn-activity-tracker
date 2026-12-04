@@ -88,3 +88,55 @@ def test_legion_correction_keeps_original_sessions_and_rejects_stale_source(auth
     assert "Published event changed" in res.text
     assert c.get(corrected+"/editor").json()==state
     assert report(c,root)["metrics"]["personal_points"]["total"]=="100"
+
+
+def test_linked_championship_correction_keeps_calendar_and_member_results(authenticated_client,settings):
+    from fastapi.testclient import TestClient
+    from test_api import create_onboarded_group
+    from test_member_access import MEMBER_PASSWORD,sign_in
+    c=authenticated_client
+    gid=create_onboarded_group(c)["id"]
+    root="/api/v1/groups/"+gid
+    aid=c.get(root+"/alliances").json()["items"][0]["id"]
+    for fid in ("first","second"):
+        assert c.post(root+"/players",json={"fid":fid,"nickname":fid}).status_code==201
+    with transaction(settings.database_path) as db:
+        db.execute("UPDATE player_group_profiles SET primary_alliance_id=?,status='active' WHERE group_id=?", (aid,gid))
+    occurrence=c.post(root+"/calendar",json={"event_type":"alliance_championship","scope":"alliance","alliance_id":aid,"state_id":"1001","starts_at":"2026-11-27","precision":"date"}).json()["items"][0]
+    calendar=root+"/calendar/"+occurrence["id"]
+    link=c.post(calendar+"/draft",json={"revision":1,"confirmed":True}).json()["linked"]
+    event=root+"/events/"+link["id"]
+    session=c.get(event+"/editor").json()["sessions"][0]
+    roster=["first","second"]
+    first=[single_row("first",registration="registered"),single_row("second",registration="not_registered")]
+    res=c.post(event+"/publish-single",json={"session_id":session["id"],"revision":session["revision"],"mode":"complete","rows":first,"roster":roster})
+    assert res.status_code==200,res.text
+    assert c.put("/api/v1/admin/member-access",json={"group_id":gid,"password":MEMBER_PASSWORD}).status_code==200
+    viewer=TestClient(c.app)
+    assert sign_in(viewer,MEMBER_PASSWORD).status_code==200
+    interval="/analytics?start=2026-11-26&end=2026-11-28"
+    original_stats=viewer.get(root+interval).json()["events"][0]["activity_cells"]
+    original_calendar=c.get(calendar+"/event-link").json()
+    original_view=viewer.get(event+"/editor").json()
+    corrected=start(c,event)
+    draft=c.get(corrected+"/editor").json()
+    session_draft=draft["sessions"][0]
+    second=[single_row("first",registration="not_registered"),single_row("second",registration="registered")]
+    assert viewer.get(corrected).status_code==404
+    assert viewer.get(corrected+"/editor").status_code==404
+    assert viewer.get(event+"/editor").json()==original_view
+    assert viewer.get(root+interval).json()["events"][0]["activity_cells"]==original_stats
+    assert c.get(calendar+"/event-link").json()==original_calendar
+    assert c.post(event+"/manage",json={"action":"reopen","confirmed":True}).status_code==409
+    res=c.post(corrected+"/publish-single",json={"session_id":session_draft["id"],"revision":session_draft["revision"],"mode":"complete","rows":second,"roster":roster})
+    assert res.status_code==200,res.text
+    assert res.json()["event_id"]==link["id"]
+    assert res.json()["sessions"][0]["id"]==session["id"]
+    new_calendar=c.get(calendar+"/event-link").json()
+    assert new_calendar["linked"]["id"]==link["id"]
+    assert new_calendar["revision"]==original_calendar["revision"]+1
+    assert c.get(corrected).status_code==404
+    events=viewer.get(root+interval).json()["events"]
+    assert [entry["id"] for entry in events]==[link["id"]]
+    assert events[0]["activity_cells"]!=original_stats
+    assert {r["fid"]:r["registration"] for r in viewer.get(event+"/editor").json()["sessions"][0]["rows"]}=={"first":"not_registered","second":"registered"}

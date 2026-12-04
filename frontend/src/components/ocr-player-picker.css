@@ -1,0 +1,4 @@
+.ocr-candidate-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:6px;min-width:0;}
+.ocr-player-picker .ocr-candidate-identity {display:flex;align-items:flex-start;justify-content:flex-start;gap:8px;min-width:0;padding:7px;text-align:start;white-space:normal;}
+.ocr-candidate-text {display:grid;min-width:0;gap:2px;overflow-wrap:anywhere;}
+.ocr-candidate-text small {display:block;}

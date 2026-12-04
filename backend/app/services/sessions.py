@@ -11,6 +11,7 @@ from fastapi import HTTPException, Request, Response, status
 
 from ..config import Settings
 from ..database import connection, transaction, audit_actor
+from .discord_auth import SESSION_PREFIX
 from ..security import hash_password, keyed_identifier, token_hash, verify_password
 
 COOKIE_NAME = "vzn_session"
@@ -47,11 +48,11 @@ class Session:
         return f"{self.account_role}:{self.username}" if self.account_id else "admin"
 
 
-def _set_cookie(response: Response, settings: Settings, raw_token: str) -> None:
+def set_session_cookie(response: Response, settings: Settings, raw_token: str, *, max_age: int | None = None) -> None:
     response.set_cookie(
         key=COOKIE_NAME,
         value=raw_token,
-        max_age=settings.session_ttl_seconds,
+        max_age=settings.session_ttl_seconds if max_age is None else max_age,
         httponly=True,
         secure=settings.secure_cookies,
         samesite="lax",
@@ -96,7 +97,7 @@ def create_session(settings: Settings, response: Response, *, authenticated: boo
                 """,
                 (MAX_ANONYMOUS_SESSIONS,),
             )
-    _set_cookie(response, settings, raw_token)
+    set_session_cookie(response, settings, raw_token)
     return Session(raw_token, csrf, authenticated or member_group_id is not None or account is not None, expires_at, member_group_id,
                    account_id,account["role"] if account else None,account["group_id"] if account else None,
                    account["username"] if account else None,account_generation)
@@ -106,6 +107,9 @@ def load_session(request: Request, settings: Settings) -> Session | None:
     raw_token = request.cookies.get(COOKIE_NAME, "")
     if not raw_token:
         return None
+    if raw_token.startswith(SESSION_PREFIX):
+        grant = request.app.state.discord_access.current(raw_token)
+        return Session(raw_token, grant.csrf, True, grant.expires_at, grant.group_id) if grant else None
     now = int(time.time())
     with connection(settings.database_path) as database:
         row = database.execute(

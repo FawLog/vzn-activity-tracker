@@ -195,3 +195,35 @@ Before changing avatar CSP in production, inspect only distinct HTTPS hostnames 
 ## Google Vision OCR preview (foundation)
 
 Optional `GOOGLE_VISION_API_KEY` in the existing root-protected production `.env` is passed only to the backend via Compose. Restrict the key to Cloud Vision API and preferably to the production egress IP; enable billing and set project quota/budget alerts. Do not expose it to frontend, CI, logs, or chat. Do not restart production merely to configure an unused key; apply it during the next authorized deployment. Service-account JSON authentication is supported and takes precedence over API key; no silent fallback on failure. Store the file under the existing mounted data directory, in `/data/secrets/google-vision.json` inside the container. On the host create `data/secrets` with owner root:10001 and mode 0750 and install the JSON root:10001 mode 0440. Set `GOOGLE_APPLICATION_CREDENTIALS=/data/secrets/google-vision.json` in the protected production `.env`. The backend runs as UID/GID 10001. Never include this directory in exports, backup bundles, logs or Git. The existing SQLite online backup does not copy the credentials directory. Reuse a bot credential only with owner approval; a dedicated least-privilege service account is preferable. Restart only during authorized deployment. The preview accepts one PNG/JPEG under 900 KiB per request to fit the existing 1 MiB Nginx limit. It returns text and word coordinates, does not write event results or retain images, and is not yet the final evidence-import workflow. No Nginx change is required. Tests mock Google; real credentials are never used in CI.
+
+
+## Optional Discord viewer sign-in
+
+1. Prepare a Discord application owned by VZN; do not install a bot. In OAuth2
+   Redirects register exactly `https://vzn.fawlog.cc/api/v1/auth/discord/callback`.
+   No URL Generator configuration is used.
+2. As owner in VZN, set the intended active group's **Discord Server ID** to the
+   target guild ID. Exactly one active group must match. This trusts every member
+   of that server after membership screening, including guests; no role is needed.
+3. Before enabling, verify the live Nginx vhost does not log query strings for the
+   OAuth callback (use the exact-match location in the repository template).
+   Check it with `nginx -t` and use the standard controlled VZN reload procedure.
+4. Via the VPS's secure administration channel, add `DISCORD_CLIENT_ID`,
+   `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID` and `DISCORD_REDIRECT_URI` to the
+   root-owned (0600) backend environment file. Do not copy the secret to chat,
+   GitHub, terminal history, screenshots, or frontend configuration. Recreate
+   only the VZN backend after deploying the tested release. With incomplete
+   configuration or no unique active group match, the Discord option is absent.
+5. In separate browser sessions test a guild member, a nonmember, officer and
+   owner logins. Verify a member sees published statistics only and writes are
+   denied. Keep local shared access during testing; then explicitly disable it
+   in **Admin → Member access** if Discord should be the only member entry point.
+   This does not disable named officer or owner accounts.
+
+Discord viewer sessions keep the access token only in the single backend worker's
+memory, capped by the site's session lifetime and the Discord token expiration.
+The backend rechecks membership on the first API call after five minutes. It
+rejects the session if membership cannot be confirmed. Backend restart signs out
+Discord viewers only. This feature assumes one worker; do not scale it out
+without shared protected storage. To disable it, remove the Discord environment
+settings and recreate only the VZN backend. No schema migration is required.

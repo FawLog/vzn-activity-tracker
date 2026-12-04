@@ -2660,3 +2660,18 @@ test("portal language switches without discarding input and persists across logi
  await expect(page.getByRole("heading",{name:"Rankings",exact:true})).toBeVisible();
  await expect(page.getByPlaceholder("Nickname or ID",{exact:true})).toHaveValue("keep-ranking-filter");
 });
+
+
+test("Discord viewer entry and officer form remain separate", async ({page}) => {
+  await page.route("**/api/v1/auth/csrf", route => route.fulfill({json:{
+    csrf_token:"test-csrf", authenticated:false, role:null, discord_enabled:true,
+  }}));
+  await page.goto("/login?discord=not_member");
+  await expect(page.getByRole("alert")).toContainText("not a member");
+  await expect(page.getByRole("link",{name:"Sign in with Discord"})).toHaveAttribute("href","/api/v1/auth/discord/start");
+  await expect(page.getByLabel("Password",{exact:true})).toHaveCount(0);
+  await page.getByRole("button",{name:"Officer sign-in"}).click();
+  await expect(page.getByLabel("Password",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Back to sign-in options"}).click();
+  await expect(page.getByRole("link",{name:"Sign in with Discord"})).toBeVisible();
+});

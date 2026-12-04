@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import time
 from datetime import date
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
@@ -30,7 +31,9 @@ from ..services import records, event_editor, vision_ocr, analytics, calendar, m
 from ..services.event_editor import SessionCreate, SessionSave
 from ..services import groups
 from ..services import whiteoutstats, state_calendar, calendar_templates, player_game_details
+from ..services.discord_auth import SESSION_PREFIX
 from ..services.sessions import (
+    set_session_cookie,
     clear_login_failures,
     create_session,
     destroy_session,
@@ -119,7 +122,32 @@ def create_api_router(settings: Settings) -> APIRouter:
         session = load_session(request, settings)
         if session is None:
             session = create_session(settings, response)
-        return {"csrf_token": session.csrf_token, "authenticated": session.is_authenticated, "role": session.role, "username": session.username}
+        result = {"csrf_token": session.csrf_token, "authenticated": session.is_authenticated, "role": session.role, "username": session.username}
+        if not session.is_authenticated and request.app.state.discord_access.group_id():
+            result["discord_enabled"] = True
+        return result
+
+    @router.get("/auth/discord/start", include_in_schema=False)
+    async def discord_start(request: Request) -> Response:
+        access = request.app.state.discord_access
+        session = load_session(request, settings)
+        if session and session.is_authenticated:
+            return access.result(None)
+        return access.start(request)
+
+    @router.get("/auth/discord/callback", include_in_schema=False)
+    async def discord_callback(request: Request) -> Response:
+        access = request.app.state.discord_access
+        session = load_session(request, settings)
+        if session and session.is_authenticated:
+            return access.result(None)
+        error, raw, grant = await access.exchange(request)
+        response = access.result(error)
+        if raw and grant:
+            if session:
+                destroy_session(settings, response, session)
+            set_session_cookie(response, settings, raw, max_age=max(0, grant.expires_at - int(time.time())))
+        return response
 
     @router.get("/auth/session")
     async def session_status(request: Request) -> dict[str, object]:
@@ -151,6 +179,8 @@ def create_api_router(settings: Settings) -> APIRouter:
         authenticated=rotate_authenticated_session(settings,response,session,
             member_group_id=member["group_id"] if member else None,member_generation=member["generation"] if member else None,
             account_id=account["id"] if account else None,account_generation=account["generation"] if account else None)
+        if session.raw_token.startswith(SESSION_PREFIX):
+            request.app.state.discord_access.forget(session.raw_token)
         clear_login_failures(request,settings)
         return {"authenticated":True,"csrf_token":authenticated.csrf_token,"role":authenticated.role,"username":authenticated.username}
 
@@ -158,6 +188,8 @@ def create_api_router(settings: Settings) -> APIRouter:
     async def logout(request: Request, response: Response) -> Response:
         session = require_authenticated(request, settings)
         require_csrf(request, session)
+        if session.raw_token.startswith(SESSION_PREFIX):
+            request.app.state.discord_access.forget(session.raw_token)
         destroy_session(settings, response, session)
         response.status_code = status.HTTP_204_NO_CONTENT
         return response

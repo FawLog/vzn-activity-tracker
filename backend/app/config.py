@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .security import password_hash_is_valid
 
@@ -36,6 +36,11 @@ class Settings:
 
     google_vision_api_key: str | None = None
     google_application_credentials: str | None = None
+
+    discord_client_id: str | None = None
+    discord_client_secret: str | None = field(default=None, repr=False)
+    discord_guild_id: str | None = None
+    discord_redirect_uri: str | None = None
 
     @property
     def is_production(self) -> bool:
@@ -78,6 +83,10 @@ def load_settings() -> Settings:
     whiteoutstats_api_key = os.getenv("WHITEOUTSTATS_API_KEY", "").strip() or None
 
     return Settings(
+        discord_client_id=os.getenv("DISCORD_CLIENT_ID", "").strip() or None,
+        discord_client_secret=os.getenv("DISCORD_CLIENT_SECRET", "").strip() or None,
+        discord_guild_id=os.getenv("DISCORD_GUILD_ID", "").strip() or None,
+        discord_redirect_uri=os.getenv("DISCORD_REDIRECT_URI", "").strip() or None,
         app_name=os.getenv("APP_NAME", "VZN Activity Tracker"),
         environment=environment,
         database_path=os.getenv("DATABASE_PATH", "/data/vzn.sqlite3"),

@@ -126,6 +126,7 @@ def test_officers_in_two_groups_cannot_access_each_others_events(authenticated_c
     second = owner.post("/api/v1/groups", json=group_payload("000")).json()["id"]
     create(owner, first, "vzn-officer")
     create(owner, second, "000-officer")
+    assert owner.put("/api/v1/admin/member-access", json={"group_id":first,"password":PASSWORD}).status_code == 409
     roots = [f"/api/v1/groups/{gid}" for gid in (first, second)]
     aids = [owner.get(root + "/alliances").json()["items"][0]["id"] for root in roots]
     def create_event(client, root, aid):

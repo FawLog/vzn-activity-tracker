@@ -252,6 +252,7 @@ export const ru = {
   "Sign in": "Войти",
   "Sign in with Discord": "Войти через Discord",
   "Officer sign-in": "Вход для офицеров",
+  "Choose a shared password different from personal account passwords": "Общий пароль не должен совпадать с паролем личного аккаунта.",
   "Choose a different password for each group": "У каждой группы должен быть свой пароль.",
   "Active groups must have unique names for password sign-in": "У активных групп должны быть разные названия для входа по паролю.",
   "Set a separate read-only password for each group. Its name is the login.": "Для каждой группы можно задать свой пароль на просмотр. Логин — название группы.",

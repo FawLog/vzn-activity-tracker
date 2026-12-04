@@ -312,6 +312,9 @@ def configure_member_access(settings: Settings, group_id: str, password: str) ->
         other_passwords = db.execute("SELECT password_hash FROM member_access WHERE group_id<>?", (group_id,))
         if any(verify_password(password, row["password_hash"]) for row in other_passwords):
             raise ValueError("Choose a different password for each group")
+        officers = db.execute("SELECT password_hash FROM officer_accounts WHERE enabled=1")
+        if any(verify_password(password, row["password_hash"]) for row in officers):
+            raise ValueError("Choose a shared password different from personal account passwords")
         db.execute("""INSERT INTO member_access(group_id,password_hash,generation) VALUES (?,?,?)
             ON CONFLICT(group_id) DO UPDATE SET password_hash=excluded.password_hash,generation=excluded.generation""",
             (group_id,hashed,secrets.token_urlsafe(32)))

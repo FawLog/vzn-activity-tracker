@@ -43,8 +43,8 @@ def _password(settings, password):
     if not password.strip() or verify_password(password,settings.admin_password_hash):
         raise ValueError("Choose a nonblank personal password different from the owner password")
     with connection(settings.database_path) as db:
-        shared=db.execute("SELECT password_hash FROM member_access WHERE singleton=1").fetchone()
-    if shared and verify_password(password,shared["password_hash"]):
+        shared=db.execute("SELECT password_hash FROM member_access").fetchall()
+    if any(verify_password(password,row["password_hash"]) for row in shared):
         raise ValueError("Choose a personal password different from the shared member password")
     return hash_password(password)
 

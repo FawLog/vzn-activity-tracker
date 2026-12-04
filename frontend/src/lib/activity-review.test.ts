@@ -62,3 +62,28 @@ it("excused outcomes do not reduce rate or count as confirmed absences; mixed sa
  expect([f.excused,f.known,f.confirmedAbsences,f.streak,f.rate]).toEqual([1,4,3,1,25]);
  expect(f.comparable).toBe(true);
 });
+
+it("separates actionable absences, registered no-shows and unresolved evidence",()=>{
+ const bounds=["2026-01-01","2026-01-07"] as const;
+ const matches=(filter:"absences"|"noShows"|"issues",e:ReturnType<typeof event>)=>
+  matchesReview(filter,reviewFacts([e],player),player,...bounds,null);
+ const fixtures=[
+  [event("2026-01-01",cell("primary","negative")), [true,false,false]],
+  [event("2026-01-02",cell("primary","no_show"),"foundry"), [false,true,false]],
+  [event("2026-01-03",cell("primary","present_no_show"),"canyon"), [false,true,false]],
+  [event("2026-01-04",cell("primary","not_registered"),"foundry"), [false,false,false]],
+  [event("2026-01-05",cell("primary","negative"),"alliance_championship"), [false,false,false]],
+  [event("2026-01-05",cell("primary","excused")), [false,false,false]],
+  [event("2026-01-05",cell("primary","unknown",false)), [false,false,true]],
+  [event("2026-01-06",cell("unresolved","unknown",false)), [false,false,false]],
+  [event("2026-01-06",cell("unresolved","negative")), [false,false,true]],
+  [event("2026-01-06",cell("outside","unknown",false)), [false,false,false]],
+  [event("2026-01-07",cell("primary","positive")), [false,false,false]],
+ ] as const;
+ for(const [e,expected] of fixtures){
+  expect((["absences","noShows","issues"] as const).map(f=>matches(f,e)),e.occurred_on).toEqual(expected);
+ }
+ const presenceWithNoShow=reviewFacts([fixtures[2][0]],player);
+ expect(presenceWithNoShow.lastParticipation).toBe("2026-01-03");
+ expect(presenceWithNoShow.noShows).toBe(1);
+});

@@ -1,3 +1,4 @@
+import {sortOverall,type OverallRow} from "./overall";
 import type {ActivityPlayer,AnalyticsReport,Counts,EventKind,Metrics,Samples} from "./analytics";
 export type Category="contribution"|"attendance"|"reliability";
 export type MetricKey="points"|"missions_completed"|"damage"|"personal_points";
@@ -15,7 +16,7 @@ export function compareValue(a:string|number|null,b:string|number|null):number{
  if(typeof a==="string"&&typeof b==="string"){const x=BigInt(a),y=BigInt(b);return x>y?1:x<y?-1:0}
  return Number(a)-Number(b);
 }
-export function rankingRows(report:AnalyticsReport,option:RankingOption,measure:Measure):RankRow[]{
+export function rankingRows(report:AnalyticsReport,option:RankingOption,measure:Measure,minSamples=1):RankRow[]{
  const events=report.events.filter(e=>e.event_type===option.event);
  const rows=report.players.map(player=>{
   const metrics=player.metrics[option.event],samples=option.metric?metrics[option.metric]:undefined,counts=option.count?metrics[option.count]:undefined;
@@ -31,7 +32,7 @@ export function rankingRows(report:AnalyticsReport,option:RankingOption,measure:
   const value=option.metric?(samples?.[measure]??null):(counts?.rate??null);
   return {player,metrics,samples,counts,missing,expected:personalAvailable?expected.length:null,observedEligible:personalAvailable?expected.filter(v=>v?.recorded).length:null,unverifiedRecorded:personal.filter(v=>v?.home==="unresolved"&&v.recorded).length,unresolved,complete,value,rank:null,registered:option.count==="reliability"?((metrics.reliability?.known??0)+(metrics.reliability?.unknown??0)+(metrics.reliability?.excused??0)):null} as RankRow;
  });
- const eligible=rows.filter(r=>r.value!==null&&(option.metric?!!r.samples?.samples:r.complete)).sort((a,b)=>compareValue(b.value,a.value)||a.player.fid.localeCompare(b.player.fid));
+ const eligible=rows.filter(r=>r.value!==null&&(option.metric?(r.samples?.samples??0)>=minSamples:r.complete&&(r.counts?.known??0)>=minSamples)).sort((a,b)=>compareValue(b.value,a.value)||a.player.fid.localeCompare(b.player.fid));
  let rank=0;eligible.forEach((r,i)=>{if(i===0||compareValue(r.value,eligible[i-1].value)!==0)rank=i+1;r.rank=rank});
  return rows;
 }
@@ -42,4 +43,21 @@ export function sortRows(rows:RankRow[],key:SortKey,descending:boolean){
   const x=val(a),y=val(b);if(x===null||y===null)return x===null?(y===null?0:1):-1;
   return (descending?-1:1)*compareValue(x,y)||(a.player.nickname??a.player.fid).localeCompare(b.player.nickname??b.player.fid)||a.player.fid.localeCompare(b.player.fid);
  });
+}
+
+/** A leaderboard never includes guests, academy members, or former players. */
+export function primaryRankingReport(report:AnalyticsReport,primaryId:string|null|undefined):AnalyticsReport{
+ return {...report,players:report.players.filter(p=>!!primaryId&&p.primary_alliance_id===primaryId&&p.group_status==="active")};
+}
+
+export const minimumMetricSamples=2;
+export function overallRankingPositions(rows:OverallRow[]):Map<string,number>{
+ const qualified=sortOverall(rows.filter(row=>row.score!==null&&!row.reasons.length),"score",true);
+ const ranks=new Map<string,number>();
+ let rank=0;
+ qualified.forEach((row,i)=>{
+  if(i===0||row.score!==qualified[i-1].score)rank=i+1;
+  ranks.set(row.player.fid,rank);
+ });
+ return ranks;
 }

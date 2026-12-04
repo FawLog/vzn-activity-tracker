@@ -1,0 +1,53 @@
+/* Landing-page presentation only; shared panels and tables keep their own layout. */
+.overview-page .overview-alliance-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:10px 24px;
+  padding:12px var(--panel-inset);
+}
+.overview-page .overview-alliance .overview-alliance-heading .alliance-identity {
+  flex:1 1 175px;
+  min-width:0;
+  padding:0;
+}
+.overview-page .overview-alliance .alliance-identity strong {overflow-wrap:anywhere}
+.overview-page .overview-alliance .alliance-emblem {width:52px;height:52px;flex:0 0 52px}
+.overview-page .overview-roster {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  color:var(--text-soft);
+}
+.overview-page .overview-roster svg {color:var(--cyan);flex:none}
+.overview-page .overview-roster strong,.overview-page .overview-roster span {display:block}
+.overview-page .overview-roster strong {color:var(--text);font-size:clamp(21px,5vw,28px);line-height:1.15;font-variant-numeric:tabular-nums}
+.overview-page .overview-roster span {font-size:12px}
+.overview-page .overview-alliance-details {
+  border-top:1px solid var(--line);
+  padding:0 var(--panel-inset);
+  color:var(--text-soft);
+}
+.overview-page .overview-alliance-details summary {cursor:pointer;padding:9px 0;font-size:13px}
+.overview-page .overview-alliance-details dl {
+  margin:2px 0 12px;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));
+  gap:10px 20px;
+}
+.overview-page .overview-alliance-details dt {font-size:12px;color:var(--muted)}
+.overview-page .overview-alliance-details dd {margin:3px 0 0;color:var(--text);overflow-wrap:anywhere}
+.overview-page .overview-alliance-details p {margin:0 0 12px;font-size:12px;color:var(--muted)}
+.overview-page .overview-publication-inbox {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px;
+  padding:10px var(--panel-inset);
+}
+.overview-page .overview-publication-inbox > svg {color:var(--amber);flex:none}
+.overview-page .overview-publication-inbox > div {flex:1 1 130px;min-width:0}
+.overview-page .overview-publication-inbox h2 {margin:0;font-size:15px}
+.overview-page .overview-publication-inbox p {margin:3px 0 0;font-size:12px;color:var(--text-soft)}
+.overview-page .overview-result-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}

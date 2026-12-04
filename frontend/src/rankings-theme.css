@@ -136,3 +136,25 @@
 
 .rankings-theme .rankings-summary--overall{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:620px){.rankings-theme .rankings-summary--overall{grid-template-columns:repeat(3,minmax(0,1fr))}.rankings-theme .rankings-summary--overall .rankings-summary-card{padding:10px;overflow-wrap:break-word}.rankings-theme .rankings-summary--overall .rankings-summary-card small{font-size:12px}}
+
+/* Four columns on desktop; the same row reads as a single compact card on phones. */
+.rankings-theme .rankings-compact table {width:100%; min-width:0; table-layout:fixed}
+.rankings-theme .rankings-compact :is(td,th):first-child {width:58px; min-width:0; max-width:none; position:static; border-right:0}
+.rankings-theme .rankings-compact :is(td,th):nth-child(2) {position:sticky; left:0; z-index:1; width:auto; min-width:0; max-width:none; background:var(--surface); border-right:0}
+.rankings-theme .rankings-compact th:nth-child(2) {background:var(--surface-raised)}
+.rankings-theme .rankings-compact :is(td,th):nth-child(n+3) {width:26%; white-space:normal; overflow-wrap:anywhere}
+.rankings-theme .rankings-compact tr[data-ranked=false] + tr[data-ranked=false] td {border-top:0}
+.rankings-theme .rankings-compact tr[data-ranked=true] + tr[data-ranked=false] td {border-top:2px solid var(--line)}
+.rankings-theme .rankings-evidence-tools {display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:0 var(--panel-inset)}
+.rankings-theme .rankings-evidence-toggle {display:inline-flex; align-items:center; gap:8px; min-height:44px; margin:4px 0; cursor:pointer; font-size:13px}
+.rankings-theme .rankings-evidence-toggle input {width:18px; height:18px; accent-color:var(--action); margin:0}
+.rankings-theme .rankings-compact .empty-state {margin:0; padding:14px var(--panel-inset) 22px}
+@media(max-width:620px){
+ .rankings-theme .rankings-compact tr {display:block}
+ .rankings-theme .rankings-compact td:nth-child(2) {display:block; position:static; padding:10px 12px; min-height:0; width:100%; height:auto; border:0}
+ .rankings-theme .rankings-compact td:first-child,.rankings-theme .rankings-compact td:nth-child(n+3) {display:none}
+ .rankings-theme .rankings-compact .ranking-mobile-summary {margin-top:0}
+ .rankings-theme .rankings-evidence-tools {display:block}
+ .rankings-theme .rankings-evidence-tools .ranking-mobile-sort {margin:6px 0 10px}
+ .rankings-theme .rankings-compact .roster-player {justify-content:flex-start}
+}

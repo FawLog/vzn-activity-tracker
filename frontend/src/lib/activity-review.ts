@@ -15,7 +15,7 @@ export function reviewState(cell:PersonalActivityCell):ReviewState{
  return cell.home==="outside"?"outside":cell.home==="unresolved"?"unresolved":!cell.recorded?"unobserved":cell.outcome;
 }
 export function reviewFacts(events:ReviewEvent[],player:ActivityPlayer){
- let partial=false,attended=0,registered=0,missed=0,confirmedAbsences=0,notSelected=0,noShows=0,unknown=0,outside=0,excused=0,known=0,positives=0,expected=0;
+ let partial=false,absenceWithoutNoShow=0,reviewIssues=0,attended=0,registered=0,missed=0,confirmedAbsences=0,notSelected=0,noShows=0,unknown=0,outside=0,excused=0,known=0,positives=0,expected=0;
  let lastParticipation:string|null=null,lastRegistration:string|null=null;
  const dates=new Map<string,ReviewState[]>();
  for(const event of [...events].sort((a,b)=>a.occurred_on.localeCompare(b.occurred_on)||a.id.localeCompare(b.id))){
@@ -26,9 +26,16 @@ export function reviewFacts(events:ReviewEvent[],player:ActivityPlayer){
   if(cell.home==="outside"){outside++;continue}
   if(cell.home==="primary"){expected++;if(cell.partial_battle)partial=true}
   if(state==="excused"){excused++;continue}
-  if(state==="unresolved"||state==="unknown"||state==="unobserved"||state==="mixed")unknown++;
+  if(state==="unresolved"||state==="unknown"||state==="unobserved"||state==="mixed"){
+   unknown++;
+   // Review only a known opportunity with missing evidence, or an actual
+   // published player record that still needs context. A small sample alone
+   // is not a problem, nor is an unresolved home with no player record.
+   if(event.session_count>0&&(cell.home==="primary"||cell.recorded))reviewIssues++;
+  }
   else if(positive(cell.outcome)){known++;positives++}
   else if(negative(cell.outcome)){known++;if(!champ){missed++;if(state!=="not_registered")confirmedAbsences++}}
+  if(!champ&&state==="negative")absenceWithoutNoShow++;
   if(state==="not_registered")notSelected++;
   if(state==="no_show"||state==="present_no_show")noShows++;
   if(!champ){const old=dates.get(event.occurred_on)??[];old.push(state);dates.set(event.occurred_on,old)}
@@ -41,14 +48,16 @@ export function reviewFacts(events:ReviewEvent[],player:ActivityPlayer){
   if(states.every(s=>s==="negative"||s==="no_show"||s==="not_registered"))streak++;
   else streak=0;
  }
- return {attended,registered,missed,confirmedAbsences,notSelected,noShows,unknown,outside,excused,known,positives,expected,streak,lastParticipation,lastRegistration,
+ return {absenceWithoutNoShow,reviewIssues,attended,registered,missed,confirmedAbsences,notSelected,noShows,unknown,outside,excused,known,positives,expected,streak,lastParticipation,lastRegistration,
   rate:known?100*positives/known:null,comparable:!partial&&known>=3&&unknown===0&&expected===known+excused};
 }
 export type ReviewFacts=ReturnType<typeof reviewFacts>;
 export function trend(current:ReviewFacts,previous:ReviewFacts|undefined){return current.comparable&&previous?.comparable&&current.rate!==null&&previous.rate!==null?current.rate-previous.rate:null}
-export type ReviewFilter="all"|"noParticipation"|"missed"|"noShows"|"unknown"|"new"|"decline";
+export type ReviewFilter="absences"|"issues"|"all"|"noParticipation"|"missed"|"noShows"|"unknown"|"new"|"decline";
 export function matchesReview(filter:ReviewFilter,facts:ReviewFacts,p:ActivityPlayer,start:string,end:string,delta:number|null){
  switch(filter){
+ case "absences":return facts.absenceWithoutNoShow>0;
+ case "issues":return facts.reviewIssues>0;
  case "noParticipation":return facts.attended===0;
  case "missed":return facts.missed>0;
  case "noShows":return facts.noShows>0;

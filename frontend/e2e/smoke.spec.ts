@@ -146,7 +146,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Operational overview" })).toBeVisible();
   }
-  await expect(page.getByRole("region",{name:"Primary alliance record summary"}).or(page.locator(".overview-kpis"))).toBeVisible();
+  await expect(page.getByRole("region",{name:"Primary alliance record summary"})).toBeVisible();
   // Upcoming events use the same group-scoped calendar endpoint as Calendar.
   await page.route("**/api/v1/groups/*/calendar?*",async route=>{
     const response=await route.fetch();
@@ -168,39 +168,41 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.route("**/api/v1/groups/*/overview*", async route=>{
     const response=await route.fetch();
     const body=await response.json();
-    body.recent_events=[{id:"overview-test-bear",event_type:"bear_trap",occurred_on:"2026-12-02",status:"published",participant_count:40,participant_label:"Attended",participant_complete:true},{id:"overview-test-foundry",event_type:"foundry",occurred_on:"2026-11-29",status:"published",participant_count:48,registered_count:59,participant_complete:true},{id:"overview-test-canyon",event_type:"canyon",occurred_on:"2026-11-28",status:"draft",participant_count:45,registered_count:60,participant_complete:false}];
+    body.recent_published_events=[{id:"overview-test-bear",event_type:"bear_trap",occurred_on:"2026-12-02",status:"published",participant_count:40,participant_label:"Attended",participant_complete:true},{id:"overview-test-foundry",event_type:"foundry",occurred_on:"2026-11-29",status:"published",participant_count:48,registered_count:59,participant_complete:true}];
+    body.recent_events=[{id:"overview-test-canyon",event_type:"canyon",occurred_on:"2026-11-28",status:"draft",participant_count:45,registered_count:60,participant_complete:false}];
+    body.events=3;
+    body.published_events=2;
+    body.players=98;
     body.alliance={external_name:"WZN",external_tag:"WZN",state_id:"1001",power:16761986250,member_count:100,power_rank:1,leader_name:"Scout",flag_url:"https://gof-formal-avatar.akamaized.net/test-flag.png",source_observed_at:"2026-11-26T04:00:00Z",previous_source_observed_at:"2026-11-25T22:00:00Z",received_at:"2026-11-26T04:01:00Z",power_change:60406175};
     await route.fulfill({response,json:body});
   });
   await page.route("https://gof-formal-avatar.akamaized.net/test-flag.png",route=>route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1sAAAAASUVORK5CYII=","base64")}));
   await page.reload();
-  await expect(page.getByText("since previous sync · 6h")).toBeVisible();
+  const identity=page.getByRole("region",{name:"Primary alliance record summary"});
+  await expect(identity.locator(".overview-roster")).toContainText("98");
+  await expect(identity.getByText("Total power",{exact:true})).toBeHidden();
   await expect.poll(()=>page.locator(".alliance-emblem img").evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
-  await expect(page.locator(".alliance-intelligence .stats-grid > img")).toHaveCount(0);
-  // Every grid row must be fully covered by real metric cells (only 1px dividers).
-  await expect(page.locator(".alliance-intelligence .stats-grid > div")).toHaveCount(5);
-  expect(await page.locator(".alliance-intelligence .stats-grid").evaluate(grid=>{
-    const bounds=grid.getBoundingClientRect();
-    const cells=Array.from(grid.children,cell=>cell.getBoundingClientRect());
-    return [...new Set(cells.map(c=>c.top))].every(top=>{
-      const row=cells.filter(c=>c.top===top).sort((a,b)=>a.left-b.left);
-      return Math.abs(row[0].left-bounds.left)<=1 && Math.abs(row[row.length-1].right-bounds.right)<=1 && row.slice(1).every((cell,i)=>cell.left-row[i].right<=2);
-    });
-  })).toBe(true);
+  await identity.getByText("About the alliance",{exact:true}).click();
+  await expect(identity.getByText("Total power",{exact:true})).toBeVisible();
+  await expect(identity.getByText(/since previous sync · 6h/)).toBeVisible();
+  await identity.getByText("About the alliance",{exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   const theme=page.locator(".app-shell.overview-theme");
   await expect(theme).toHaveCSS("background-color","rgb(20, 20, 20)");
-  await expect(page.locator(".overview-kpi").first()).toHaveCSS("border-radius","16px");
+  await expect(identity).toHaveCSS("border-radius","16px");
   await expect(page.getByRole("region",{name:"Upcoming events"})).toHaveCSS("background-color","rgb(29, 29, 29)");
   await expect(page.getByLabel("Schedule scope")).toHaveCount(0);
   await expect(page.getByLabel("Current alliance",{exact:true})).toHaveCount(0);
-  await expect(page.locator(".overview-shortcuts .button--primary")).toHaveCSS("background-color","rgb(36, 95, 168)");
+  const inbox=page.getByRole("region",{name:"Awaiting publication"});
+  await expect(inbox).toContainText("Drafts to review: 1");
+  await expect(inbox.getByRole("button",{name:"Review drafts",exact:true})).toBeVisible();
+  await expect(page.getByText("Published events",{exact:true})).toHaveCount(0);
   const recent=page.getByRole("region",{name:"Recent event records",exact:true}).locator(".event-records-table");
-  await expect(recent.locator("tbody tr")).toHaveCount(3);
+  await expect(recent.locator("tbody tr")).toHaveCount(2);
   await expect(recent.getByRole("button",{name:"Foundry Battle",exact:true})).toBeVisible();
   await expect(recent.locator(".event-record-count").nth(1)).toHaveText("48 / 59");
   await expect(recent.locator(".status--published")).toHaveCount(2);
-  await expect(recent.locator(".status--draft")).toHaveCount(1);
+  await expect(recent.locator(".status--draft")).toHaveCount(0);
   // A narrow Overview column must use the shared list even on a desktop.
   if(await recent.evaluate(el=>el.clientWidth<=680))await checkCompactEventRecords(recent);
   else await checkEventRecordLayout(recent);
@@ -215,7 +217,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.evaluate(()=>localStorage.setItem("vzn.locale","ru"));
     await page.reload();
     const ruRecent=page.getByRole("region",{name:"Последние записи событий",exact:true}).locator(".event-records-table");
-    await expect(ruRecent.locator("tbody tr")).toHaveCount(3);
+    await expect(ruRecent.locator("tbody tr")).toHaveCount(2);
     await expect(ruRecent.getByRole("button",{name:"Битва за литейную",exact:true})).toBeVisible();
     await expect(ruRecent.getByRole("button",{name:"Охота на зверя",exact:true})).toBeVisible();
     await expect(ruRecent.locator(".status--published").first()).toHaveText(/^опубликовано$/i);
@@ -227,10 +229,14 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await ruRecent.screenshot({path:testInfo.outputPath("overview-recent-mobile-ru.png")});
     await page.evaluate(()=>localStorage.setItem("vzn.locale","en"));
     await page.reload();
-    await expect(recent.locator("tbody tr")).toHaveCount(3);
+    await expect(recent.locator("tbody tr")).toHaveCount(2);
   }
   await page.screenshot({path:testInfo.outputPath("overview-redesign-viewport.png")});
   await page.screenshot({path:testInfo.outputPath("overview-intelligence.png"),fullPage:true});
+  await inbox.getByRole("button",{name:"Review drafts",exact:true}).click();
+  await expect(page).toHaveURL(/\/events\?status=draft$/);
+  await expect(page.getByLabel("Record status",{exact:true})).toHaveValue("draft");
+  await page.goto("/");
   await page.unroute("https://gof-formal-avatar.akamaized.net/test-flag.png");
   await page.route("https://gof-formal-avatar.akamaized.net/test-flag.png",route=>route.fulfill({status:404,body:"not found"}));
   await page.reload();
@@ -238,7 +244,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.locator(".alliance-emblem img")).toHaveCount(0);
   await page.unroute("https://gof-formal-avatar.akamaized.net/test-flag.png");
   await page.unroute("**/api/v1/groups/*/overview*");
-  // Overview defaults to the same Overall index, with mixed event columns and quick view.
+  // Overview shows per-event totals without a duplicate player table.
   await page.route("**/api/v1/groups/*/analytics?*",async route=>{
     const response=await route.fetch();
     const body=await response.json();
@@ -247,7 +253,6 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const m={observed_events:1,observed_sessions:1,attendance:counts};
     body.published_events=10;
     body.coverage={events_with_sessions:10,events_without_sessions:0};
-    body.players=[{fid:"overview-review",nickname:"Overview Scout",group_status:"active",primary_alliance_id:body.alliance_id,avatar_url:"https://gof-formal-avatar.akamaized.net/overview-review.png",metrics:{bear_trap:m,alliance_championship:blank,alliance_mobilization:blank,foundry:blank,canyon:blank}}];
     const rate=(positive:number,negative:number)=>({positive,negative,known:positive+negative,unknown:0,excused:0,rate:Math.round(positive/(positive+negative)*10000)/100});
     const battle={eligible:101,unresolved_home:0,session_count:2,conflicting_legions:0,registration:rate(59,42),attendance:rate(50,9)};
     const bear=(id:string,date:string,positive:number,eligible:number)=>({id,event_type:"bear_trap",occurred_on:date,recorded_players:eligible,unknown_home_players:0,metrics:m,session_count:3,participation:{eligible,unresolved_home:0,session_count:3,conflicting_legions:0,complete_cycles:1,attendance:rate(positive,eligible-positive)},activity_cells:{"overview-review":"positive"}});
@@ -264,18 +269,13 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     }
     await route.fulfill({response,json:body});
   });
-  await page.route("https://gof-formal-avatar.akamaized.net/overview-review.png",route=>route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1sAAAAASUVORK5CYII=","base64")}));
-  await page.route("**/api/v1/groups/*/players/overview-review",route=>route.fulfill({json:{fid:"overview-review",nickname:"Overview Scout",power:123456}}));
-  await page.route("**/api/v1/groups/*/players/overview-review/activity?*",route=>route.fulfill({json:{players:[],events:[]}}));
   await page.reload();
-  const eventType=page.locator(".analytics-panel").getByRole("combobox",{name:"Event type",exact:true});
-  await expect(eventType).toHaveCSS("border-radius","12px");
-  await expect(eventType).toHaveValue("overall");
-  await expect(page.getByRole("heading",{name:"Overall activity",exact:true})).toBeVisible();
-  const heatmap=page.locator(".analytics-heatmap");
-  await expect(heatmap.getByRole("columnheader")).toHaveCount(11);
-  await expect(heatmap.getByRole("columnheader",{name:/Bear Hunt/})).toHaveCount(3);
-  await expect(heatmap.getByRole("columnheader",{name:/Championship/})).toHaveCount(2);
+  const recentResults=page.getByRole("region",{name:"Latest event results"});
+  await expect(recentResults.getByRole("heading",{name:"Latest event results",exact:true})).toBeVisible();
+  await expect(page.locator(".analytics-heatmap")).toHaveCount(0);
+  await expect(page.locator(".overall-distribution")).toHaveCount(0);
+  const eventType=recentResults.getByRole("combobox",{name:"Event type",exact:true});
+  await expect(eventType).toBeHidden();
   const champCard=page.getByLabel("Championship registration",{exact:true});
   await expect(champCard.getByText("89/102 registered (known)",{exact:true})).toBeVisible();
   await expect(champCard).not.toContainText("177/203");
@@ -362,33 +362,17 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.keyboard.press("Escape");
   await expect(reportDialog).toHaveCount(0);
   await expect(share).toBeFocused();
-  await expect(eventType.locator('option[value="alliance_mobilization"]')).toHaveCount(0);
-  await expect(heatmap.getByRole("columnheader",{name:/Mobilization/})).toHaveCount(0);
-  const overviewScout=heatmap.getByRole("button",{name:"Overview Scout",exact:true});
-  await overviewScout.scrollIntoViewIfNeeded();
-  await expect.poll(()=>overviewScout.locator("img").evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
-  await page.getByLabel("Find player").fill("Overview Scout");
-  await overviewScout.click();
-  const overviewDialog=page.getByRole("dialog",{name:"Player quick view"});
-  await expect(overviewDialog).toBeVisible();
-  await expect(overviewDialog).toHaveCSS("background-color","rgb(29, 29, 29)");
-  await expect(overviewDialog.getByRole("heading",{name:"Overview Scout"})).toBeVisible();
-  await expect(page).toHaveURL(/\/$/);
-  await page.keyboard.press("Escape");
-  await expect(overviewDialog).toHaveCount(0);
-  await expect(overviewScout).toBeFocused();
-  await expect(page.getByLabel("Find player")).toHaveValue("Overview Scout");
-  await eventType.selectOption("bear_trap");
-  await expect(page.getByRole("heading",{name:"Bear Hunt trend"})).toBeVisible();
-  await expect(heatmap.getByRole("columnheader")).toHaveCount(4);
-  await eventType.selectOption("overall");
-  await expect(heatmap.getByRole("columnheader")).toHaveCount(11);
+  await recentResults.getByText("Trends by event type",{exact:true}).click();
+  await expect(eventType).toHaveValue("bear_trap");
+  await expect(eventType).toHaveCSS("border-radius","12px");
+  await expect(recentResults.getByRole("heading",{name:"Bear Hunt trend",exact:true})).toBeVisible();
+  await expect(recentResults.getByRole("img",{name:"Known outcome percentage by event"})).toBeVisible();
+  await eventType.selectOption("alliance_championship");
+  await expect(recentResults.getByRole("heading",{name:/Championship trend/})).toBeVisible();
+  await recentResults.getByText("Trends by event type",{exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("overview-overall.png"),fullPage:true});
   await page.unroute("**/api/v1/groups/*/analytics?*");
-  await page.unroute("**/api/v1/groups/*/players/overview-review");
-  await page.unroute("**/api/v1/groups/*/players/overview-review/activity?*");
-  await page.unroute("https://gof-formal-avatar.akamaized.net/overview-review.png");
   await page.reload();
   await page.screenshot({ path: testInfo.outputPath("group-overview.png"), fullPage: true });
 
@@ -1379,7 +1363,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     const counts=(positive:number,negative:number)=>({positive,negative,unknown:0,excused:0,known:positive+negative,rate:positive+negative?100*positive/(positive+negative):null});
     body.players=["Review Low","Review High","Review Unknown"].map((nickname,i)=>({fid:"screen-"+i,nickname,overall_coverage:{expected:i===2?0:1,resolved:i===2?0:1,unknown:0,unobserved:0,outside:i===2?0:1,unresolved_home:i===2?2:0,unverified_evidence:0,excused:0,partial_battles:0,last_activity:i===1?"2026-11-24":null},avatar_url:i===0?"https://gof-formal-avatar.akamaized.net/quick-view-test.png":null,group_status:"active",primary_alliance_id:body.alliance_id,metrics:{bear_trap:i===2?blank:{observed_events:1,observed_sessions:1,attendance:counts(i,1-i)},alliance_championship:blank,alliance_mobilization:blank,foundry:blank,canyon:blank}}));
     body.published_events=1;body.coverage={events_with_sessions:1,events_without_sessions:0};
-    body.events=[{id:"screen-event",event_type:"bear_trap",occurred_on:"2026-11-24",recorded_players:2,unknown_home_players:0,session_count:1,metrics:blank,activity_cells:{"screen-0":"negative","screen-1":"positive"},personal_activity:{"screen-0":{home:"primary",outcome:"negative",recorded:true,registration:null,partial_battle:false},"screen-1":{home:"primary",outcome:"positive",recorded:true,registration:null,partial_battle:false},"screen-2":{home:"unresolved",outcome:"unknown",recorded:false,registration:null,partial_battle:false}}}];
+    body.events=[{id:"screen-event",event_type:"bear_trap",occurred_on:"2026-11-24",recorded_players:2,unknown_home_players:0,session_count:1,metrics:blank,activity_cells:{"screen-0":"negative","screen-1":"positive"},personal_activity:{"screen-0":{home:"primary",outcome:"negative",recorded:true,registration:null,partial_battle:false},"screen-1":{home:"primary",outcome:"positive",recorded:true,registration:null,partial_battle:false},"screen-2":{home:"unresolved",outcome:"unknown",recorded:true,registration:null,partial_battle:false}}}];
     await route.fulfill({response,json:body});
   });
   await page.route("https://gof-formal-avatar.akamaized.net/quick-view-test.png",route=>route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1sAAAAASUVORK5CYII=","base64")}));
@@ -1398,8 +1382,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   });
   await page.goto("/rankings");
   await expect(page.locator(".app-shell.rankings-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
-  await expect(page.getByRole("button",{name:"Overall",exact:true})).toHaveAttribute("aria-pressed","true");
-  await expect(page.getByRole("button",{name:"Overall",exact:true})).toHaveCSS("background-color","rgb(36, 95, 168)");
+  await expect(page.getByRole("button",{name:"Attendance",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByRole("button",{name:"Attendance",exact:true})).toHaveCSS("background-color","rgb(36, 95, 168)");
   const rankingCategories=page.getByRole("group",{name:"Ranking category",exact:true});
   async function expectRankingSelection(category:string){
     const active=rankingCategories.getByRole("button",{pressed:true});
@@ -1418,32 +1402,36 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
       await page.mouse.move(0,0);
     }
   }
+  await page.getByRole("button",{name:"Overall",exact:true}).click();
   await expectRankingSelection("Overall");
   const rankingFilters=page.getByRole("group",{name:"Ranking filters",exact:true});
   await expect(rankingFilters).toHaveCSS("border-radius","16px");
   await expect(rankingFilters.getByLabel("Find player",{exact:true})).toHaveCSS("border-radius","12px");
   await expect(rankingFilters.getByRole("combobox",{name:"Scope",exact:true})).toHaveCount(0);
-  const overallCoverage=page.getByRole("region",{name:"Overall activity summary",exact:true});
-  await expect(overallCoverage.locator(".rankings-summary-card")).toHaveCount(3);
-  await expect(overallCoverage.locator(".ranking-scored-count")).toHaveText("2");
-  await expect(overallCoverage.locator(".ranking-unscored-count")).toHaveText("1");
   const overallPanel=page.getByRole("region",{name:"Overall ranking",exact:true});
+  await expect(overallPanel).toContainText("Qualifying players: 0 of 3");
+  await page.getByRole("checkbox",{name:/Show players without a rank/}).check();
   await expect(overallPanel).toHaveCSS("border-radius","16px");
   if(testInfo.project.name!=="mobile-390")await expect(overallPanel.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");
   else {await expect(overallPanel.locator(".ranking-mobile-summary").first()).toBeVisible();await expectMobileRowsContained(".rankings-panel--overall tbody tr",".ranking-mobile-summary");}
   const overallTable=page.locator(".rankings-panel tbody");
-  await expect(overallTable.locator("tr").first()).toContainText("Review Low");
+  await expect(overallTable.locator("tr").first()).toContainText("Review High");
+  await expect(overallTable.locator("tr").nth(1)).toContainText("Review Low");
+  await expect(overallTable.locator("tr[data-ranked=false]")).toHaveCount(3);
   await expect(overallTable.locator("tr").last()).toContainText("Review Unknown");
   await expect(overallTable.locator("tr").last()).toContainText("No score");
-  await expect(overallTable.locator("tr").first().locator(".ranking-score-value")).toHaveText("0.0");
-  await expect(overallTable.locator("tr").nth(1).locator(".ranking-score-value")).toHaveText("100.0");
-  await expect(overallTable.locator("tr").last().locator(".ranking-evidence-unknown")).toHaveCSS("color","rgb(166, 166, 173)");
+  await expect(overallTable.locator("tr").first().locator(".ranking-score-value")).toHaveText("100.0");
+  await expect(overallTable.locator("tr").nth(1).locator(".ranking-score-value")).toHaveText("0.0");
+  await expect(overallTable.locator("tr").last().locator(".ranking-score-cell .ranking-evidence-unknown")).toHaveCSS("color","rgb(166, 166, 173)");
   await expect(overallPanel.getByText(/Provisional|Covered scores/)).toHaveCount(0);
   await expect(page.getByRole("combobox",{name:"Score evidence",exact:true})).toHaveCount(0);
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("rankings-overall-redesign-viewport.png")});
-  if(testInfo.project.name==="mobile-390")await page.getByRole("combobox",{name:"Sort by",exact:true}).selectOption("score:true");
-  else await page.getByRole("button",{name:/Activity score/}).click();
+  const sortOverallByScore=async(desc:boolean)=>{if(testInfo.project.name==="mobile-390")await page.getByRole("combobox",{name:"Sort by",exact:true}).selectOption("score:"+desc);
+    else await page.getByRole("button",{name:/Activity score/}).click();};
+  await sortOverallByScore(false);
+  await expect(overallTable.locator("tr").first()).toContainText("Review Low");
+  await sortOverallByScore(true);
   await expect(overallTable.locator("tr").first()).toContainText("Review High");
   await page.getByLabel("Find player").fill("Review Low");
   await expect(overallTable.locator("tr")).toHaveCount(1);
@@ -1512,6 +1500,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.goto("/activity");
   await expect(page.getByRole("heading",{name:"Player activity",exact:true})).toBeVisible();
   const recordingCoverage=page.getByRole("region",{name:"Calendar recording coverage",exact:true});
+  await expect(recordingCoverage).toHaveCount(0);
+  await page.getByText("Recording diagnostics",{exact:true}).click();
   const coverageCategories=recordingCoverage.getByRole("group",{name:"Calendar coverage categories",exact:true});
   await expect(coverageCategories.getByRole("button",{name:"Elapsed confirmed slots 4",exact:true})).toBeVisible();
   await expect(coverageCategories.getByRole("button",{name:"Linked published results 2",exact:true})).toBeVisible();
@@ -1529,25 +1519,32 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const activityFilters=page.getByRole("group",{name:"Activity filters",exact:true});
   await expect(activityFilters).toHaveCSS("border-radius","16px");
   await expect(activityFilters.getByLabel("Find player",{exact:true})).toHaveCSS("border-radius","12px");
-  await expect(activityFilters.getByLabel("Sort by",{exact:false})).toHaveCSS("min-height","44px");
+  await expect(activityFilters.getByRole("combobox",{name:"Period (UTC)",exact:true})).toHaveCSS("min-height","44px");
   const activityReport=page.getByRole("region",{name:"Player activity report",exact:true});
   await expect(activityReport).toHaveCSS("border-radius","16px");
-  await expect(page.locator(".activity-coverage-card").first()).toHaveCSS("background-color","rgb(29, 29, 29)");
   const activityRows=activityReport.getByRole("row");
   // The has locator is evaluated relative to each row, not the outer report region.
   const activityKnown=activityRows.filter({has:page.getByRole("button",{name:"Review High",exact:true})});
   const activityMissing=activityRows.filter({has:page.getByRole("button",{name:"Review Unknown",exact:true})});
   await expect(activityKnown).toHaveCount(1);
   await expect(activityMissing).toHaveCount(1);
-  await expect(activityKnown.locator(".activity-outcome-track")).toHaveCount(1);
-  await expect(activityKnown.locator(".activity-outcome-positive")).toHaveCSS("background-color","rgb(81, 214, 138)");
-  await expect(activityMissing.locator(".activity-outcome-track")).toHaveCount(0);
-  if(testInfo.project.name==="mobile-390"){await expect(activityMissing.locator(".activity-mobile-summary")).toContainText("1 unresolved");await expectMobileRowsContained(".activity-report-scroll tbody tr",".activity-mobile-summary");}
-  else {await expect(activityMissing.getByText("No evidence",{exact:true}).first()).toBeVisible();await expect(activityReport.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");}
-  await activityFilters.getByRole("combobox",{name:"Review filter"}).selectOption("missed");
+  await expect(activityKnown.getByText("1 attended events",{exact:true})).toBeVisible();
+  await expect(activityMissing.getByText("1 unresolved",{exact:true})).toBeVisible();
+  await expect(activityMissing.getByText("No confirmed actual attendance",{exact:true})).toBeVisible();
+  if(testInfo.project.name==="mobile-390")await expectMobileRowsContained(".activity-compact-report tbody tr",".activity-compact-outcomes");
+  else await expect(activityReport.getByRole("columnheader",{name:"Player",exact:true})).toBeVisible();
+  const reviewPresets=page.getByRole("group",{name:"Review filter",exact:true});
+  await reviewPresets.getByRole("button",{name:"Confirmed absences",exact:true}).click();
   await expect(activityReport.getByRole("button",{name:"Review Low",exact:true})).toBeVisible();
   await expect(activityReport.getByRole("button",{name:"Review High",exact:true})).toHaveCount(0);
-  await activityFilters.getByRole("combobox",{name:"Review filter"}).selectOption("all");
+  await reviewPresets.getByRole("button",{name:"Registered no-shows",exact:true}).click();
+  await expect(page.getByText("No matching player records",{exact:true})).toBeVisible();
+  await reviewPresets.getByRole("button",{name:"Needs review",exact:true}).click();
+  await expect(activityReport.getByRole("button",{name:"Review Unknown",exact:true})).toBeVisible();
+  await expect(activityReport.getByRole("button",{name:"Review Low",exact:true})).toHaveCount(0);
+  await reviewPresets.getByRole("button",{name:"All players",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Participation matrix",exact:true})).toHaveCount(0);
+  await page.getByText("Advanced review filters",{exact:true}).click();
   await page.getByRole("button",{name:"Participation matrix",exact:true}).click();
   const matrix=page.getByRole("region",{name:"Participation matrix",exact:true});
   await expect(matrix.locator(".state-negative")).toHaveCount(1);
@@ -1566,7 +1563,6 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.getByRole("combobox",{name:"Matrix event type"}).selectOption("all");
   await expect(matrix.locator(".state-negative")).toHaveCount(1);
   await page.getByRole("button",{name:"Activity summary",exact:true}).click();
-  await page.getByText("Advanced review filters",{exact:true}).click();
   await page.getByLabel("Minimum confirmed absences (excluding non-selection)").fill("1");
   await expect(activityReport.getByRole("button",{name:"Review Low",exact:true})).toBeVisible();
   await expect(activityReport.getByRole("button",{name:"Review High",exact:true})).toHaveCount(0);
@@ -1582,7 +1578,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect.poll(()=>activityLow.locator("img").evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
   await activityLow.click();
   await expect(quickView).toBeVisible();
-  await expect(quickView.getByRole("heading",{name:"Overall activity",exact:true})).toBeVisible();
+  await expect(quickView.getByRole("heading",{name:"Overall activity",exact:true})).toHaveCount(0);
+  await expect(quickView.getByRole("heading",{name:"Event history",exact:true})).toBeVisible();
+  await expect(quickView.getByRole("button",{name:"Bear Hunt",exact:true})).toHaveCount(3);
   await expect(page).toHaveURL(/\/activity$/);
   await page.keyboard.press("Escape");
   await expect(quickView).toHaveCount(0);
@@ -1590,7 +1588,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page.getByLabel("Find player")).toHaveValue("Review Low");
   await page.goto("/rankings");
   await expect(page.locator(".app-shell.activity-theme")).toHaveCount(0);
-  await expect(page.getByRole("button",{name:"Overall",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByRole("button",{name:"Attendance",exact:true})).toHaveAttribute("aria-pressed","true");
 
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("overall-ranking.png"),fullPage:true});
@@ -1600,6 +1598,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.getByRole("button",{name:category,exact:true}).click();
     await expectRankingSelection(category);
     if(category==="Contribution")await page.getByLabel("Event / metric").selectOption("bear_damage");
+    await expect(page.getByText("No ranked players yet",{exact:true})).toBeVisible();
+    await page.getByRole("checkbox",{name:/Show players without a rank/}).check();
     if(testInfo.project.name==="mobile-390"){
       const metricControl=rankingFilters.getByRole("combobox",{name:/^Event \/ metric/});
       const scopeControl=rankingFilters.getByRole("combobox",{name:"Scope",exact:true});
@@ -1619,7 +1619,9 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
       await expect.poll(()=>metricPanel.locator(".rankings-table-scroll").evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
       await metricPanel.getByRole("combobox",{name:"Metric sort order",exact:true}).selectOption("value:true");
     }else await expect(metricPanel.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");
-    await expect(page.getByRole("region",{name:"Metric coverage",exact:true}).locator(".rankings-summary-card")).toHaveCount(3);
+    await expect(metricPanel).toContainText("Qualifying players: 0 of 3");
+    await expect(metricPanel.locator("tr[data-ranked=false]")).toHaveCount(3);
+    if(category==="Attendance")await expect(table.getByRole("row").filter({has:page.getByRole("button",{name:"Review High",exact:true})})).toContainText("1 / 1");
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await page.screenshot({path:testInfo.outputPath("rankings-"+category.toLowerCase()+"-redesign-viewport.png")});
   }
@@ -1632,8 +1634,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   // Exercise the new surfaces in Russian without altering the default test locale.
   await page.evaluate(()=>localStorage.setItem("vzn.locale","ru"));
   await page.goto("/activity");
-  await expect(page.getByRole("button",{name:"Матрица участия",exact:true})).toBeVisible();
-  await expectMobileRowsContained(".activity-report-scroll tbody tr",".activity-mobile-summary");
+  await expect(page.getByRole("button",{name:"Неявки после регистрации",exact:true})).toBeVisible();
+  await expectMobileRowsContained(".activity-compact-report tbody tr",".activity-compact-outcomes");
   await page.getByText("Расширенные фильтры проверки",{exact:true}).click();
   await expect(page.getByLabel("Минимум подтверждённых отсутствий (без непопадания в состав)")).toBeVisible();
   await page.getByRole("button",{name:"Матрица участия",exact:true}).click();
@@ -1646,6 +1648,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await page.goto("/rankings");
   await expect(page.getByRole("button",{name:"Общая активность",exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Посещаемость",exact:true}).click();
+  await page.getByRole("checkbox",{name:/Показать игроков без места/}).check();
   if(testInfo.project.name==="mobile-390"){await expect(page.getByRole("combobox",{name:"Сортировка показателя",exact:true})).toBeVisible();await expectMobileRowsContained(".rankings-panel--metric tbody tr",".metric-mobile-summary");}
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
   await page.screenshot({path:testInfo.outputPath("metric-rankings-ru.png")});
@@ -2296,8 +2299,10 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(viewer.getByLabel("Current group",{exact:true})).toHaveCount(0);
     await expect(viewer.getByLabel("Current alliance",{exact:true})).toHaveCount(0);
     await expect(viewer.locator(".overview-theme")).toHaveCount(1);
-    await expect(viewer.locator(".overview-shortcuts")).toHaveCount(0);
-    await expect(viewer.locator(".overview-kpi")).toHaveCount(2);
+    await expect(viewer.getByRole("region",{name:"Primary alliance record summary"})).toBeVisible();
+    await expect(viewer.getByRole("region",{name:"Awaiting publication"})).toHaveCount(0);
+    await expect(viewer.getByText("Last observation",{exact:false})).toHaveCount(0);
+    await expect(viewer.locator(".analytics-heatmap,.overall-distribution")).toHaveCount(0);
     await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await viewer.screenshot({path:testInfo.outputPath("member-overview-redesign.png")});
     await expect(viewer.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Admin",exact:true})).toHaveCount(0);
@@ -2332,6 +2337,10 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(viewer.locator(".app-shell.activity-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
     await expect(viewer.getByRole("group",{name:"Activity filters",exact:true})).toHaveCSS("border-radius","16px");
     await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+    await expect(viewer.getByRole("group",{name:"Review filter",exact:true})).toHaveCount(0);
+    await expect(viewer.getByText("Advanced review filters",{exact:true})).toHaveCount(0);
+    await expect(viewer.getByText("Recording diagnostics",{exact:true})).toHaveCount(0);
+    await expect(viewer.getByLabel("Find player",{exact:true})).toBeVisible();
     await viewer.screenshot({path:testInfo.outputPath("member-activity-redesign.png")});
     await viewer.goto("/rankings");
     await expect(viewer.getByRole("heading",{name:"Rankings",exact:true})).toBeVisible();

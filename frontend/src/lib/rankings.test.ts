@@ -1,5 +1,6 @@
 import {expect,it} from "vitest";
-import {options,rankingRows,sortRows} from "./rankings";
+import {minimumMetricSamples,options,overallRankingPositions,primaryRankingReport,rankingRows,sortRows} from "./rankings";
+import {overallRows} from "./overall";
 import type {ActivityPlayer,AnalyticsReport,Counts,Metrics} from "./analytics";
 const blank:Metrics={observed_events:0,observed_sessions:0};
 const counts=(positive:number,negative:number,unknown=0,excused=0):Counts=>({positive,negative,unknown,excused,known:positive+negative,rate:positive+negative?100*positive/(positive+negative):null});
@@ -41,4 +42,25 @@ it("keeps saved unverified results separate from observed eligible numerator",()
  d.events[1].personal_activity={new:{home:"primary",outcome:"positive",recorded:true,registration:null,partial_battle:false}};
  const row=rankingRows(d,options.attendance[0],"total")[0];
  expect([row.expected,row.observedEligible,row.unverifiedRecorded,row.rank]).toEqual([1,1,1,null]);
+});
+
+it("ranks only current primary members and separates small-sample rates without changing the displayed rate",()=>{
+ const r=report([player("one",{bear_trap:{...blank,observed_events:2,attendance:counts(1,0,0,1)}}),player("two",{bear_trap:{...blank,observed_events:2,attendance:counts(1,1)}}),{...player("guest",{}),primary_alliance_id:"academy"},{...player("former",{}),group_status:"inactive"}],"bear_trap",2);
+ const scoped=primaryRankingReport(r,"a");
+ expect(scoped.players.map(p=>p.fid)).toEqual(["one","two"]);
+ expect(primaryRankingReport(r,null).players).toEqual([]);
+ const rows=rankingRows(scoped,options.attendance[0],"total",minimumMetricSamples);
+ expect(rows.map(r=>[r.rank,r.value,r.counts?.known])).toEqual([[null,100,1],[1,50,2]]);
+});
+it("keeps a single recorded damage score without giving it a place against a better-established player",()=>{
+ const p=(fid:string,total:string,samples:number)=>player(fid,{bear_trap:{...blank,damage:{samples,total,average:null,maximum:null}}});
+ const rows=rankingRows(report([p("one","500",1),p("two","100",2)],"bear_trap",2),options.contribution[0],"total",minimumMetricSamples);
+ expect(rows.map(r=>[r.rank,r.value])).toEqual([[null,"500"],[1,"100"]]);
+});
+it("ranks the unchanged overall score best-first without assigning a place to a provisional or missing score",()=>{
+ const b={...blank,attendance:counts(3,0)},f={...blank,attendance:counts(2,1),reliability:counts(2,1)};
+ const p=(fid:string,metrics:Partial<ActivityPlayer["metrics"]>)=>({...player(fid,metrics),overall_coverage:{expected:3,resolved:3,unknown:0,unobserved:0,outside:0,unresolved_home:0,unverified_evidence:0,excused:0,partial_battles:0,last_activity:null}});
+ const reportRows=overallRows(report([p("partial",{bear_trap:b}),p("score",{bear_trap:b,foundry:f}),p("lower",{foundry:{...f,attendance:counts(1,2),reliability:counts(0,3)}}),p("missing",{})],"bear_trap",3));
+ expect(reportRows.find(r=>r.player.fid==="partial")?.score).toBe(100);
+ expect([...overallRankingPositions(reportRows)]).toEqual([["score",1],["lower",2]]);
 });

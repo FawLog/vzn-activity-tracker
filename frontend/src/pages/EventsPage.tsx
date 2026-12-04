@@ -8,7 +8,7 @@ import { PageHeader, SectionHeader } from "../components/Page";
 import { api } from "../lib/api";
 import { useGroupContext } from "../lib/group-context";
 import { eventLabel, eventTypeOptions } from "../lib/format";
-import { navigate } from "../lib/router";
+import { navigate, useLocation } from "../lib/router";
 import type { EventRecord } from "../lib/types";
 
 export function EventsPage() {
@@ -17,7 +17,10 @@ export function EventsPage() {
   const selectedAlliance=alliances.find(a=>a.group_id===selectedGroup?.id&&a.alliance_type==="primary");
   const groupId=selectedGroup?.id,allianceId=selectedAlliance?.id;
   const [sortValue,setSortValue]=useState("occurred_on:desc");
-  const [status,setStatus]=useState("all");
+  const {search}=useLocation();
+  const defaultStatus=canEdit&&new URLSearchParams(search).get("status")==="draft"?"draft":"all";
+  const [status,setStatus]=useState(defaultStatus);
+  useEffect(()=>setStatus(defaultStatus),[defaultStatus]);
   const [type,setType]=useState("all");
   const [query,setQuery]=useState("");
   const [retry,setRetry]=useState(0);

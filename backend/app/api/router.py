@@ -1115,9 +1115,9 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/analytics")
     async def group_analytics(request: Request, group_id: str, start: date, end: date, alliance_id: str | None = None, managed: bool = False):
-        require_group_reader(request, settings, group_id)
+        session = require_group_reader(request, settings, group_id)
         try:
-            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, managed=True)
+            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, managed=True, viewer=session.read_only)
         except LookupError as error:
             raise _not_found(str(error)) from error
         except ValueError as error:
@@ -1125,9 +1125,9 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/alliances/{alliance_id}/analytics")
     async def alliance_analytics(request: Request, group_id: str, alliance_id: str, start: date, end: date):
-        require_group_reader(request, settings, group_id)
+        session = require_group_reader(request, settings, group_id)
         try:
-            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, managed=True)
+            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, managed=True, viewer=session.read_only)
         except LookupError as error:
             raise _not_found(str(error)) from error
         except ValueError as error:
@@ -1135,9 +1135,9 @@ def create_api_router(settings: Settings) -> APIRouter:
 
     @router.get("/groups/{group_id}/players/{fid}/activity")
     async def player_activity(request: Request, group_id: str, fid: str, start: date, end: date, alliance_id: str | None = None, managed: bool = False):
-        require_group_reader(request, settings, group_id)
+        session = require_group_reader(request, settings, group_id)
         try:
-            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, fid, managed=True)
+            return await asyncio.to_thread(analytics.report, settings.database_path, group_id, alliance_id, start, end, fid, managed=True, viewer=session.read_only)
         except LookupError as error:
             raise _not_found(str(error)) from error
         except ValueError as error:

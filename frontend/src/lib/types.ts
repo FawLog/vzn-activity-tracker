@@ -188,6 +188,7 @@ export interface OverviewData {
   events: number;
   published_events: number;
   recent_events: EventRecord[];
+  recent_published_events?: EventRecord[];
   alliance: AllianceStatistics | null;
 }
 
@@ -200,8 +201,8 @@ export interface AllianceStatistics {
   power_rank: number | null;
   leader_name: string | null;
   flag_url: string | null;
-  source_observed_at: string;
-  received_at: string;
+  source_observed_at?: string;
+  received_at?: string;
   power_change: number | null;
   previous_source_observed_at?: string | null;
 }

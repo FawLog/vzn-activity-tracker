@@ -1,5 +1,5 @@
 import { expect,it } from "vitest";
-import { canyonReviewRows, summarizeReview, reviewRowIssue, reviewImportState,type ReviewRow } from "./ocrReview";
+import { previewRowKey, canyonReviewRows, summarizeReview, reviewRowIssue, reviewImportState,type ReviewRow } from "./ocrReview";
 const row=(fid:string,nickname:string,extra:Partial<ReviewRow>={}):ReviewRow=>({fid,nickname,source:"a.png",include:true,match:"exact",...extra});
 it("deduplicates by FID rather than OCR name for championship",()=>{
  const r=summarizeReview([row("1","Sora"),row("1","Sora #2",{source:"b.png"}),row("2","Fox")],"alliance_championship");
@@ -104,4 +104,16 @@ it("combines independent partial observations at one rank without inventing a ze
  expect(rows).toHaveLength(1);
  expect(rows[0]).toMatchObject({nickname:"A",rank:37,points:0});
  expect(canyonReviewRows([{nickname:"A",rank:37,source:"a"}])[0].points).toBeUndefined();
+});
+
+it("keeps distinct unnamed Championship cards and requires explicit resolution",()=>{
+ const a=row("","Unreadable nickname",{registrationAnchor:364,unreadableName:true,match:"unknown"});
+ const b={...a,registrationAnchor:475};
+ expect(previewRowKey(a,1)).not.toBe(previewRowKey(b,1));
+ expect(previewRowKey(a,1)).not.toBe(previewRowKey(a,2));
+ expect(reviewImportState([a,b],"alliance_championship").ready).toBe(false);
+ const reviewed=reviewImportState([{...a,fid:"1",match:"manual"},{...b,fid:"1",match:"manual"}],"alliance_championship");
+ expect(reviewed.ready).toBe(true);
+ expect(reviewed.confirmedRows).toHaveLength(1);
+ expect(reviewed.summary.duplicates).toBe(1);
 });

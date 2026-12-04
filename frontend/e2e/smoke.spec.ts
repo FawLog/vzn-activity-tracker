@@ -2149,11 +2149,42 @@ test("member access renders read-only views and denies direct mutations", async 
   try{
     // Publish unsaved Championship edits directly from the simplified editor.
     // The existing member flow still verifies the actual published result.
+    await page.route("**/api/v1/ocr/status",route=>route.fulfill({json:{configured:true,provider:"google_vision",max_image_bytes:921600}}));
+    let championshipOcrCalls=0;
+    await page.route("**/ocr/preview",async route=>{
+      championshipOcrCalls++;
+      const words:[string,number,number,number][]=[["Registered: 1/60",240,80,155],[nickname,132,142,130],["3.395",490,164,70],["R",132,185,12],["3",147,185,12],["5,875",490,275,65],["R4",132,296,30]];
+      await route.fulfill({json:{provider:"google_vision",text:nickname,tokens:words.map(([text,x,y,w])=>({text,vertices:[{x,y},{x:x+w,y},{x:x+w,y:y+20},{x,y:y+20}]})),warnings:[]}});
+    });
     await page.goto("/events/"+publishedId);
     const publish=page.getByRole("button",{name:"Publish event",exact:true});
     await expect(publish).toBeDisabled();
     await expect(page.getByRole("radio",{name:"Publish recorded results",exact:true})).toHaveCount(0);
     await expect(page.getByRole("button",{name:"Review completeness",exact:true})).toHaveCount(0);
+    const fixtureRaster=Buffer.from(await page.evaluate(()=>{
+      const canvas=document.createElement("canvas");canvas.width=640;canvas.height=420;
+      const ctx=canvas.getContext("2d")!;ctx.fillStyle="#a9c2ee";ctx.fillRect(0,0,640,420);
+      ctx.fillStyle="#d4494e";ctx.fillRect(20,224,105,107);
+      return canvas.toDataURL("image/png").split(",")[1];
+    }),"base64");
+    await page.getByLabel("Choose screenshots",{exact:true}).setInputFiles({name:"championship-fixture.png",mimeType:"image/png",buffer:fixtureRaster});
+    await page.getByRole("button",{name:"Recognize screenshots",exact:true}).click();
+    const unreadableCard=page.getByRole("article",{name:"OCR row Unreadable nickname",exact:true});
+    await expect(unreadableCard.getByLabel("Match Unreadable nickname",{exact:true})).toHaveValue("");
+    await page.getByText("Show 1 exact matches",{exact:true}).click();
+    await expect(page.getByLabel("Match "+nickname,{exact:true})).toHaveValue(fid);
+    const importReview=page.getByRole("button",{name:"Review & import",exact:true});
+    await expect(importReview).toBeDisabled();
+    await unreadableCard.getByRole("button",{name:"Find avatar suggestion",exact:true}).click();
+    await expect(unreadableCard.getByRole("img",{name:"Screenshot avatar crop",exact:true})).toBeVisible();
+    await expect(unreadableCard.getByLabel("Match Unreadable nickname",{exact:true})).toHaveValue("");
+    await unreadableCard.getByLabel("Match Unreadable nickname",{exact:true}).selectOption(fid);
+    await importReview.click();
+    await expect(page.getByLabel(nickname+" Registered",{exact:true})).toBeChecked();
+    expect((await (await page.request.get(root+"/events/"+publishedId)).json()).status).toBe("draft");
+    expect(championshipOcrCalls).toBe(1);
+    await page.unroute("**/ocr/preview");
+    await page.unroute("**/api/v1/ocr/status");
     await page.getByLabel(nickname+" Registered",{exact:true}).check();
     await page.getByLabel("Championship Excused excused",{exact:true}).check();
     await expect(page.getByRole("region",{name:"Publication",exact:true}).getByRole("status")).toHaveText(/^1 registered · [1-9]\d* not registered · 1 excused$/);

@@ -216,9 +216,14 @@ Optional `GOOGLE_VISION_API_KEY` in the existing root-protected production `.env
    configuration or no unique active group match, the Discord option is absent.
 5. In separate browser sessions test a guild member, a nonmember, officer and
    owner logins. Verify a member sees published statistics only and writes are
-   denied. Keep local shared access during testing; then explicitly disable it
-   in **Admin → Member access** if Discord should be the only member entry point.
-   This does not disable named officer or owner accounts.
+   denied. Keep **Admin → Member access** enabled for members without Discord.
+   They choose member password sign-in, enter their group's display name
+   (case-insensitive) and its own shared password. Each active group has a
+   distinct login name and can have its own password. Changing or disabling
+   one group's password revokes only that group's password sessions. The owner
+   signs in as `admin` with the existing administrator password; older clients
+   may still omit the owner username. The
+   existing password and sessions migrate unchanged in schema version 34.
 
 Discord viewer sessions keep the access token only in the single backend worker's
 memory, capped by the site's session lifetime and the Discord token expiration.
@@ -226,4 +231,4 @@ The backend rechecks membership on the first API call after five minutes. It
 rejects the session if membership cannot be confirmed. Backend restart signs out
 Discord viewers only. This feature assumes one worker; do not scale it out
 without shared protected storage. To disable it, remove the Discord environment
-settings and recreate only the VZN backend. No schema migration is required.
+settings and recreate only the VZN backend. 

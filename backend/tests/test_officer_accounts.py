@@ -118,3 +118,51 @@ def test_named_login_cannot_fall_back_to_owner_or_shared_password(authenticated_
     assert c.get("/api/v1/auth/session").json()["role"]=="officer"
     assert c.post("/api/v1/auth/logout").status_code==204
     assert any(r["action"]=="account_signed_out" and r["actor"]=="officer:named" for r in owner.get("/api/v1/admin/audit").json()["items"])
+
+
+def test_officers_in_two_groups_cannot_access_each_others_events(authenticated_client):
+    owner = authenticated_client
+    first = create_onboarded_group(owner, "VZN")["id"]
+    second = owner.post("/api/v1/groups", json=group_payload("000")).json()["id"]
+    create(owner, first, "vzn-officer")
+    create(owner, second, "000-officer")
+    assert owner.put("/api/v1/admin/member-access", json={"group_id":first,"password":PASSWORD}).status_code == 409
+    roots = [f"/api/v1/groups/{gid}" for gid in (first, second)]
+    aids = [owner.get(root + "/alliances").json()["items"][0]["id"] for root in roots]
+    def create_event(client, root, aid):
+        return client.post(root + f"/alliances/{aid}/events",
+                           json={"event_type":"alliance_championship","occurred_on":"2026-01-01"})
+    with TestClient(owner.app) as vzn, TestClient(owner.app) as group000:
+        assert login(vzn, "vzn-officer").status_code == 200
+        assert login(group000, "000-officer").status_code == 200
+        own = [create_event(client, root, aid) for client, root, aid in zip((vzn, group000), roots, aids)]
+        assert [response.status_code for response in own] == [201, 201]
+        for index, client in enumerate((vzn, group000)):
+            other = 1 - index
+            eid = own[other].json()["id"]
+            assert [x["id"] for x in client.get("/api/v1/groups").json()["items"]] == [(first, second)[index]]
+            assert create_event(client, roots[other], aids[other]).status_code == 403
+            assert client.get(roots[other] + f"/events/{eid}").status_code == 403
+            assert client.get(roots[index] + f"/events/{eid}").status_code == 404
+            assert client.post(roots[other] + f"/events/{eid}/manage",
+                               json={"action":"delete","confirmed":True}).status_code == 403
+            assert owner.get(roots[other] + f"/events/{eid}").status_code == 200
+
+
+def test_reserved_admin_login_uses_only_the_owner_password(authenticated_client):
+    owner = authenticated_client
+    gid = create_onboarded_group(owner)["id"]
+    shared = "test-only shared viewer password"
+    owner_password = "a sufficiently long test password"
+    assert owner.put("/api/v1/admin/member-access", json={"group_id":gid,"password":shared}).status_code == 200
+    assert owner.post(ACCOUNTS, json={"username":"ADMIN","group_id":gid,"role":"officer","password":PASSWORD}).status_code == 409
+    create(owner, gid, "actual-officer")
+    with TestClient(owner.app) as browser:
+        assert login(browser, "admin", shared).status_code == 401
+        assert login(browser, "admin", PASSWORD).status_code == 401
+        assert login(browser, "actual-officer", owner_password).status_code == 401
+        result = login(browser, "admin", owner_password)
+        assert result.status_code == 200, result.text
+        assert result.json()["role"] == "admin"
+        assert browser.get("/api/v1/admin/accounts").status_code == 200
+        assert browser.get("/api/v1/auth/session").json()["role"] == "admin"

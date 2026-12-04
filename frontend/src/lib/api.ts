@@ -60,9 +60,9 @@ export const api = {
   resetAccount:(id:string,password:string)=>request<PersonalAccount>(`/api/v1/admin/accounts/${encodeURIComponent(id)}/password`,{method:"PUT",body:JSON.stringify({password})}),
   disableAccount:(id:string)=>request<PersonalAccount>(`/api/v1/admin/accounts/${encodeURIComponent(id)}/disable`,{method:"POST"}),
   changePersonalPassword:(current_password:string,new_password:string)=>request<void>("/api/v1/auth/password",{method:"POST",body:JSON.stringify({current_password,new_password})}),
-  memberAccess:()=>request<MemberAccess>("/api/v1/admin/member-access"),
+  memberAccess:(groupId:string)=>request<MemberAccess>(`/api/v1/admin/member-access?group_id=${encodeURIComponent(groupId)}`),
   setMemberAccess:(group_id:string,password:string)=>request<MemberAccess>("/api/v1/admin/member-access",{method:"PUT",body:JSON.stringify({group_id,password})}),
-  disableMemberAccess:()=>request<MemberAccess>("/api/v1/admin/member-access",{method:"DELETE"}),
+  disableMemberAccess:(groupId:string)=>request<MemberAccess>(`/api/v1/admin/member-access?group_id=${encodeURIComponent(groupId)}`,{method:"DELETE"}),
   setCalendarEntryGrouping:(groupId:string,id:string,revision:number,cycle_date:string|null,session_key:string|null)=>request<CalendarEventLinkState>(`/api/v1/groups/${encodeURIComponent(groupId)}/calendar/${encodeURIComponent(id)}/entry-group`,{method:"PUT",body:JSON.stringify({revision,cycle_date,session_key})}),
   startCalendarEntry:(groupId:string,id:string,revision:number)=>request<CalendarEventLinkState>(`/api/v1/groups/${encodeURIComponent(groupId)}/calendar/${encodeURIComponent(id)}/start-entry`,{method:"POST",body:JSON.stringify({revision,confirmed:true})}),
   createCalendarDraft:(groupId:string,id:string,payload:CalendarDraftPayload)=>request<CalendarEventLinkState>(`/api/v1/groups/${encodeURIComponent(groupId)}/calendar/${encodeURIComponent(id)}/draft`,{method:"POST",body:JSON.stringify(payload)}),
@@ -99,7 +99,11 @@ export const api = {
   playerActivity: (groupId:string,fid:string,start:string,end:string) => request<AnalyticsReport>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}/activity?`+new URLSearchParams({start,end})),
   ocrStatus: () => request<{configured:boolean;provider:string;max_image_bytes:number}>("/api/v1/ocr/status"),
   ocrPreview: (groupId:string,eventId:string,sessionId:string,image:Blob) => request<OcrPreview>(`/api/v1/groups/${encodeURIComponent(groupId)}/events/${encodeURIComponent(eventId)}/sessions/${encodeURIComponent(sessionId)}/ocr/preview`, {method:"POST",headers:{"Content-Type":image.type},body:image}),
-  csrf: () => request<{ csrf_token: string; authenticated: boolean; role: AccessRole|null; username?:string|null; discord_enabled?:boolean }>("/api/v1/auth/csrf"),
+  csrf: () => request<{ csrf_token: string; authenticated: boolean; role: AccessRole|null; username?:string|null; discord_enabled?:boolean; group_password_enabled?:boolean }>("/api/v1/auth/csrf"),
+  loginMember: (groupName:string,password:string) =>
+    request<{ csrf_token:string; authenticated:true; role:AccessRole; username?:string|null }>("/api/v1/auth/member/login", {
+      method:"POST",body:JSON.stringify({group_name:groupName,password}),
+    }),
   login: (password: string,username?:string) =>
     request<{ csrf_token: string; authenticated: true; role: AccessRole; username?:string|null }>("/api/v1/auth/login", {
       method: "POST",

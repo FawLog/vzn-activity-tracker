@@ -139,3 +139,81 @@ def test_member_bear_projection_keeps_raw_host_evidence_admin_only(authenticated
     assert {r["fid"] for r in data["completion"]}=={"primary-visitor","reviewed-primary"}
     assert len(admin.get(eroot+"/editor").json()["sessions"][0]["rows"])==4
     member.close()
+
+
+def test_group_name_password_is_read_only_scoped_and_revoked(authenticated_client):
+    admin = authenticated_client
+    gid = create_onboarded_group(admin, "VZN")["id"]
+    other = admin.post("/api/v1/groups", json=group_payload("ABC")).json()["id"]
+    access = "/api/v1/admin/member-access"
+    key = "/api/v1/auth/member/login"
+    viewer = TestClient(admin.app)
+    try:
+        assert "group_password_enabled" not in viewer.get("/api/v1/auth/csrf").json()
+        assert admin.put(access, json={"group_id": gid, "password": MEMBER_PASSWORD}).status_code == 200
+        capabilities = viewer.get("/api/v1/auth/csrf").json()
+        assert capabilities["group_password_enabled"] is True
+        assert "group_name" not in capabilities
+        headers = {"X-CSRF-Token": capabilities["csrf_token"]}
+        assert viewer.post(key, json={"group_name":"VZN","password":MEMBER_PASSWORD}).status_code == 403
+        assert viewer.post(key, json={"group_name":"ABC","password":MEMBER_PASSWORD}, headers=headers).status_code == 401
+        assert viewer.post(key, json={"group_name":"VZN","password":"a sufficiently long test password"}, headers=headers).status_code == 401
+        response = viewer.post(key, json={"group_name":"  vzn  ","password":MEMBER_PASSWORD}, headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["role"] == "member"
+        assert [x["id"] for x in viewer.get("/api/v1/groups").json()["items"]] == [gid]
+        assert viewer.get(f"/api/v1/groups/{other}").status_code == 403
+        headers = {"X-CSRF-Token": response.json()["csrf_token"]}
+        assert viewer.post(f"/api/v1/groups/{gid}/players", json={"fid":"test","nickname":"Write"}, headers=headers).status_code == 403
+        assert admin.put(access, json={"group_id":gid, "password":NEW_PASSWORD}).status_code == 200
+        assert viewer.get("/api/v1/groups").status_code == 401
+        headers = {"X-CSRF-Token": viewer.get("/api/v1/auth/csrf").json()["csrf_token"]}
+        assert viewer.post(key, json={"group_name":"VZN","password":MEMBER_PASSWORD}, headers=headers).status_code == 401
+        assert viewer.post(key, json={"group_name":"VZN","password":NEW_PASSWORD}, headers=headers).status_code == 200
+        assert admin.get("/api/v1/auth/session").json()["role"] == "admin"
+    finally:
+        viewer.close()
+
+
+def test_two_group_passwords_and_scoped_revocation(authenticated_client):
+    owner = authenticated_client
+    first = create_onboarded_group(owner, "VZN")["id"]
+    second = owner.post("/api/v1/groups", json=group_payload("000")).json()["id"]
+    assert owner.post("/api/v1/groups", json=group_payload("vzn")).status_code == 409
+    assert owner.patch(f"/api/v1/groups/{second}", json={"name":"vZn"}).status_code == 409
+    access = "/api/v1/admin/member-access"
+    key = "/api/v1/auth/member/login"
+    scoped = lambda gid: access + "?group_id=" + gid
+    other_password = "a separate test-only second group password"
+
+    assert owner.put(access, json={"group_id":first,"password":MEMBER_PASSWORD}).status_code == 200
+    assert owner.put(access, json={"group_id":second,"password":MEMBER_PASSWORD}).status_code == 409
+    assert owner.put(access, json={"group_id":second,"password":other_password}).status_code == 200
+    assert owner.get(scoped(first)).json()["enabled"]
+    assert owner.get(scoped(second)).json()["enabled"]
+    assert owner.delete(access).status_code == 409
+    assert [row["id"] for row in owner.get("/api/v1/groups").json()["items"]] == [second, first]
+
+    def by_group(client, group_name, password):
+        csrf = client.get("/api/v1/auth/csrf").json()["csrf_token"]
+        return client.post(key, json={"group_name":group_name,"password":password},
+                           headers={"X-CSRF-Token":csrf})
+
+    with TestClient(owner.app) as vzn, TestClient(owner.app) as group000:
+        assert vzn.get("/api/v1/auth/csrf").json()["group_password_enabled"]
+        assert sign_in(vzn, MEMBER_PASSWORD).status_code == 401
+        assert by_group(vzn, "000", MEMBER_PASSWORD).status_code == 401
+        assert by_group(vzn, "vzn", MEMBER_PASSWORD).status_code == 200
+        assert by_group(group000, "000", other_password).status_code == 200
+        for viewer, gid, other in ((vzn, first, second), (group000, second, first)):
+            assert [row["id"] for row in viewer.get("/api/v1/groups").json()["items"]] == [gid]
+            assert viewer.get(f"/api/v1/groups/{gid}/overview").status_code == 200
+            assert viewer.get(f"/api/v1/groups/{other}/overview").status_code == 403
+        assert owner.put(access, json={"group_id":first,"password":NEW_PASSWORD}).status_code == 200
+        assert vzn.get("/api/v1/groups").status_code == 401
+        assert group000.get("/api/v1/groups").status_code == 200
+        assert by_group(vzn, "VZN", NEW_PASSWORD).status_code == 200
+        assert owner.delete(scoped(second)).status_code == 200
+        assert group000.get("/api/v1/groups").status_code == 401
+        assert vzn.get("/api/v1/groups").status_code == 200
+        assert owner.get(scoped(first)).json()["enabled"]

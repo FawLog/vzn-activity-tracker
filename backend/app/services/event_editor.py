@@ -807,8 +807,9 @@ def publish_bear(path,group_id,event_id,payload: BearPublication):
                 ON m.session_id=r.session_id AND m.player_fid=r.player_fid AND m.metric_key='damage'
                 WHERE r.session_id=? AND (r.attendance='confirmed_present' OR m.raw_value>0)""",(s["id"],)).fetchone() for s in sessions):
                 raise ValueError("Every expected trap needs actual participant evidence")
-            if not payload.automatic and any(homes[fid] is None for fid in present):
-                raise ValueError("Resolve historical home for every recorded participant before complete publication")
+            # Trap attendance is evidence, not proof of home membership. A
+            # recorded guest or unresolved attendee need not be classified to
+            # finalize a verified primary roster. Neither enters its outcomes.
             if any(homes[fid]!=event["alliance_id"] for fid in roster):
                 raise ValueError("Confirm primary home for every reviewed roster member")
             review=CompletionReview(revisions=payload.revisions,roster=payload.roster,

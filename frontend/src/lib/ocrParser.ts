@@ -2,7 +2,7 @@ import type { OcrPreview } from "./api";
 
 export type AvatarRegion = {source:string;x:number;y:number;size:number};
 export type ScoreRegion = {source:string;x:number;y:number;width:number;height:number};
-export type ParsedRow = { registrationAnchor?:number; scoreRegion?:ScoreRegion; avatarRegion?:AvatarRegion; nickname: string; damage?: number; completed?: number; total?: number; points?: number; role?: "main"|"substitute"; rank?: number; unreadableName?: boolean; source: string };
+export type ParsedRow = { registrationAnchor?:number; bearDamageAnchor?:number; scoreRegion?:ScoreRegion; avatarRegion?:AvatarRegion; nickname: string; damage?: number; completed?: number; total?: number; points?: number; role?: "main"|"substitute"; rank?: number; unreadableName?: boolean; source: string };
 type Word = { text: string; x: number; y: number; right: number; height: number };
 type Line = { words: Word[]; y: number; height: number };
 export const normalizeName = (name:string) => name.normalize("NFC").trim().replace(/^\s*\[[^\]]+\]\s*/, "").replace(/\s+/g," ").toLowerCase();
@@ -453,7 +453,7 @@ export function parseScreenshot(preview:OcrPreview,eventType:string,sessionKey:s
     // necessarily the nickname. Search within the same bounded row and column.
     const damagePattern=/(?:Damage\s*Points|(?:очки\s+)?урона?)\s*:\s*(.+)$/iu;
     const anchors=lines.filter(l=>l.y>(header?.y??heading?.y??-1)&&damagePattern.test(lineText(l)));
-    let positiveAnchors=0;
+    let positiveAnchors=0, readableRows=0;
     for(let i=0;i<anchors.length;i++){
       const l=anchors[i],text=lineText(l),match=text.match(damagePattern)!;
       const damage=numberFrom(match[1]);
@@ -485,10 +485,15 @@ export function parseScreenshot(preview:OcrPreview,eventType:string,sessionKey:s
       // aligned text line; never borrow a nickname from the previous damage row.
       const plain=[...new Set(candidates.filter(c=>!c.tagged).map(c=>c.name))];
       const name=distinct.length===1?distinct[0]:distinct.length===0&&plain.length===1?plain[0]:"";
-      if(!name){warnings.push("Cannot associate damage with a nickname: "+text);continue}
+      if(!name){
+        warnings.push("Cannot associate damage with a nickname: "+text);
+        rows.push({nickname:"Unreadable nickname",unreadableName:true,damage,source,bearDamageAnchor:l.y});
+        continue;
+      }
+      readableRows++;
       rows.push({nickname:name,damage,source});
     }
-    warnings.push("Bear damage rows: "+rows.length+" of "+positiveAnchors+" detected non-zero damage anchors; verify against the screenshot.");
+    warnings.push("Bear damage rows: "+readableRows+" of "+positiveAnchors+" detected non-zero damage anchors; verify against the screenshot.");
   }else if(eventType==="alliance_championship"){
     const header=lines.find(l=>/(?:Registered|зарегистрирован[оы]?|регистрация)\s*:\s*\d+\s*\/\s*\d+/iu.test(lineText(l)));
     if(!header)warnings.push("Registration header not visible; verify screenshot type manually.");

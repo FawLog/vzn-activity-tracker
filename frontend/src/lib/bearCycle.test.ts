@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
 import type {BearPlan,ManualEvent,ManualRow,ManualSession} from "./types";
-import {bearCycleSummary,bearPlanIssues,parseExpectedTraps} from "./bearCycle";
+import {bearCycleSummary,bearOcrReconciliation,bearPlanIssues,parseExpectedTraps} from "./bearCycle";
 
 const row=(fid:string,damage?:number):ManualRow=>({fid,nickname:fid,registration:"unknown",eligibility:"unknown",role:null,registered_by:null,attendance:"unknown",metrics:damage===undefined?{}:{damage}});
 const session=(key:string,rows:ManualRow[]):ManualSession=>({id:key,session_key:key,started_at:"2026-11-29T15:00Z",revision:1,roster_complete:false,registration_complete:false,attendance_complete:false,results_complete:false,rows});
@@ -30,4 +30,22 @@ it("deduplicates attendance across hosts and separates exceptions and uncertain 
  expect(summary.unknown).toEqual(["unknown","uncertain"]);expect(summary.conflicts).toEqual([]);
  const bad={...event,sessions:[session("trap_1",[{...row("a",100),eligibility:"no_duty"}])]};
  expect(bearCycleSummary(bad,"primary",{a:"primary"},["a"],[],[]).conflicts).toEqual(["a"]);
+});
+
+
+it("reconciles recognized rows without counting unmatched, excluded, or duplicate rows as players",()=>{
+ const sample=(fid:string)=>({fid,nickname:fid,source:"page",include:true,match:"exact" as const,damage:100});
+ const rows=[
+  sample("vzn"),sample("academy"),sample("vzn"),sample("unknown-home"),
+  sample("conflicting-home"),{...sample("unmatched"),fid:"",match:"unknown" as const},
+  {...sample("suggestion"),match:"suggested" as const},
+  {...sample("noise"),include:false},{...sample("invalid-damage"),damage:undefined},
+  sample("conflicting-damage"),{...sample("conflicting-damage"),damage:200},
+ ];
+ const counts=bearOcrReconciliation(rows,{
+  primaryId:"primary",homes:{vzn:"primary",academy:"host","conflicting-home":"primary"},
+  conflicts:new Set(["conflicting-home"])
+ });
+ expect(counts).toEqual({recognized:11,primary:1,outside:1,unresolved:2,needsReview:5,omitted:1,duplicates:1});
+ expect(counts.recognized).toBe(counts.primary+counts.outside+counts.unresolved+counts.needsReview+counts.omitted+counts.duplicates);
 });

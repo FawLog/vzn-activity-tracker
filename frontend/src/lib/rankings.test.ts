@@ -12,16 +12,16 @@ it("ranks exact decimal totals and ties while preserving missing versus zero",()
  expect(sortRows(rows,"rank",false).map(r=>[r.player.fid,r.rank])).toEqual([["a",1],["e",1],["b",3],["c",4],["d",null]]);
  expect(sortRows(rows,"value",false).map(r=>r.player.fid)).toEqual(["c","b","a","e","d"]);
 });
-it("does not rank one known positive above fully observed attendance",()=>{
+it("ranks known attendance while retaining partial coverage",()=>{
  const p=(fid:string,n:number,c:Counts)=>player(fid,{bear_trap:{observed_events:n,observed_sessions:n,attendance:c}});
  const rows=rankingRows(report([p("partial",1,counts(1,0)),p("unknown",3,counts(1,0,2)),p("covered",3,counts(2,1)),p("excused",3,counts(2,0,0,1)),p("zero",3,counts(0,3))],"bear_trap",3),options.attendance[0],"total");
- expect(sortRows(rows,"rank",false).map(r=>[r.player.fid,r.rank])).toEqual([["excused",1],["covered",2],["zero",3],["partial",null],["unknown",null]]);
- expect(rows[0].value).toBe(100);expect(rows[0].missing).toBe(2);
+ expect(sortRows(rows,"rank",false).map(r=>[r.player.fid,r.rank])).toEqual([["excused",1],["partial",1],["unknown",1],["covered",4],["zero",5]]);
+ expect(rows[0].value).toBe(100);expect(rows[0].missing).toBe(2);expect(rows[0].complete).toBe(false);
 });
-it("reliability uses only registered commitments and does not rank unknown registration",()=>{
+it("reliability ranks known commitments and does not count unknown registration",()=>{
  const p=(fid:string,reg:Counts,rel:Counts)=>player(fid,{foundry:{observed_events:2,observed_sessions:2,registration:reg,reliability:rel}});
  const rows=rankingRows(report([p("known",counts(1,1),counts(0,1)),p("partial",counts(1,0,1),counts(1,0)),p("no-duty",counts(0,2),counts(0,0))],"foundry",2),options.reliability[0],"total");
- expect(rows.map(r=>[r.player.fid,r.rank,r.registered])).toEqual([["known",1,1],["partial",null,1],["no-duty",null,0]]);
+ expect(rows.map(r=>[r.player.fid,r.rank,r.registered])).toEqual([["known",2,1],["partial",1,1],["no-duty",null,0]]);
 });
 
 it("ranks a newcomer on personal eligible events, not verified outside dates",()=>{
@@ -32,7 +32,8 @@ it("ranks a newcomer on personal eligible events, not verified outside dates",()
  const row=rankingRows(d,options.attendance[0],"total")[0];
  expect([row.expected,row.missing,row.rank]).toEqual([1,0,1]);
  d.events[0].personal_activity.new.home="unresolved";
- expect(rankingRows(d,options.attendance[0],"total")[0].rank).toBeNull();
+ const partial=rankingRows(d,options.attendance[0],"total")[0];
+ expect([partial.rank,partial.complete]).toEqual([1,false]);
 });
 
 it("keeps saved unverified results separate from observed eligible numerator",()=>{
@@ -41,7 +42,7 @@ it("keeps saved unverified results separate from observed eligible numerator",()
  d.events[0].personal_activity={new:{home:"unresolved",outcome:"positive",recorded:true,registration:null,partial_battle:false}};
  d.events[1].personal_activity={new:{home:"primary",outcome:"positive",recorded:true,registration:null,partial_battle:false}};
  const row=rankingRows(d,options.attendance[0],"total")[0];
- expect([row.expected,row.observedEligible,row.unverifiedRecorded,row.rank]).toEqual([1,1,1,null]);
+ expect([row.expected,row.observedEligible,row.unverifiedRecorded,row.rank]).toEqual([1,1,1,1]);
 });
 
 it("ranks only current primary members, including a player with one known outcome",()=>{
@@ -72,4 +73,13 @@ it("ranks confirmed Foundry attendance and confirmed absence from one published 
  data.events[0].personal_activity=Object.fromEntries(data.players.map((p,i)=>[p.fid,{home:"primary" as const,outcome:(["positive","negative","unknown","excused"] as const)[i],recorded:true,registration:null,partial_battle:true}]));
  const rows=rankingRows(data,options.attendance.find(o=>o.key==="foundry")!,"total");
  expect(rows.map(r=>[r.rank,r.value])).toEqual([[1,100],[2,0],[null,null],[null,null]]);
+});
+
+it("ranks known Championship registrations across two events despite incomplete player coverage",()=>{
+ const p=(fid:string,registration:Counts)=>player(fid,{alliance_championship:{observed_events:1,observed_sessions:1,registration}});
+ const data=report([p("registered",counts(1,0,1)),p("not-registered",counts(0,1,1)),p("missing",counts(0,0,2))],"alliance_championship",2);
+ data.events[0].personal_activity={registered:{home:"primary",outcome:"positive",recorded:true,registration:"positive",partial_battle:false}};
+ data.events[1].personal_activity={registered:{home:"unresolved",outcome:"unknown",recorded:false,registration:null,partial_battle:false}};
+ const rows=rankingRows(data,options.attendance.find(o=>o.key==="champ")!,"total");
+ expect(rows.map(r=>[r.rank,r.value,r.complete])).toEqual([[1,100,false],[2,0,false],[null,null,false]]);
 });

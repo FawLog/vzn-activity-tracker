@@ -1598,7 +1598,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     await page.getByRole("button",{name:category,exact:true}).click();
     await expectRankingSelection(category);
     if(category==="Contribution")await page.getByLabel("Event / metric").selectOption("bear_damage");
-    await expect(page.getByText("No ranked players yet",{exact:true})).toBeVisible();
+    if(category==="Contribution")await expect(page.getByText("No ranked players yet",{exact:true})).toBeVisible();
+    else {
+      const qualified=page.getByRole("region",{name:"Metric ranking",exact:true});
+      await expect(qualified.locator("tr[data-ranked=true]")).toHaveCount(2);
+      await expect(qualified.getByRole("button",{name:"Review Unknown",exact:true})).toHaveCount(0);
+    }
     await page.getByRole("checkbox",{name:/Show players without a rank/}).check();
     if(testInfo.project.name==="mobile-390"){
       const metricControl=rankingFilters.getByRole("combobox",{name:/^Event \/ metric/});
@@ -1619,9 +1624,12 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
       await expect.poll(()=>metricPanel.locator(".rankings-table-scroll").evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
       await metricPanel.getByRole("combobox",{name:"Metric sort order",exact:true}).selectOption("value:true");
     }else await expect(metricPanel.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");
-    await expect(metricPanel).toContainText("Qualifying players: 0 of 3");
-    await expect(metricPanel.locator("tr[data-ranked=false]")).toHaveCount(3);
-    if(category==="Attendance")await expect(table.getByRole("row").filter({has:page.getByRole("button",{name:"Review High",exact:true})})).toContainText("1 / 1");
+    await expect(metricPanel).toContainText(category==="Attendance"?"Qualifying players: 2 of 3":"Qualifying players: 0 of 3");
+    await expect(metricPanel.locator("tr[data-ranked=false]")).toHaveCount(category==="Attendance"?1:3);
+    if(category==="Attendance"){
+      await expect(table.getByRole("row").filter({has:page.getByRole("button",{name:"Review High",exact:true})})).toContainText("1 / 1");
+      await expect(table.getByRole("row").filter({has:page.getByRole("button",{name:"Review Low",exact:true})})).toContainText("0 / 1");
+    }
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await page.screenshot({path:testInfo.outputPath("rankings-"+category.toLowerCase()+"-redesign-viewport.png")});
   }

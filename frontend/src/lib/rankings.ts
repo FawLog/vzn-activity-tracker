@@ -16,7 +16,7 @@ export function compareValue(a:string|number|null,b:string|number|null):number{
  if(typeof a==="string"&&typeof b==="string"){const x=BigInt(a),y=BigInt(b);return x>y?1:x<y?-1:0}
  return Number(a)-Number(b);
 }
-export function rankingRows(report:AnalyticsReport,option:RankingOption,measure:Measure,minSamples=1):RankRow[]{
+export function rankingRows(report:AnalyticsReport,option:RankingOption,measure:Measure):RankRow[]{
  const events=report.events.filter(e=>e.event_type===option.event);
  const rows=report.players.map(player=>{
   const metrics=player.metrics[option.event],samples=option.metric?metrics[option.metric]:undefined,counts=option.count?metrics[option.count]:undefined;
@@ -26,13 +26,13 @@ export function rankingRows(report:AnalyticsReport,option:RankingOption,measure:
   const unresolved=personal.filter(v=>v?.home==="unresolved").length;
   const missing=personalAvailable?expected.filter(v=>!v?.recorded).length:Math.max(0,events.length-metrics.observed_events);
   // Absence of a historical record is not evidence of eligibility or absence.
-  // Keep partial rates visible, but never give them an ordinal leaderboard rank.
+  // Coverage is shown separately; it must not suppress a confirmed rate.
   const fullyObserved=personalAvailable?missing===0&&unresolved===0&&expected.length>0&&expected.every(v=>v?.recorded&&!v.partial_battle)&&events.every((e,i)=>personal[i]?.home==="outside"||e.session_count>0):missing===0&&events.every(e=>e.session_count>0);
   const complete=!!counts&&fullyObserved&&counts.unknown===0&&counts.known>0&&(personalAvailable|| (option.event==="foundry"?events.every(e=>e.foundry_review_complete!==false):(option.event==="bear_trap"||option.event==="alliance_championship"||option.count==="attendance"||metrics.observed_sessions===events.reduce((n,e)=>n+e.session_count,0))))&&(option.count!=="reliability"||metrics.registration?.unknown===0);
   const value=option.metric?(samples?.[measure]??null):(counts?.rate??null);
   return {player,metrics,samples,counts,missing,expected:personalAvailable?expected.length:null,observedEligible:personalAvailable?expected.filter(v=>v?.recorded).length:null,unverifiedRecorded:personal.filter(v=>v?.home==="unresolved"&&v.recorded).length,unresolved,complete,value,rank:null,registered:option.count==="reliability"?((metrics.reliability?.known??0)+(metrics.reliability?.unknown??0)+(metrics.reliability?.excused??0)):null} as RankRow;
  });
- const eligible=rows.filter(r=>r.value!==null&&(option.metric?(r.samples?.samples??0)>=minSamples:r.complete&&(r.counts?.known??0)>=minSamples)).sort((a,b)=>compareValue(b.value,a.value)||a.player.fid.localeCompare(b.player.fid));
+ const eligible=rows.filter(r=>r.value!==null&&(option.metric?(r.samples?.samples??0)>0:(r.counts?.known??0)>0)).sort((a,b)=>compareValue(b.value,a.value)||a.player.fid.localeCompare(b.player.fid));
  let rank=0;eligible.forEach((r,i)=>{if(i===0||compareValue(r.value,eligible[i-1].value)!==0)rank=i+1;r.rank=rank});
  return rows;
 }
@@ -50,7 +50,6 @@ export function primaryRankingReport(report:AnalyticsReport,primaryId:string|nul
  return {...report,players:report.players.filter(p=>!!primaryId&&p.primary_alliance_id===primaryId&&p.group_status==="active")};
 }
 
-export const minimumMetricSamples=2;
 export function overallRankingPositions(rows:OverallRow[]):Map<string,number>{
  const qualified=sortOverall(rows.filter(row=>row.score!==null&&!row.reasons.length),"score",true);
  const ranks=new Map<string,number>();

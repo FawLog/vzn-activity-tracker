@@ -2287,6 +2287,8 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(page.locator(".app-shell.admin-theme")).toHaveCSS("background-color","rgb(20, 20, 20)");
     await expect(page.getByLabel("Alliance group",{exact:true})).toHaveCSS("border-radius","12px");
     await expect(page.getByLabel("Member password",{exact:true})).toHaveAttribute("type","password");
+    await expect(page.getByLabel("Member password",{exact:true})).toHaveAttribute("minlength","8");
+    await expect(page.getByText(/^At least 8 characters\./)).toBeVisible();
     await expect(page.locator(".member-access-summary")).toHaveCSS("border-radius","12px");
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await page.screenshot({path:testInfo.outputPath("admin-access-redesign.png")});

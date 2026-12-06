@@ -186,11 +186,14 @@ def test_group_name_password_is_read_only_scoped_and_revoked(authenticated_clien
         assert viewer.get(f"/api/v1/groups/{other}").status_code == 403
         headers = {"X-CSRF-Token": response.json()["csrf_token"]}
         assert viewer.post(f"/api/v1/groups/{gid}/players", json={"fid":"test","nickname":"Write"}, headers=headers).status_code == 403
-        assert admin.put(access, json={"group_id":gid, "password":NEW_PASSWORD}).status_code == 200
+        minimum_password = "Vzn8!x2a"
+        assert admin.put(access, json={"group_id":gid, "password":minimum_password[:-1]}).status_code == 422
+        assert viewer.get("/api/v1/groups").status_code == 200
+        assert admin.put(access, json={"group_id":gid, "password":minimum_password}).status_code == 200
         assert viewer.get("/api/v1/groups").status_code == 401
         headers = {"X-CSRF-Token": viewer.get("/api/v1/auth/csrf").json()["csrf_token"]}
         assert viewer.post(key, json={"group_name":"VZN","password":MEMBER_PASSWORD}, headers=headers).status_code == 401
-        assert viewer.post(key, json={"group_name":"VZN","password":NEW_PASSWORD}, headers=headers).status_code == 200
+        assert viewer.post(key, json={"group_name":"VZN","password":minimum_password}, headers=headers).status_code == 200
         assert admin.get("/api/v1/auth/session").json()["role"] == "admin"
     finally:
         viewer.close()

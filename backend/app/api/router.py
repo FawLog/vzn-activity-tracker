@@ -26,7 +26,7 @@ from ..schemas import (
     WhiteoutStatsConnectionConfirm,
     WhiteoutStatsPreviewRequest,
 )
-from ..security import verify_password
+from ..security import MEMBER_PASSWORD_MIN_LENGTH, verify_password
 from ..services import records, event_editor, vision_ocr, analytics, calendar, membership, accounts
 from ..services.event_editor import SessionCreate, SessionSave
 from ..services import groups
@@ -57,7 +57,7 @@ from ..services.sessions import (
 class MemberAccessRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     group_id: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=14, max_length=512)
+    password: str = Field(min_length=MEMBER_PASSWORD_MIN_LENGTH, max_length=512)
 
 
 class GroupLoginRequest(BaseModel):

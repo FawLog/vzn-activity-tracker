@@ -12,7 +12,7 @@ from fastapi import HTTPException, Request, Response, status
 from ..config import Settings
 from ..database import connection, transaction, audit_actor
 from .discord_auth import SESSION_PREFIX
-from ..security import hash_password, keyed_identifier, normalize_group_login, token_hash, verify_password
+from ..security import hash_member_password, keyed_identifier, normalize_group_login, token_hash, verify_password
 
 COOKIE_NAME = "vzn_session"
 MAX_ANONYMOUS_SESSIONS = 2048
@@ -300,7 +300,7 @@ def member_access_status(settings: Settings, group_id: str | None = None) -> dic
 def configure_member_access(settings: Settings, group_id: str, password: str) -> dict:
     if not password.strip() or verify_password(password, settings.admin_password_hash):
         raise ValueError("Choose a nonblank password different from the administrator password")
-    hashed=hash_password(password)
+    hashed=hash_member_password(password)
     with transaction(settings.database_path) as db:
         groups = db.execute("SELECT id,name FROM alliance_groups WHERE status='active'").fetchall()
         group = next((row for row in groups if row["id"] == group_id), None)

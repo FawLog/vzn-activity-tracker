@@ -11,6 +11,7 @@ SCRYPT_R = 8
 SCRYPT_P = 1
 SCRYPT_SALT_BYTES = 16
 SCRYPT_DERIVED_BYTES = 64
+MEMBER_PASSWORD_MIN_LENGTH = 8
 
 
 def _parse_password_hash(stored: str) -> tuple[bytes, bytes] | None:
@@ -35,6 +36,16 @@ def password_hash_is_valid(stored: str) -> bool:
 def hash_password(password: str) -> str:
     if len(password) < 14:
         raise ValueError("Administrator password must contain at least 14 characters")
+    return _hash_password(password)
+
+
+def hash_member_password(password: str) -> str:
+    if len(password) < MEMBER_PASSWORD_MIN_LENGTH:
+        raise ValueError(f"Member password must contain at least {MEMBER_PASSWORD_MIN_LENGTH} characters")
+    return _hash_password(password)
+
+
+def _hash_password(password: str) -> str:
     salt = secrets.token_bytes(SCRYPT_SALT_BYTES)
     derived = hashlib.scrypt(
         password.encode("utf-8"),

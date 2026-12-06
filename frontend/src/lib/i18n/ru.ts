@@ -1034,7 +1034,7 @@ export const ru = {
   "Members can view the roster, calendar, published results and activity. They cannot edit records or access drafts, other groups, or Administration.": "Участники могут просматривать состав, календарь, опубликованные результаты и активность. Они не могут изменять записи или получать доступ к черновикам, другим группам и управлению.",
   "Alliance group": "Группа альянсов",
   "Member password": "Пароль участников",
-  "At least 14 characters. Use a password different from your admin password. The password cannot be retrieved after saving.": "Не менее 14 символов. Используйте пароль, отличный от пароля администратора. После сохранения его невозможно получить.",
+  "At least 8 characters. Use a password different from your admin password. The password cannot be retrieved after saving.": "Не менее 8 символов. Используйте пароль, отличный от пароля администратора. После сохранения его невозможно получить.",
   "Saving a new password or changing the group signs out all current members.": "Сохранение нового пароля или смена группы завершает сеансы всех участников.",
   "Disable member access": "Отключить доступ участников",
   "A separate shared password for read-only access to one alliance group.": "Отдельный общий пароль для доступа к одной группе только на чтение.",

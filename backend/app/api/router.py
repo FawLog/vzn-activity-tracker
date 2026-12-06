@@ -57,7 +57,7 @@ from ..services.sessions import (
 class MemberAccessRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     group_id: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=14, max_length=512)
+    password: str = Field(min_length=8, max_length=512)
 
 
 class GroupLoginRequest(BaseModel):

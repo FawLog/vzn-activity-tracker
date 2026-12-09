@@ -14,6 +14,13 @@ export function personalCell(event:ReviewEvent,fid:string):PersonalActivityCell{
 export function reviewState(cell:PersonalActivityCell):ReviewState{
  return cell.home==="outside"?"outside":cell.home==="unresolved"?"unresolved":!cell.recorded?"unobserved":cell.outcome;
 }
+export function matrixReviewState(cell:PersonalActivityCell,kind:string):ReviewState{
+ const state=reviewState(cell);
+ if(kind!=="alliance_championship"||state==="outside")return state;
+ // The championship column is about registration, not battle attendance or historical home.
+ if(cell.registration&&cell.registration!=="unknown")return cell.registration;
+ return state==="unresolved"||state==="unobserved"||state==="mixed"?state:"unknown";
+}
 export function reviewFacts(events:ReviewEvent[],player:ActivityPlayer){
  let partial=false,absenceWithoutNoShow=0,reviewIssues=0,attended=0,registered=0,missed=0,confirmedAbsences=0,notSelected=0,noShows=0,unknown=0,outside=0,excused=0,known=0,positives=0,expected=0;
  let lastParticipation:string|null=null,lastRegistration:string|null=null;

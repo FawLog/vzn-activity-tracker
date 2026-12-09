@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import {reviewFacts,reviewState,trend,calendarRanges,calendarEvidence,previousPeriod,matchesCriteria,matchesReview,weeklyActivity,slotStatus,matrixWeeks,compareActualAttendance} from "./activity-review";
+import {reviewFacts,reviewState,matrixReviewState,trend,calendarRanges,calendarEvidence,previousPeriod,matchesCriteria,matchesReview,weeklyActivity,slotStatus,matrixWeeks,compareActualAttendance} from "./activity-review";
 import type {ActivityPlayer,PersonalActivityCell,AnalyticsReport} from "./analytics";
 import type {CalendarOccurrence} from "./calendar";
 const player={fid:"p"} as ActivityPlayer;
@@ -101,4 +101,18 @@ it("orders actual attendance in both directions without treating missing or excu
  const sorted=(descending:boolean)=>[...rows].sort((a,b)=>compareActualAttendance(a.facts,b.facts,descending)||a.id.localeCompare(b.id)).map(r=>r.id);
  expect(sorted(false)).toEqual(["zero","partial-positive","high","excused","registration-only","unknown"]);
  expect(sorted(true)).toEqual(["high","partial-positive","zero","excused","registration-only","unknown"]);
+});
+
+
+it("shows only confirmed Championship registration on the matrix, independently of historical home",()=>{
+ const kind="alliance_championship";
+ const unresolved=cell("unresolved","unknown");
+ expect(matrixReviewState({...unresolved,registration:"positive"},kind)).toBe("positive");
+ expect(matrixReviewState({...unresolved,registration:"negative"},kind)).toBe("negative");
+ expect(matrixReviewState({...unresolved,registration:"excused"},kind)).toBe("excused");
+ expect(matrixReviewState(unresolved,kind)).toBe("unresolved");
+ expect(matrixReviewState({...unresolved,home:"outside",registration:"positive"},kind)).toBe("outside");
+ expect(matrixReviewState(cell("primary","positive"),kind)).toBe("unknown");
+ expect(matrixReviewState(cell("primary","unknown",false),kind)).toBe("unobserved");
+ expect(matrixReviewState({...unresolved,registration:"positive"},"bear_trap")).toBe("unresolved");
 });

@@ -1364,6 +1364,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     body.players=["Review Low","Review High","Review Unknown"].map((nickname,i)=>({fid:"screen-"+i,nickname,overall_coverage:{expected:i===2?0:1,resolved:i===2?0:1,unknown:0,unobserved:0,outside:i===2?0:1,unresolved_home:i===2?2:0,unverified_evidence:0,excused:0,partial_battles:0,last_activity:i===1?"2026-11-24":null},avatar_url:i===0?"https://gof-formal-avatar.akamaized.net/quick-view-test.png":null,group_status:"active",primary_alliance_id:body.alliance_id,metrics:{bear_trap:i===2?blank:{observed_events:1,observed_sessions:1,attendance:counts(i,1-i)},alliance_championship:blank,alliance_mobilization:blank,foundry:blank,canyon:blank}}));
     body.published_events=1;body.coverage={events_with_sessions:1,events_without_sessions:0};
     body.events=[{id:"screen-event",event_type:"bear_trap",occurred_on:"2026-11-24",recorded_players:2,unknown_home_players:0,session_count:1,metrics:blank,activity_cells:{"screen-0":"negative","screen-1":"positive"},personal_activity:{"screen-0":{home:"primary",outcome:"negative",recorded:true,registration:null,partial_battle:false},"screen-1":{home:"primary",outcome:"positive",recorded:true,registration:null,partial_battle:false},"screen-2":{home:"unresolved",outcome:"unknown",recorded:true,registration:null,partial_battle:false}}}];
+    if(new URL(page.url()).pathname==="/heatmap"){
+      body.events=Array.from({length:12},(_,i)=>({...body.events[0],id:"screen-event-"+i}));
+      body.published_events=body.events.length;
+    }
     await route.fulfill({response,json:body});
   });
   await page.route("https://gof-formal-avatar.akamaized.net/quick-view-test.png",route=>route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1sAAAAASUVORK5CYII=","base64")}));
@@ -1531,6 +1535,16 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(activityKnown.getByText("1 attended events",{exact:true})).toBeVisible();
   await expect(activityMissing.getByText("1 unresolved",{exact:true})).toBeVisible();
   await expect(activityMissing.getByText("No confirmed actual attendance",{exact:true})).toBeVisible();
+  const activitySort=activityFilters.getByRole("combobox",{name:"Sort by",exact:true});
+  const sortedNames=activityReport.locator("tbody .roster-player > span:not(.roster-avatar)");
+  await activitySort.selectOption("attendedAsc");
+  await expect(sortedNames).toHaveText(["Review Low","Review High","Review Unknown"]);
+  await activitySort.selectOption("attendedDesc");
+  await expect(sortedNames).toHaveText(["Review High","Review Low","Review Unknown"]);
+  await activityFilters.getByLabel("Find player",{exact:true}).fill("Review Low");
+  await expect(sortedNames).toHaveText(["Review Low"]);
+  await activityFilters.getByLabel("Find player",{exact:true}).clear();
+  await activitySort.selectOption("name");
   if(testInfo.project.name==="mobile-390")await expectMobileRowsContained(".activity-compact-report tbody tr",".activity-compact-outcomes");
   else await expect(activityReport.getByRole("columnheader",{name:"Player",exact:true})).toBeVisible();
   const reviewPresets=page.getByRole("group",{name:"Review filter",exact:true});
@@ -1586,6 +1600,30 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(quickView).toHaveCount(0);
   await expect(activityLow).toBeFocused();
   await expect(page.getByLabel("Find player")).toHaveValue("Review Low");
+  if(testInfo.project.name==="mobile-390")await page.getByRole("button",{name:"Open navigation",exact:true}).click();
+  await page.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Activity heatmap",exact:true}).click();
+  await expect(page).toHaveURL(/\/heatmap$/);
+  await expect(page.getByRole("heading",{name:"Activity heatmap",exact:true})).toBeVisible();
+  const heatmap=page.getByRole("region",{name:"Participation matrix",exact:true});
+  await expect(heatmap.getByRole("columnheader")).toHaveCount(13);
+  await expect(heatmap.getByRole("rowheader")).toHaveCount(3);
+  await expect(heatmap.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");
+  if(testInfo.project.name==="mobile-390"){
+    expect(await heatmap.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+    await heatmap.evaluate(el=>{el.scrollLeft=el.scrollWidth});
+    expect(await heatmap.evaluate(el=>{
+      const first=el.querySelector("tbody th")!.getBoundingClientRect();
+      return el.scrollLeft>0&&Math.abs(first.left-el.getBoundingClientRect().left)<=2;
+    })).toBe(true);
+  }
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  const heatmapSearch=page.getByLabel("Find player",{exact:true});
+  await heatmapSearch.fill("Review Unknown");
+  await expect(heatmap.getByRole("rowheader")).toHaveCount(1);
+  await expect(heatmap.getByRole("button",{name:/Review Unknown.*Historical home unresolved/})).toHaveCount(12);
+  await heatmapSearch.clear();
+  await page.getByRole("combobox",{name:"Matrix event type",exact:true}).selectOption("canyon");
+  await expect(page.getByText("No matching events",{exact:true})).toBeVisible();
   await page.goto("/rankings");
   await expect(page.locator(".app-shell.activity-theme")).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Attendance",exact:true})).toHaveAttribute("aria-pressed","true");
@@ -2316,6 +2354,9 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await viewer.screenshot({path:testInfo.outputPath("member-overview-redesign.png")});
     await expect(viewer.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Admin",exact:true})).toHaveCount(0);
+    await viewer.goto("/heatmap");
+    await expect(viewer.getByRole("heading",{name:"Activity heatmap",exact:true})).toBeVisible();
+    await expect(viewer.getByRole("combobox",{name:"Roster",exact:true})).toHaveCount(0);
     await viewer.goto("/admin");
     await expect(viewer).toHaveURL(/\/$/);
     await viewer.goto("/groups");
@@ -2351,6 +2392,10 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(viewer.getByText("Advanced review filters",{exact:true})).toHaveCount(0);
     await expect(viewer.getByText("Recording diagnostics",{exact:true})).toHaveCount(0);
     await expect(viewer.getByLabel("Find player",{exact:true})).toBeVisible();
+    const memberSort=viewer.getByRole("combobox",{name:"Sort by",exact:true});
+    await expect(memberSort.locator("option")).toHaveText(["Name","Least attended","Most attended"]);
+    await memberSort.selectOption("attendedDesc");
+    await expect(memberSort).toHaveValue("attendedDesc");
     await viewer.screenshot({path:testInfo.outputPath("member-activity-redesign.png")});
     await viewer.goto("/rankings");
     await expect(viewer.getByRole("heading",{name:"Rankings",exact:true})).toBeVisible();

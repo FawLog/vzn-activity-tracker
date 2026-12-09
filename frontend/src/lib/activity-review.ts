@@ -52,6 +52,11 @@ export function reviewFacts(events:ReviewEvent[],player:ActivityPlayer){
   rate:known?100*positives/known:null,comparable:!partial&&known>=3&&unknown===0&&expected===known+excused};
 }
 export type ReviewFacts=ReturnType<typeof reviewFacts>;
+export function compareActualAttendance(a:Pick<ReviewFacts,"attended"|"missed">,b:Pick<ReviewFacts,"attended"|"missed">,descending:boolean){
+ // No evidence is not a recorded zero. Keep unassessed players last in both directions.
+ const hasEvidence=(f:typeof a)=>Number(f.attended>0||f.missed>0);
+ return hasEvidence(b)-hasEvidence(a)||(descending?b.attended-a.attended:a.attended-b.attended);
+}
 export function trend(current:ReviewFacts,previous:ReviewFacts|undefined){return current.comparable&&previous?.comparable&&current.rate!==null&&previous.rate!==null?current.rate-previous.rate:null}
 export type ReviewFilter="absences"|"issues"|"all"|"noParticipation"|"missed"|"noShows"|"unknown"|"new"|"decline";
 export function matchesReview(filter:ReviewFilter,facts:ReviewFacts,p:ActivityPlayer,start:string,end:string,delta:number|null){

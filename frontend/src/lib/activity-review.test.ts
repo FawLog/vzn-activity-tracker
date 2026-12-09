@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import {reviewFacts,reviewState,trend,calendarRanges,calendarEvidence,previousPeriod,matchesCriteria,matchesReview,weeklyActivity,slotStatus,matrixWeeks} from "./activity-review";
+import {reviewFacts,reviewState,trend,calendarRanges,calendarEvidence,previousPeriod,matchesCriteria,matchesReview,weeklyActivity,slotStatus,matrixWeeks,compareActualAttendance} from "./activity-review";
 import type {ActivityPlayer,PersonalActivityCell,AnalyticsReport} from "./analytics";
 import type {CalendarOccurrence} from "./calendar";
 const player={fid:"p"} as ActivityPlayer;
@@ -86,4 +86,19 @@ it("separates actionable absences, registered no-shows and unresolved evidence",
  const presenceWithNoShow=reviewFacts([fixtures[2][0]],player);
  expect(presenceWithNoShow.lastParticipation).toBe("2026-01-03");
  expect(presenceWithNoShow.noShows).toBe(1);
+});
+
+it("orders actual attendance in both directions without treating missing or excused records as known zeros",()=>{
+ const facts=(...events:ReturnType<typeof event>[])=>reviewFacts(events,player);
+ const rows=[
+  {id:"unknown",facts:facts(event("2026-01-01",cell("primary","unknown",false)))},
+  {id:"excused",facts:facts(event("2026-01-01",cell("primary","excused")))},
+  {id:"high",facts:facts(event("2026-01-01",cell("primary","positive")),event("2026-01-02",cell("primary","positive")))},
+  {id:"zero",facts:facts(event("2026-01-01",cell("primary","negative")))},
+  {id:"partial-positive",facts:facts(event("2026-01-01",cell("unresolved","positive")))},
+  {id:"registration-only",facts:facts(event("2026-01-01",cell("primary","positive"),"alliance_championship"))},
+ ];
+ const sorted=(descending:boolean)=>[...rows].sort((a,b)=>compareActualAttendance(a.facts,b.facts,descending)||a.id.localeCompare(b.id)).map(r=>r.id);
+ expect(sorted(false)).toEqual(["zero","partial-positive","high","excused","registration-only","unknown"]);
+ expect(sorted(true)).toEqual(["high","partial-positive","zero","excused","registration-only","unknown"]);
 });

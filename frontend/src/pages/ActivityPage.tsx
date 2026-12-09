@@ -9,14 +9,14 @@ import {useAuth} from "../lib/auth";
 import {useGroupContext} from "../lib/group-context";
 import {PlayerAvatar} from "../components/PlayerAvatar";
 import {PlayerQuickView} from "../components/PlayerQuickView";
-import {reviewEvents,reviewFacts,previousPeriod,trend,matchesReview,matchesCriteria,defaultCriteria,type ReviewFilter} from "../lib/activity-review";
+import {reviewEvents,reviewFacts,previousPeriod,trend,matchesReview,matchesCriteria,defaultCriteria,compareActualAttendance,type ReviewFilter} from "../lib/activity-review";
 import {ActivityMatrix} from "../components/ActivityMatrix";
 import {ActivityCalendarCoverage} from "../components/ActivityCalendarCoverage";
 
 const presets=[["all","All players"],["absences","Confirmed absences"],["noShows","Registered no-shows"],["issues","Needs review"]] as const;
 type Preset=typeof presets[number][0];
 type Roster="current"|"former"|"all";
-type Sort="name"|"review"|"noShows"|"streak"|"decline";
+type Sort="name"|"attendedAsc"|"attendedDesc"|"review"|"noShows"|"streak"|"decline";
 type View="summary"|"matrix";
 const summarize=(n:number,key:"{count} confirmed absent"|"{count} registered no-shows"|"{count} unresolved")=>t(key,{count:n});
 
@@ -66,7 +66,8 @@ export function ActivityPage(){
   return values;
  },[compare,data,events,priorReport]);
 
- const scope=canEdit?roster:"current",activeFilter=canEdit?filter:"all",activeSort=canEdit?sort:"name";
+ const scope=canEdit?roster:"current",activeFilter=canEdit?filter:"all";
+ const activeSort=canEdit||sort==="attendedAsc"||sort==="attendedDesc"?sort:"name";
  const selected=selection?.key===currentKey?selection.fid:null;
  const players=(data?.players??[]).filter(p=>{
   const current=p.group_status==="active"&&p.primary_alliance_id===data?.alliance_id;
@@ -75,11 +76,12 @@ export function ActivityPage(){
  const count=(preset:ReviewFilter,p:typeof players[number])=>matchesReview(preset,facts.get(p.fid)!,p,data!.start,data!.end,null);
  const visible=players.filter(p=>count(activeFilter,p)).sort((a,b)=>{
   const x=facts.get(a.fid)!,y=facts.get(b.fid)!;
-  const order=activeSort==="decline"&&compare?(deltas.get(a.fid)??Infinity)-(deltas.get(b.fid)??Infinity):
+  const order=activeSort==="attendedAsc"||activeSort==="attendedDesc"?compareActualAttendance(x,y,activeSort==="attendedDesc"):
+   activeSort==="decline"&&compare?(deltas.get(a.fid)??Infinity)-(deltas.get(b.fid)??Infinity):
    activeSort==="streak"?y.streak-x.streak:
    activeSort==="noShows"||activeSort==="name"&&activeFilter==="noShows"?y.noShows-x.noShows:
    activeSort==="name"&&activeFilter==="issues"?y.reviewIssues-x.reviewIssues:
-   activeSort==="review"||activeFilter==="absences"?y.absenceWithoutNoShow-x.absenceWithoutNoShow:0;
+   activeSort==="review"||activeSort==="name"&&activeFilter==="absences"?y.absenceWithoutNoShow-x.absenceWithoutNoShow:0;
   return order||(a.nickname??a.fid).localeCompare(b.nickname??b.fid)||a.fid.localeCompare(b.fid);
  });
  const inspect=(fid:string)=>setSelection({key:currentKey,fid});
@@ -90,6 +92,11 @@ export function ActivityPage(){
   <PageHeader title={t("Player activity")} description={t("Player attendance and registration for published events.")}/>
   <div className="activity-toolbar activity-filter-panel activity-primary-filters" role="group" aria-label={t("Activity filters")}>
    <PeriodSelect days={days} onChange={setDays}/>
+   <label>{t("Sort by")}<select value={activeSort} onChange={e=>setSort(e.target.value as Sort)}>
+    <option value="name">{t("Name")}</option>
+    <option value="attendedAsc">{t("Least attended")}</option><option value="attendedDesc">{t("Most attended")}</option>
+    {canEdit&&<><option value="review">{t("Most confirmed absences")}</option><option value="noShows">{t("Most confirmed no-shows")}</option><option value="streak">{t("Latest missed-day streak")}</option>{compare&&<option value="decline">{t("Largest decline")}</option>}</>}
+   </select></label>
    <label>{t("Find player")}<input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Nickname or ID")}/></label>
   </div>
   {canEdit&&<div className="activity-presets" role="group" aria-label={t("Review filter")}>{presets.map(([value,label])=><button type="button" className={"button "+(value===activeFilter?"button--primary":"button--quiet")} key={value} aria-pressed={value===activeFilter} onClick={()=>setFilter(value)}>{t(label)}{data&&value!=="all"&&<span className="activity-preset-total" aria-hidden="true">{players.filter(p=>count(value,p)).length}</span>}</button>)}</div>}
@@ -98,7 +105,6 @@ export function ActivityPage(){
    <summary>{t("Advanced review filters")}</summary>
    <div className="activity-criteria-grid">
     <label>{t("Roster")}<select value={roster} onChange={e=>setRoster(e.target.value as Roster)}><option value="current">{t("Current home roster")}</option><option value="former">{t("Historical participants")}</option><option value="all">{t("All player records")}</option></select></label>
-    <label>{t("Sort by")}<select value={sort} onChange={e=>setSort(e.target.value as Sort)}><option value="name">{t("Name")}</option><option value="review">{t("Most confirmed absences")}</option><option value="noShows">{t("Most confirmed no-shows")}</option><option value="streak">{t("Latest missed-day streak")}</option>{compare&&<option value="decline">{t("Largest decline")}</option>}</select></label>
     <label>{t("Compare previous period")}<select value={compareType} onChange={e=>{const value=e.target.value as ParticipationKind|"";setCompareType(value);if(!value&&sort==="decline")setSort("name")}}><option value="">{t("No comparison")}</option>{participationKinds.map(kind=><option key={kind} value={kind}>{translateLabel(eventName(kind))}</option>)}</select></label>
     <label>{t("Minimum confirmed absences (excluding non-selection)")}<input type="number" min={0} step={1} value={criteria.minAbsences} onChange={e=>setCriteria(old=>({...old,minAbsences:e.target.value}))}/></label>
     <label className="activity-compare-control"><input type="checkbox" checked={criteria.enough} onChange={e=>setCriteria(old=>({...old,enough:e.target.checked}))}/>{t("Sufficient personal evidence only")}</label>
@@ -134,7 +140,7 @@ export function ActivityPage(){
      </table>
     </div>}
    </section>}
-   <details className="data-panel activity-review-criteria"><summary>{t("How to read this report")}</summary><p>{t("Missing records do not imply absence.")} {t("Registration is shown separately from attendance. Bear is counted once per cycle, including academy traps.")}</p></details>
+   <details className="data-panel activity-review-criteria"><summary>{t("How to read this report")}</summary><p>{t("Missing records do not imply absence.")} {t("Sorting by attendance puts players without attendance evidence last.")} {t("Registration is shown separately from attendance. Bear is counted once per cycle, including academy traps.")}</p></details>
    {canEdit&&<details className="data-panel activity-review-criteria" onToggle={e=>setCoverageOpen(e.currentTarget.open)}><summary>{t("Recording diagnostics")}</summary>{coverageOpen&&<ActivityCalendarCoverage groupId={data.group_id} start={data.start} end={data.end}/>}</details>}
   </>}
   {data&&active&&<PlayerQuickView key={data.group_id+":"+active.fid} groupId={data.group_id} activityPlayer={active} start={data.start} end={data.end} onClose={()=>setSelection(null)} onPrevious={activeIndex>0?()=>inspect(visible[activeIndex-1].fid):undefined} onNext={activeIndex>=0&&activeIndex+1<visible.length?()=>inspect(visible[activeIndex+1].fid):undefined} historyOnly/>}

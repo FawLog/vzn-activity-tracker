@@ -6,6 +6,7 @@ import { LoadingState } from "./components/Feedback";
 import { useAuth } from "./lib/auth";
 import { navigate, useLocation } from "./lib/router";
 import { ActivityPage } from "./pages/ActivityPage";
+import { HeatmapPage } from "./pages/HeatmapPage";
 import { AdminPage } from "./pages/AdminPage";
 import { CreateGroupPage } from "./pages/CreateGroupPage";
 import { EventDetailPage } from "./pages/EventDetailPage";
@@ -43,7 +44,10 @@ export default function App() {
     return () => document.removeEventListener("click", click);
   }, []);
   if (loading) return <div className="boot-screen"><LoadingState label={t("Establishing secure session")} /></div>;
-  if (path === "/login") return <LoginPage />;
+  if (path === "/login") {
+    const staff = new URLSearchParams(search).get("mode") === "admin";
+    return <LoginPage key={staff ? "staff" : "member"} staff={staff} />;
+  }
   let content: ReactNode;
   if (path === "/") content = <Protected><OverviewPage /></Protected>;
   else if (path === "/onboarding") content = <Protected ownerOnly><OnboardingPage /></Protected>;
@@ -55,6 +59,7 @@ export default function App() {
   else if (path === "/events") content = <Protected><EventsPage /></Protected>;
   else if (path.startsWith("/events/")) content = <Protected><EventDetailPage id={decodeURIComponent(path.slice(8))} /></Protected>;
   else if (path === "/activity") content = <Protected><ActivityPage /></Protected>;
+  else if (path === "/heatmap") content = <Protected><HeatmapPage /></Protected>;
   else if (path === "/rankings") content = <Protected><RankingsPage /></Protected>;
   else if (path === "/admin") content = <Protected adminOnly><AdminPage /></Protected>;
   else if(path==="/account") content=<Protected personalOnly><PersonalAccountPage/></Protected>;

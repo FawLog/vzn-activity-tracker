@@ -1,7 +1,7 @@
 /* Activity extension. Scoped to this report; rankings keep their existing theme. */
 .activity-theme .activity-page { width:min(1440px,100%); min-width:0; padding:24px 24px 40px; --panel-inset:20px; --panel-gap:18px; }
 .activity-theme .activity-filter-panel {
-  display:grid; grid-template-columns:minmax(0,180px) minmax(0,340px); gap:14px;
+  display:grid; grid-template-columns:minmax(0,180px) minmax(0,230px) minmax(0,340px); gap:14px;
   padding:16px; margin:0 0 18px; background:var(--surface);
   border:1px solid var(--line); border-radius:var(--radius-lg);
 }
@@ -27,6 +27,7 @@
 }
 @media(max-width:620px) {
   .activity-theme .activity-filter-panel { padding:12px; gap:12px; }
+  .activity-theme .activity-primary-filters > label:last-child { grid-column:1 / -1; }
   .activity-theme .activity-filter-panel :is(input,select) { font-size:16px; }
 }
 
@@ -65,6 +66,14 @@
 .activity-theme .activity-criteria-grid :is(select,input:not([type=checkbox])),.activity-theme .activity-matrix-controls select{width:100%;min-width:0;min-height:44px}
 .activity-theme .activity-matrix-scroll button.activity-matrix-cell{border:0;min-height:44px;min-width:44px;cursor:pointer}
 .activity-theme .activity-matrix-scroll button.state-unresolved{border:1px dashed var(--muted)}
+.activity-theme .heatmap-filter-panel{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.activity-theme .heatmap-report .activity-matrix-scroll{max-height:70vh;overscroll-behavior-x:contain}
+.activity-theme .heatmap-report .activity-matrix-scroll thead th{position:sticky;top:0;background:var(--surface-raised);z-index:2}
+.activity-theme .heatmap-report .activity-matrix-scroll thead th:first-child{z-index:3}
+.activity-theme .heatmap-report .activity-matrix-scroll .roster-player{max-width:100%;min-width:0}
+.activity-theme .heatmap-report .activity-matrix-scroll .roster-player>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.activity-theme .heatmap-report .activity-matrix-scroll tbody th{width:160px}
+
 .activity-theme .calendar-coverage-choice{display:grid;gap:5px;text-align:left;white-space:normal;justify-content:start;min-height:64px;border:1px solid var(--line);border-radius:var(--radius)}
 .activity-theme .calendar-coverage-choice[aria-expanded=true]{border-color:var(--cyan)}
 .activity-theme .calendar-coverage-list{display:grid;gap:6px;margin-top:12px}

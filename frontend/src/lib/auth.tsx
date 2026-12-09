@@ -9,9 +9,8 @@ interface AuthContextValue {
   canEdit: boolean;
   canManage: boolean;
   loading: boolean;
-  discordEnabled: boolean;
-  groupPasswordEnabled: boolean;
-  loginMember: (groupName:string,password:string) => Promise<void>;
+  memberGroupNameRequired: boolean;
+  loginMember: (password:string,groupName?:string) => Promise<void>;
   login: (password: string,username?:string) => Promise<void>;
   logout: () => Promise<void>;
   changePassword:(current:string,next:string)=>Promise<void>;
@@ -25,15 +24,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [username,setUsername]=useState<string|null>(null);
   const authenticated = role!==null;
   const [loading, setLoading] = useState(true);
-  const [discordEnabled, setDiscordEnabled] = useState(false);
-  const [groupPasswordEnabled, setGroupPasswordEnabled] = useState(false);
+  const [memberGroupNameRequired,setMemberGroupNameRequired]=useState(false);
 
   useEffect(() => {
     let active = true;
     api.csrf().then(session=>{
       if(!active)return;
       setCsrfToken(session.csrf_token);
-      setDiscordEnabled(session.discord_enabled === true);setGroupPasswordEnabled(session.group_password_enabled === true);
+      setMemberGroupNameRequired(session.member_group_name_required === true);
       if(session.authenticated&&(session.role==="member"||session.role==="analyst"))clearEditorRecovery();
       setRole(session.authenticated&&validRole(session.role)?session.role:null);
       setUsername(session.authenticated?session.username??null:null);
@@ -52,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearEditorRecovery();
       setCsrfToken(null);setRole(null);setUsername(null);
       setLoading(true);
-      void api.csrf().then(session=>{setCsrfToken(session.csrf_token);setDiscordEnabled(session.discord_enabled === true);setGroupPasswordEnabled(session.group_password_enabled === true)}).catch(()=>{}).finally(()=>setLoading(false));
+      void api.csrf().then(session=>{setCsrfToken(session.csrf_token);setMemberGroupNameRequired(session.member_group_name_required === true)}).catch(()=>{}).finally(()=>setLoading(false));
     };
     window.addEventListener("vzn-auth-expired",expired);
     return ()=>{active=false;window.removeEventListener("vzn-auth-expired",expired)};
@@ -63,9 +61,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authenticated,role,username,
       canEdit:role==="admin"||role==="officer",
       canManage:role==="admin",
-      loading,discordEnabled,groupPasswordEnabled,
-      loginMember:async(groupName,password)=>{
-        const result=await api.loginMember(groupName,password);
+      loading,memberGroupNameRequired,
+      loginMember:async(password,groupName)=>{
+        const result=await api.loginMember(password,groupName);
         if(result.role!=="member")throw new Error("Unrecognized access role");
         clearEditorRecovery();
         setCsrfToken(result.csrf_token);setUsername(null);setRole(result.role);
@@ -84,7 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setCsrfToken(null);setRole(null);setUsername(null);
         const session=await api.csrf();
         setCsrfToken(session.csrf_token);
-        setDiscordEnabled(session.discord_enabled === true);setGroupPasswordEnabled(session.group_password_enabled === true);
+        setMemberGroupNameRequired(session.member_group_name_required === true);
       },
       changePassword:async(current,next)=>{
         await api.changePersonalPassword(current,next);
@@ -92,10 +90,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setCsrfToken(null);setRole(null);setUsername(null);
         const session=await api.csrf();
         setCsrfToken(session.csrf_token);
-        setDiscordEnabled(session.discord_enabled === true);setGroupPasswordEnabled(session.group_password_enabled === true);
+        setMemberGroupNameRequired(session.member_group_name_required === true);
       },
     }),
-    [authenticated,role,username,loading,discordEnabled,groupPasswordEnabled],
+    [authenticated,role,username,loading,memberGroupNameRequired],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

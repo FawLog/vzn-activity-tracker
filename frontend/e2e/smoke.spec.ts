@@ -82,7 +82,7 @@ test("protected group workspace redirects anonymous visitors", async ({ page }, 
     await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content","#141414");
     await page.screenshot({path:testInfo.outputPath("boot-charcoal.png")});
   } finally {releaseSession();}
-  await expect(page.getByRole("heading", { name: "Sign in", exact:true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome to VZN", exact:true })).toBeVisible();
   await page.unroute("**/api/v1/auth/csrf");
   const protectedResponse = await page.request.get("/api/v1/groups");
   expect(protectedResponse.status()).toBe(401);
@@ -116,7 +116,8 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const password = process.env.E2E_ADMIN_PASSWORD;
   if (!password) throw new Error("E2E_ADMIN_PASSWORD is required for the authenticated flow");
 
-  await page.goto("/login");
+  await page.goto("/login?mode=admin");
+  await page.getByLabel("Username (personal account)",{exact:true}).fill("admin");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Operational overview" })).toBeVisible();
@@ -1364,6 +1365,10 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     body.players=["Review Low","Review High","Review Unknown"].map((nickname,i)=>({fid:"screen-"+i,nickname,overall_coverage:{expected:i===2?0:1,resolved:i===2?0:1,unknown:0,unobserved:0,outside:i===2?0:1,unresolved_home:i===2?2:0,unverified_evidence:0,excused:0,partial_battles:0,last_activity:i===1?"2026-11-24":null},avatar_url:i===0?"https://gof-formal-avatar.akamaized.net/quick-view-test.png":null,group_status:"active",primary_alliance_id:body.alliance_id,metrics:{bear_trap:i===2?blank:{observed_events:1,observed_sessions:1,attendance:counts(i,1-i)},alliance_championship:blank,alliance_mobilization:blank,foundry:blank,canyon:blank}}));
     body.published_events=1;body.coverage={events_with_sessions:1,events_without_sessions:0};
     body.events=[{id:"screen-event",event_type:"bear_trap",occurred_on:"2026-11-24",recorded_players:2,unknown_home_players:0,session_count:1,metrics:blank,activity_cells:{"screen-0":"negative","screen-1":"positive"},personal_activity:{"screen-0":{home:"primary",outcome:"negative",recorded:true,registration:null,partial_battle:false},"screen-1":{home:"primary",outcome:"positive",recorded:true,registration:null,partial_battle:false},"screen-2":{home:"unresolved",outcome:"unknown",recorded:true,registration:null,partial_battle:false}}}];
+    if(new URL(page.url()).pathname==="/heatmap"){
+      body.events=Array.from({length:12},(_,i)=>({...body.events[0],id:"screen-event-"+i}));
+      body.published_events=body.events.length;
+    }
     await route.fulfill({response,json:body});
   });
   await page.route("https://gof-formal-avatar.akamaized.net/quick-view-test.png",route=>route.fulfill({contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1sAAAAASUVORK5CYII=","base64")}));
@@ -1531,6 +1536,16 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(activityKnown.getByText("1 attended events",{exact:true})).toBeVisible();
   await expect(activityMissing.getByText("1 unresolved",{exact:true})).toBeVisible();
   await expect(activityMissing.getByText("No confirmed actual attendance",{exact:true})).toBeVisible();
+  const activitySort=activityFilters.getByRole("combobox",{name:"Sort by",exact:true});
+  const sortedNames=activityReport.locator("tbody .roster-player > span:not(.roster-avatar)");
+  await activitySort.selectOption("attendedAsc");
+  await expect(sortedNames).toHaveText(["Review Low","Review High","Review Unknown"]);
+  await activitySort.selectOption("attendedDesc");
+  await expect(sortedNames).toHaveText(["Review High","Review Low","Review Unknown"]);
+  await activityFilters.getByLabel("Find player",{exact:true}).fill("Review Low");
+  await expect(sortedNames).toHaveText(["Review Low"]);
+  await activityFilters.getByLabel("Find player",{exact:true}).clear();
+  await activitySort.selectOption("name");
   if(testInfo.project.name==="mobile-390")await expectMobileRowsContained(".activity-compact-report tbody tr",".activity-compact-outcomes");
   else await expect(activityReport.getByRole("columnheader",{name:"Player",exact:true})).toBeVisible();
   const reviewPresets=page.getByRole("group",{name:"Review filter",exact:true});
@@ -1586,6 +1601,30 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(quickView).toHaveCount(0);
   await expect(activityLow).toBeFocused();
   await expect(page.getByLabel("Find player")).toHaveValue("Review Low");
+  if(testInfo.project.name==="mobile-390")await page.getByRole("button",{name:"Open navigation",exact:true}).click();
+  await page.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Activity heatmap",exact:true}).click();
+  await expect(page).toHaveURL(/\/heatmap$/);
+  await expect(page.getByRole("heading",{name:"Activity heatmap",exact:true})).toBeVisible();
+  const heatmap=page.getByRole("region",{name:"Participation matrix",exact:true});
+  await expect(heatmap.getByRole("columnheader")).toHaveCount(13);
+  await expect(heatmap.getByRole("rowheader")).toHaveCount(3);
+  await expect(heatmap.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");
+  if(testInfo.project.name==="mobile-390"){
+    expect(await heatmap.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+    await heatmap.evaluate(el=>{el.scrollLeft=el.scrollWidth});
+    expect(await heatmap.evaluate(el=>{
+      const first=el.querySelector("tbody th")!.getBoundingClientRect();
+      return el.scrollLeft>0&&Math.abs(first.left-el.getBoundingClientRect().left)<=2;
+    })).toBe(true);
+  }
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  const heatmapSearch=page.getByLabel("Find player",{exact:true});
+  await heatmapSearch.fill("Review Unknown");
+  await expect(heatmap.getByRole("rowheader")).toHaveCount(1);
+  await expect(heatmap.getByRole("button",{name:/Review Unknown.*Historical home unresolved/})).toHaveCount(12);
+  await heatmapSearch.clear();
+  await page.getByRole("combobox",{name:"Matrix event type",exact:true}).selectOption("canyon");
+  await expect(page.getByText("No matching events",{exact:true})).toBeVisible();
   await page.goto("/rankings");
   await expect(page.locator(".app-shell.activity-theme")).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Attendance",exact:true})).toHaveAttribute("aria-pressed","true");
@@ -2139,7 +2178,8 @@ test("member access renders read-only views and denies direct mutations", async 
   const adminPassword=process.env.E2E_ADMIN_PASSWORD;
   if(!adminPassword)throw new Error("Missing E2E admin password");
   const memberPassword="test-only-member-access-"+testInfo.project.name;
-  await page.goto("/login");
+  await page.goto("/login?mode=admin");
+  await page.getByLabel("Username (personal account)",{exact:true}).fill("admin");
   await page.getByLabel("Password",{exact:true}).fill(adminPassword);
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Operational overview"})).toBeVisible();
@@ -2298,9 +2338,10 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(page.getByText("Member access enabled. Previous member sessions have been revoked.",{exact:true})).toBeVisible();
     await expect(page.locator(".member-access-enabled")).toHaveCSS("color","rgb(81, 214, 138)");
     await expect(page.getByRole("button",{name:"Disable member access",exact:true})).toHaveCSS("color","rgb(244, 140, 146)");
-    await viewer.goto("/login");
-    await viewer.getByRole("button",{name:"Member sign-in with password"}).click();
-    await viewer.getByLabel("Group name",{exact:true}).fill(group.name);
+    await viewer.goto("/");
+    await expect(viewer.getByRole("heading",{name:"Welcome to VZN",exact:true})).toBeVisible();
+    await expect(viewer.getByLabel("Group name",{exact:true})).toHaveCount(0);
+    await expect(viewer.getByLabel("Username (personal account)",{exact:true})).toHaveCount(0);
     await viewer.getByLabel("Password",{exact:true}).fill(memberPassword);
     await viewer.getByRole("button",{name:"Sign in",exact:true}).click();
     await expect(viewer.getByRole("heading",{name:"Operational overview"})).toBeVisible();
@@ -2316,6 +2357,9 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect.poll(()=>viewer.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
     await viewer.screenshot({path:testInfo.outputPath("member-overview-redesign.png")});
     await expect(viewer.getByRole("navigation",{name:"Primary navigation"}).getByRole("button",{name:"Admin",exact:true})).toHaveCount(0);
+    await viewer.goto("/heatmap");
+    await expect(viewer.getByRole("heading",{name:"Activity heatmap",exact:true})).toBeVisible();
+    await expect(viewer.getByRole("combobox",{name:"Roster",exact:true})).toHaveCount(0);
     await viewer.goto("/admin");
     await expect(viewer).toHaveURL(/\/$/);
     await viewer.goto("/groups");
@@ -2351,6 +2395,10 @@ test("member access renders read-only views and denies direct mutations", async 
     await expect(viewer.getByText("Advanced review filters",{exact:true})).toHaveCount(0);
     await expect(viewer.getByText("Recording diagnostics",{exact:true})).toHaveCount(0);
     await expect(viewer.getByLabel("Find player",{exact:true})).toBeVisible();
+    const memberSort=viewer.getByRole("combobox",{name:"Sort by",exact:true});
+    await expect(memberSort.locator("option")).toHaveText(["Name","Least attended","Most attended"]);
+    await memberSort.selectOption("attendedDesc");
+    await expect(memberSort).toHaveValue("attendedDesc");
     await viewer.screenshot({path:testInfo.outputPath("member-activity-redesign.png")});
     await viewer.goto("/rankings");
     await expect(viewer.getByRole("heading",{name:"Rankings",exact:true})).toBeVisible();
@@ -2397,7 +2445,8 @@ test("member access renders read-only views and denies direct mutations", async 
 test("draft autosave is revision checked, recoverable and never publishes",async ({page},testInfo)=>{
   const password=process.env.E2E_ADMIN_PASSWORD;
   if(!password)throw new Error("Missing E2E admin password");
-  await page.goto("/login");
+  await page.goto("/login?mode=admin");
+  await page.getByLabel("Username (personal account)",{exact:true}).fill("admin");
   await page.getByLabel("Password",{exact:true}).fill(password);
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Operational overview"})).toBeVisible();
@@ -2523,7 +2572,8 @@ test("draft autosave is revision checked, recoverable and never publishes",async
 test("named officer and analyst sign in with scoped permissions",async({page,browser},testInfo)=>{
   const password=process.env.E2E_ADMIN_PASSWORD;
   if(!password)throw new Error("E2E admin password required");
-  await page.goto("/login");
+  await page.goto("/login?mode=admin");
+  await page.getByLabel("Username (personal account)",{exact:true}).fill("admin");
   await page.getByLabel("Password",{exact:true}).fill(password);
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Operational overview"})).toBeVisible();
@@ -2560,7 +2610,7 @@ test("named officer and analyst sign in with scoped permissions",async({page,bro
   const context=await browser.newContext({baseURL:testInfo.project.use.baseURL,viewport:page.viewportSize()??undefined});
   const officer=await context.newPage();
   try{
-    await officer.goto("/login");
+    await officer.goto("/login?mode=admin");
     await officer.getByLabel("Username (personal account)").fill(username);
     await officer.getByLabel("Password",{exact:true}).fill(accountPassword);
     await officer.getByRole("button",{name:"Sign in",exact:true}).click();
@@ -2581,7 +2631,7 @@ test("named officer and analyst sign in with scoped permissions",async({page,bro
     expect((await page.request.post("/api/v1/admin/accounts/"+account.id+"/disable",{headers:{"X-CSRF-Token":csrf}})).status()).toBe(200);
     expect((await officer.request.get("/api/v1/groups")).status()).toBe(401);
     await officer.reload();
-    await expect(officer.getByRole("heading",{name:"Sign in"})).toBeVisible();
+    await expect(officer.getByRole("heading",{name:"Welcome to VZN",exact:true})).toBeVisible();
   }finally{await context.close()}
   // Analyst uses a personal login but the same published-only boundary as member.
   const csrf=(await (await page.request.get("/api/v1/auth/csrf")).json()).csrf_token;
@@ -2592,7 +2642,7 @@ test("named officer and analyst sign in with scoped permissions",async({page,bro
   const readContext=await browser.newContext({baseURL:testInfo.project.use.baseURL,viewport:page.viewportSize()??undefined});
   const analyst=await readContext.newPage();
   try{
-    await analyst.goto("/login");
+    await analyst.goto("/login?mode=admin");
     await analyst.getByLabel("Username (personal account)").fill(analystName);
     await analyst.getByLabel("Password",{exact:true}).fill(accountPassword);
     await analyst.getByRole("button",{name:"Sign in",exact:true}).click();
@@ -2615,7 +2665,7 @@ test("portal language switches without discarding input and persists across logi
  if(!password)throw new Error("E2E admin password required");
  const languageChunks:string[]=[];
  page.on("request",request=>{if(/\/assets\/ru-pack-[^/]+\.js(?:\?|$)/.test(request.url()))languageChunks.push(request.url())});
- await page.goto("/login");
+ await page.goto("/login?mode=admin");
  const language=page.locator(".language-switcher select");
  await language.selectOption("en");
  const username=page.getByLabel("Username (personal account)");
@@ -2623,7 +2673,7 @@ test("portal language switches without discarding input and persists across logi
  expect(languageChunks).toEqual([]);
  await page.getByLabel("Password",{exact:true}).fill(password);
  await language.selectOption("ru");
- await expect(page.getByRole("heading",{name:"Войти",exact:true})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Вход для администратора",exact:true})).toBeVisible();
  await expect(page.locator("html")).toHaveAttribute("lang","ru");
  expect(languageChunks.length).toBeGreaterThan(0);
  await expect(page.getByLabel("Имя пользователя (личный аккаунт)")).toHaveValue("keep-my-input");
@@ -2723,19 +2773,30 @@ test("portal language switches without discarding input and persists across logi
 });
 
 
-test("Discord viewer entry and officer form remain separate", async ({page}) => {
-  await page.route("**/api/v1/auth/csrf", route => route.fulfill({json:{
-    csrf_token:"test-csrf", authenticated:false, role:null, discord_enabled:true, group_password_enabled:true,
+test("member welcome and staff login stay separate with Discord hidden",async({page})=>{
+  await page.route("**/api/v1/auth/csrf",route=>route.fulfill({json:{
+    csrf_token:"test-csrf",authenticated:false,role:null,discord_enabled:true,group_password_enabled:true,
   }}));
-  await page.goto("/login?discord=not_member");
-  await expect(page.getByRole("alert")).toContainText("not a member");
-  await expect(page.getByRole("link",{name:"Sign in with Discord"})).toHaveAttribute("href","/api/v1/auth/discord/start");
-  await expect(page.getByLabel("Password",{exact:true})).toHaveCount(0);
-  await page.getByRole("button",{name:"Member sign-in with password"}).click();
+  await page.goto("/login");
+  await expect(page.getByRole("heading",{name:"Welcome to VZN",exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:"Sign in with Discord"})).toHaveCount(0);
+  await expect(page.locator("form input")).toHaveCount(1);
+  const adminLink=page.getByRole("link",{name:"Administrator sign-in",exact:true});
+  await expect(adminLink).toHaveAttribute("href","/login?mode=admin");
+  await page.getByLabel("Password",{exact:true}).fill("discard-this-member-password");
+  await adminLink.click();
+  await expect(page.getByRole("heading",{name:"Administrator sign-in",exact:true})).toBeVisible();
+  await expect(page.getByLabel("Username (personal account)",{exact:true})).toHaveAttribute("required","");
+  await expect(page.getByLabel("Password",{exact:true})).toHaveValue("");
+  await page.getByRole("link",{name:"Back to member sign-in",exact:true}).click();
+  await expect(page.locator("form input")).toHaveCount(1);
+  await expect(page.getByRole("link",{name:"Sign in with Discord"})).toHaveCount(0);
+
+  await page.unroute("**/api/v1/auth/csrf");
+  await page.route("**/api/v1/auth/csrf",route=>route.fulfill({json:{
+    csrf_token:"test-csrf",authenticated:false,role:null,group_password_enabled:true,member_group_name_required:true,
+  }}));
+  await page.reload();
   await expect(page.getByLabel("Group name",{exact:true})).toBeVisible();
-  await page.getByRole("button",{name:"Back to sign-in options"}).click();
-  await page.getByRole("button",{name:"Officer or owner sign-in"}).click();
   await expect(page.getByLabel("Password",{exact:true})).toBeVisible();
-  await page.getByRole("button",{name:"Back to sign-in options"}).click();
-  await expect(page.getByRole("link",{name:"Sign in with Discord"})).toBeVisible();
 });

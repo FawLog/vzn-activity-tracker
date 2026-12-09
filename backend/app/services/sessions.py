@@ -281,10 +281,10 @@ def member_credentials(settings: Settings, group_name: str | None = None):
     return rows[0] if len(rows) == 1 else None
 
 
-def has_member_password_access(settings: Settings) -> bool:
+def member_password_group_count(settings: Settings) -> int:
     with connection(settings.database_path) as db:
-        return bool(db.execute("""SELECT 1 FROM member_access m JOIN alliance_groups g
-            ON g.id=m.group_id WHERE g.status='active' LIMIT 1""").fetchone())
+        return int(db.execute("""SELECT COUNT(*) FROM member_access m JOIN alliance_groups g
+            ON g.id=m.group_id WHERE g.status='active'""").fetchone()[0])
 
 
 def member_access_status(settings: Settings, group_id: str | None = None) -> dict:

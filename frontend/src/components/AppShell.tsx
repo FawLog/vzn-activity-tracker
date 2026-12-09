@@ -14,6 +14,7 @@ import {
   Users,
   X,
   LayoutDashboard,
+  Grid3X3,
   Layers,
 } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -29,6 +30,7 @@ const navItems = [
   { href: "/calendar", label: "Calendar", icon: CalendarRange },
   { href: "/players", label: "Players", icon: Users },
   { href: "/activity", label: "Activity", icon: Activity },
+  { href: "/heatmap", label: "Activity heatmap", icon: Grid3X3 },
   { href: "/rankings", label: "Rankings", icon: BarChart3 },
   { href: "/events", label: "Event history", icon: History },
   { href: "/groups", label: "Groups", icon: Layers },
@@ -71,7 +73,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
   };
 
   return (
-    <div className={`app-shell${path==="/"?" overview-theme":path==="/calendar"?" calendar-theme":path==="/players"||path.startsWith("/players/")?" players-theme":path==="/activity"?" activity-theme":path==="/rankings"?" rankings-theme":path==="/events"||path.startsWith("/events/")?" events-theme":path==="/groups"||path==="/groups/new"||path==="/onboarding"?" groups-theme":path==="/admin"||path==="/account"?" admin-theme":""}`}>
+    <div className={`app-shell${path==="/"?" overview-theme":path==="/calendar"?" calendar-theme":path==="/players"||path.startsWith("/players/")?" players-theme":(path==="/activity"||path==="/heatmap")?" activity-theme":path==="/rankings"?" rankings-theme":path==="/events"||path.startsWith("/events/")?" events-theme":path==="/groups"||path==="/groups/new"||path==="/onboarding"?" groups-theme":path==="/admin"||path==="/account"?" admin-theme":""}`}>
       <aside className={`sidebar${mobileOpen ? " sidebar--open" : ""}`}>
         <div className="sidebar__mobile-head">
           <Brand />

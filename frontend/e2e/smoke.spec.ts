@@ -2631,7 +2631,7 @@ test("named officer and analyst sign in with scoped permissions",async({page,bro
     expect((await page.request.post("/api/v1/admin/accounts/"+account.id+"/disable",{headers:{"X-CSRF-Token":csrf}})).status()).toBe(200);
     expect((await officer.request.get("/api/v1/groups")).status()).toBe(401);
     await officer.reload();
-    await expect(officer.getByRole("heading",{name:"Sign in"})).toBeVisible();
+    await expect(officer.getByRole("heading",{name:"Welcome to VZN",exact:true})).toBeVisible();
   }finally{await context.close()}
   // Analyst uses a personal login but the same published-only boundary as member.
   const csrf=(await (await page.request.get("/api/v1/auth/csrf")).json()).csrf_token;

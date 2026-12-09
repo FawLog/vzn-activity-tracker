@@ -357,11 +357,13 @@ def record_overall_coverage(coverage, event, home_sets, entries, completed, fina
         home,_,_=managed_event_home(kind,primary,home_sets.get(fid,set()),completed.get(fid),
                                      finalized,False,False)
         cell=activity_cell(entry) if entry is not None else "unknown"
-        registration_outcome=(
-            cell if kind=="alliance_championship" and cell in OUTCOMES
-            else entry.get("cycle_registration","unknown") if entry is not None and kind in ("foundry","canyon")
-            else None
-        )
+        registration_outcome=None
+        if kind=="alliance_championship":
+            # Never mistake a finalized attendance outcome for registration.
+            values={s["registration_outcome"] for s in entry["sessions"]}-{"unknown"} if entry is not None else set()
+            registration_outcome=next(iter(values)) if len(values)==1 else "unknown"
+        elif entry is not None and kind in ("foundry","canyon"):
+            registration_outcome=entry.get("cycle_registration","unknown")
         personal[fid]={"home":"unresolved" if home is None else "primary" if home==primary else "outside",
                        "outcome":cell,"recorded":entry is not None,
                        "registration":registration_outcome,
@@ -559,6 +561,13 @@ def report(path, group_id, alliance_id, start: date, end: date, fid=None, *, man
             if reviewed is not None:
                 eligible=reviewed
             summary,outcomes=chat_event_summary(event,entries,eligible,ss,reviewed_championship=reviewed is not None)
+            if reviewed is not None:
+                # The event's reviewed roster can confirm registration independently
+                # of home history. Do not change home, eligibility, or attendance.
+                for player_fid,outcome in outcomes.items():
+                    cell=personal.get(player_fid)
+                    if cell is not None and cell["home"]!="outside" and outcome!="unknown":
+                        cell["registration"]=outcome
             chat={"chat_participation":summary}
             for f in chat_current:
                 if f in eligible:

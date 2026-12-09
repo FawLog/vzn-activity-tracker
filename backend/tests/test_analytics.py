@@ -516,7 +516,7 @@ def test_chat_championship_reviewed_roster_without_membership_history(tmp_path,w
         db.executemany("INSERT INTO alliances(id,group_id,name,tag,state_id,alliance_type) VALUES (?,'g',?,?,'1001',?)",
                        [("a","VZN","VZN","primary"),("b","Academy","ACA","additional")])
         roster=[str(i) for i in range(104)]
-        for f in roster+["visitor"]:
+        for f in roster+["visitor","no-record"]:
             db.execute("INSERT INTO players(fid,nickname) VALUES (?,?)",(f,f))
             db.execute("INSERT INTO player_group_profiles(player_fid,group_id,primary_alliance_id,status,source_type) VALUES (?,'g',?,'active','manual')",(f,"b" if f=="visitor" else "a"))
         db.execute("INSERT INTO player_primary_alliance_history(player_fid,group_id,alliance_id,effective_observed_at,source_type) VALUES ('visitor','g','b','2026-01-01','manual')")
@@ -536,10 +536,22 @@ def test_chat_championship_reviewed_roster_without_membership_history(tmp_path,w
     assert champ["eligible"]==104
     assert champ["registration"]==analytics.counts(["positive"]*89+["negative"]*13+["excused"]*2)
     assert champ["unresolved_home"]==0
+    cells=by_id["champ"]["personal_activity"]
+    assert cells["0"]["home"]=="unresolved"
+    assert cells["0"]["registration"]=="positive"
+    assert cells["89"]["registration"]=="negative"
+    assert cells["102"]["registration"]=="excused"
+    assert not cells["no-record"]["recorded"] and cells["no-record"]["registration"]=="unknown"
+    assert "visitor" not in cells or cells["visitor"]["registration"]=="unknown"
+    viewer=analytics.report(path,"g",None,date(2026,11,23),date(2026,11,23),managed=True,viewer=True)
+    assert viewer["events"][0]["personal_activity"]["0"]["registration"]=="positive"
     assert "previous_publication_json" not in by_id["champ"]
     assert result["chat_overall"]["active_participants"]==89
     assert [l["rank"] for l in by_id["c"]["chat_participation"]["legions"]]==[2,None]
     with transaction(path) as db:
         db.execute("UPDATE event_sessions SET roster_complete=0,registration_complete=0 WHERE id='sc'")
-    partial=analytics.report(path,"g",None,date(2026,11,23),date(2026,11,23),managed=True)["events"][0]["chat_participation"]
-    assert partial["eligible"]==0 and partial["registration"]["known"]==0
+    partial=analytics.report(path,"g",None,date(2026,11,23),date(2026,11,23),managed=True)["events"][0]
+    assert partial["chat_participation"]["eligible"]==0 and partial["chat_participation"]["registration"]["known"]==0
+    # Saved registrations remain visible, but an incomplete roster cannot confirm a negative.
+    assert partial["personal_activity"]["0"]["registration"]=="positive"
+    assert partial["personal_activity"]["89"]["registration"]=="unknown"

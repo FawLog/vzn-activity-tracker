@@ -1366,7 +1366,15 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
     body.published_events=1;body.coverage={events_with_sessions:1,events_without_sessions:0};
     body.events=[{id:"screen-event",event_type:"bear_trap",occurred_on:"2026-11-24",recorded_players:2,unknown_home_players:0,session_count:1,metrics:blank,activity_cells:{"screen-0":"negative","screen-1":"positive"},personal_activity:{"screen-0":{home:"primary",outcome:"negative",recorded:true,registration:null,partial_battle:false},"screen-1":{home:"primary",outcome:"positive",recorded:true,registration:null,partial_battle:false},"screen-2":{home:"unresolved",outcome:"unknown",recorded:true,registration:null,partial_battle:false}}}];
     if(new URL(page.url()).pathname==="/heatmap"){
-      body.events=Array.from({length:12},(_,i)=>({...body.events[0],id:"screen-event-"+i}));
+      const sample=body.events[0];
+      body.events=[...Array.from({length:12},(_,i)=>({...sample,id:"screen-event-"+i})),{
+        ...sample,id:"screen-championship",event_type:"alliance_championship",activity_cells:{},
+        personal_activity:{
+          "screen-0":{home:"unresolved",outcome:"unknown",recorded:true,registration:"negative",partial_battle:false},
+          "screen-1":{home:"unresolved",outcome:"unknown",recorded:true,registration:"positive",partial_battle:false},
+          "screen-2":{home:"unresolved",outcome:"unknown",recorded:false,registration:null,partial_battle:false},
+        },
+      }];
       body.published_events=body.events.length;
     }
     await route.fulfill({response,json:body});
@@ -1606,7 +1614,7 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(page).toHaveURL(/\/heatmap$/);
   await expect(page.getByRole("heading",{name:"Activity heatmap",exact:true})).toBeVisible();
   const heatmap=page.getByRole("region",{name:"Participation matrix",exact:true});
-  await expect(heatmap.getByRole("columnheader")).toHaveCount(13);
+  await expect(heatmap.getByRole("columnheader")).toHaveCount(14);
   await expect(heatmap.getByRole("rowheader")).toHaveCount(3);
   await expect(heatmap.getByRole("columnheader",{name:"Player / ID",exact:true})).toHaveCSS("position","sticky");
   if(testInfo.project.name==="mobile-390"){
@@ -1621,9 +1629,14 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   const heatmapSearch=page.getByLabel("Find player",{exact:true});
   await heatmapSearch.fill("Review Unknown");
   await expect(heatmap.getByRole("rowheader")).toHaveCount(1);
-  await expect(heatmap.getByRole("button",{name:/Review Unknown.*Historical home unresolved/})).toHaveCount(12);
+  await expect(heatmap.getByRole("button",{name:/Review Unknown.*Bear Hunt.*Historical home unresolved/})).toHaveCount(12);
   await heatmapSearch.clear();
-  await page.getByRole("combobox",{name:"Matrix event type",exact:true}).selectOption("canyon");
+  const heatmapType=page.getByRole("combobox",{name:"Matrix event type",exact:true});
+  await heatmapType.selectOption("alliance_championship");
+  await expect(heatmap.getByRole("button",{name:/Review High.*Championship.* · Registered$/})).toHaveText("✓");
+  await expect(heatmap.getByRole("button",{name:/Review Low.*Championship.* · Not registered$/})).toHaveText("×");
+  await expect(heatmap.getByRole("button",{name:/Review Unknown.*Championship.*Historical home unresolved/})).toHaveText("?");
+  await heatmapType.selectOption("canyon");
   await expect(page.getByText("No matching events",{exact:true})).toBeVisible();
   await page.goto("/rankings");
   await expect(page.locator(".app-shell.activity-theme")).toHaveCount(0);

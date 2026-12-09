@@ -44,7 +44,10 @@ export default function App() {
     return () => document.removeEventListener("click", click);
   }, []);
   if (loading) return <div className="boot-screen"><LoadingState label={t("Establishing secure session")} /></div>;
-  if (path === "/login") return <LoginPage />;
+  if (path === "/login") {
+    const staff = new URLSearchParams(search).get("mode") === "admin";
+    return <LoginPage key={staff ? "staff" : "member"} staff={staff} />;
+  }
   let content: ReactNode;
   if (path === "/") content = <Protected><OverviewPage /></Protected>;
   else if (path === "/onboarding") content = <Protected ownerOnly><OnboardingPage /></Protected>;

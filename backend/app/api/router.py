@@ -45,7 +45,7 @@ from ..services.sessions import (
     require_authenticated,
     require_group_reader,
     member_credentials,
-    has_member_password_access,
+    member_password_group_count,
     member_access_status,
     configure_member_access,
     disable_member_access,
@@ -62,7 +62,7 @@ class MemberAccessRequest(BaseModel):
 
 class GroupLoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    group_name: str = Field(min_length=1, max_length=120)
+    group_name: str | None = Field(default=None, min_length=1, max_length=120)
     password: str = Field(min_length=1, max_length=512)
 
 
@@ -133,8 +133,11 @@ def create_api_router(settings: Settings) -> APIRouter:
         if not session.is_authenticated:
             if request.app.state.discord_access.group_id():
                 result["discord_enabled"] = True
-            if has_member_password_access(settings):
+            group_count = member_password_group_count(settings)
+            if group_count:
                 result["group_password_enabled"] = True
+            if group_count > 1:
+                result["member_group_name_required"] = True
         return result
 
     @router.get("/auth/discord/start", include_in_schema=False)

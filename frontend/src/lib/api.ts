@@ -99,10 +99,10 @@ export const api = {
   playerActivity: (groupId:string,fid:string,start:string,end:string) => request<AnalyticsReport>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}/activity?`+new URLSearchParams({start,end})),
   ocrStatus: () => request<{configured:boolean;provider:string;max_image_bytes:number}>("/api/v1/ocr/status"),
   ocrPreview: (groupId:string,eventId:string,sessionId:string,image:Blob) => request<OcrPreview>(`/api/v1/groups/${encodeURIComponent(groupId)}/events/${encodeURIComponent(eventId)}/sessions/${encodeURIComponent(sessionId)}/ocr/preview`, {method:"POST",headers:{"Content-Type":image.type},body:image}),
-  csrf: () => request<{ csrf_token: string; authenticated: boolean; role: AccessRole|null; username?:string|null; discord_enabled?:boolean; group_password_enabled?:boolean }>("/api/v1/auth/csrf"),
-  loginMember: (groupName:string,password:string) =>
+  csrf: () => request<{ csrf_token: string; authenticated: boolean; role: AccessRole|null; username?:string|null; discord_enabled?:boolean; group_password_enabled?:boolean; member_group_name_required?:boolean }>("/api/v1/auth/csrf"),
+  loginMember: (password:string,groupName?:string) =>
     request<{ csrf_token:string; authenticated:true; role:AccessRole; username?:string|null }>("/api/v1/auth/member/login", {
-      method:"POST",body:JSON.stringify({group_name:groupName,password}),
+      method:"POST",body:JSON.stringify({password,group_name:groupName}),
     }),
   login: (password: string,username?:string) =>
     request<{ csrf_token: string; authenticated: true; role: AccessRole; username?:string|null }>("/api/v1/auth/login", {

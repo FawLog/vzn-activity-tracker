@@ -119,3 +119,23 @@ export function weeklyActivity(events:ReviewEvent[],player:ActivityPlayer,start:
  }
  return output;
 }
+
+type AttendanceChatReport=Pick<AnalyticsReport,"players"|"alliance_id"|"start"|"end">;
+export function attendanceChatBlocks(report:AttendanceChatReport,facts:ReadonlyMap<string,Pick<ReviewFacts,"attended"|"confirmedAbsences">>){
+ const rows=report.players.flatMap(p=>{
+  const f=facts.get(p.fid);
+  if(p.group_status!=="active"||p.primary_alliance_id!==report.alliance_id||!f||!(f.attended+f.confirmedAbsences))return [];
+  const name=p.nickname?.replace(/\s+/gu," ").trim()||p.fid;
+  return [{fid:p.fid,name,attended:f.attended,missed:f.confirmedAbsences}];
+ }).sort((a,b)=>a.attended-b.attended||b.missed-a.missed||a.name.localeCompare(b.name,"en")||a.fid.localeCompare(b.fid));
+ const dates=report.start===report.end?report.start:report.start+" to "+report.end;
+ const block=(title:string,group:typeof rows)=>group.length?[
+  `Alliance attendance | ${dates} UTC`,
+  title+" ("+group.length+")",
+  ...group.map(p=>`${p.name}: ${p.attended}/${p.attended+p.missed}`),
+ ].join("\n"):"";
+ return {
+  zero:block("No confirmed attendance",rows.filter(p=>p.attended===0)),
+  attended:block("Confirmed attendance (lowest first)",rows.filter(p=>p.attended>0)),
+ };
+}

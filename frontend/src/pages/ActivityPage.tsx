@@ -9,9 +9,10 @@ import {useAuth} from "../lib/auth";
 import {useGroupContext} from "../lib/group-context";
 import {PlayerAvatar} from "../components/PlayerAvatar";
 import {PlayerQuickView} from "../components/PlayerQuickView";
-import {reviewEvents,reviewFacts,previousPeriod,trend,matchesReview,matchesCriteria,defaultCriteria,compareActualAttendance,type ReviewFilter} from "../lib/activity-review";
+import {reviewEvents,reviewFacts,previousPeriod,trend,matchesReview,matchesCriteria,defaultCriteria,compareActualAttendance,attendanceChatBlocks,type ReviewFilter} from "../lib/activity-review";
 import {ActivityMatrix} from "../components/ActivityMatrix";
 import {ActivityCalendarCoverage} from "../components/ActivityCalendarCoverage";
+import {ActivityChatExport} from "../components/ActivityChatExport";
 
 const presets=[["all","All players"],["absences","Confirmed absences"],["noShows","Registered no-shows"],["issues","Needs review"]] as const;
 type Preset=typeof presets[number][0];
@@ -52,6 +53,7 @@ export function ActivityPage(){
 
  const events=useMemo(()=>data?reviewEvents(data):[],[data]);
  const facts=useMemo(()=>new Map((data?.players??[]).map(p=>[p.fid,reviewFacts(events,p)])),[events,data]);
+ const chat=useMemo(()=>canEdit&&data?.published_events?attendanceChatBlocks(data,facts):null,[canEdit,data,facts]);
  const prior=previous?.key===priorKey?previous:null;
  const priorReport=prior?.report;
  const deltas=useMemo(()=>{
@@ -99,6 +101,7 @@ export function ActivityPage(){
    </select></label>
    <label>{t("Find player")}<input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("Nickname or ID")}/></label>
   </div>
+  {chat&&<ActivityChatExport key={currentKey} {...chat}/>}
   {canEdit&&<div className="activity-presets" role="group" aria-label={t("Review filter")}>{presets.map(([value,label])=><button type="button" className={"button "+(value===activeFilter?"button--primary":"button--quiet")} key={value} aria-pressed={value===activeFilter} onClick={()=>setFilter(value)}>{t(label)}{data&&value!=="all"&&<span className="activity-preset-total" aria-hidden="true">{players.filter(p=>count(value,p)).length}</span>}</button>)}</div>}
   {canEdit&&activeFilter!=="all"&&<p className="activity-explainer">{t(activeFilter==="absences"?"Confirmed absences, excluding non-selection and registered no-shows.":activeFilter==="noShows"?"Confirmed no-shows after registration for a legion. A player may have attended a different legion.":"Published records with missing or unclear outcomes. These are not absences.")}</p>}
   {canEdit&&<details className="data-panel activity-review-criteria">

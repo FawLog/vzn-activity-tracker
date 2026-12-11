@@ -1544,6 +1544,15 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(activityKnown.getByText("1 attended events",{exact:true})).toBeVisible();
   await expect(activityMissing.getByText("1 unresolved",{exact:true})).toBeVisible();
   await expect(activityMissing.getByText("No confirmed actual attendance",{exact:true})).toBeVisible();
+  await page.getByText("Export attendance for chat",{exact:true}).click();
+  await expect(page.getByRole("textbox",{name:"No participation",exact:true})).toHaveValue(/Review Low: 0\/1$/);
+  await expect(page.getByRole("textbox",{name:"Participants, least attended first",exact:true})).toHaveValue(/Review High: 1\/1$/);
+  await page.evaluate(()=>{Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async(value:string)=>{document.body.dataset.copiedAttendance=value}}})});
+  await page.getByRole("button",{name:"Copy non-participants",exact:true}).click();
+  await expect(page.locator("body")).toHaveAttribute("data-copied-attendance",/Review Low: 0\/1$/);
+  await page.getByRole("button",{name:"Copy participants",exact:true}).click();
+  await expect(page.locator("body")).toHaveAttribute("data-copied-attendance",/Review High: 1\/1$/);
+  await page.getByText("Export attendance for chat",{exact:true}).click();
   const activitySort=activityFilters.getByRole("combobox",{name:"Sort by",exact:true});
   const sortedNames=activityReport.locator("tbody .roster-player > span:not(.roster-avatar)");
   await activitySort.selectOption("attendedAsc");

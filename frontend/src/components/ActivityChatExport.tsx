@@ -4,7 +4,7 @@ import {t} from "../lib/i18n";
 export function ActivityChatExport({zero,attended}:{zero:string;attended:string}){
  return <details className="data-panel activity-review-criteria activity-chat-export">
   <summary>{t("Export attendance for chat")}</summary>
-  <p>{t("Current main roster for the selected period. Confirmed attendance and absences only; table filters do not affect the export.")}</p>
+  <p>{t("Current main roster for the selected period. Players who joined during the period are excluded. Confirmed outcomes only; table filters do not affect the export.")}</p>
   <div className="activity-chat-blocks">
    <ChatBlock key={"zero:"+zero} title="No participation" text={zero}/>
    <ChatBlock key={"attended:"+attended} title="Participants, least attended first" text={attended}/>

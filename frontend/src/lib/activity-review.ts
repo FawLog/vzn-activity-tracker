@@ -124,7 +124,8 @@ type AttendanceChatReport=Pick<AnalyticsReport,"players"|"alliance_id"|"start"|"
 export function attendanceChatBlocks(report:AttendanceChatReport,facts:ReadonlyMap<string,Pick<ReviewFacts,"attended"|"confirmedAbsences">>){
  const rows=report.players.flatMap(p=>{
   const f=facts.get(p.fid);
-  if(p.group_status!=="active"||p.primary_alliance_id!==report.alliance_id||!f||!(f.attended+f.confirmedAbsences))return [];
+  const joinedDuringPeriod=!!p.current_home_since&&p.current_home_since>=report.start&&p.current_home_since<=report.end;
+  if(joinedDuringPeriod||p.group_status!=="active"||p.primary_alliance_id!==report.alliance_id||!f||!(f.attended+f.confirmedAbsences))return [];
   const name=p.nickname?.replace(/\s+/gu," ").trim()||p.fid;
   return [{fid:p.fid,name,attended:f.attended,missed:f.confirmedAbsences}];
  }).sort((a,b)=>a.attended-b.attended||b.missed-a.missed||a.name.localeCompare(b.name,"en")||a.fid.localeCompare(b.fid));

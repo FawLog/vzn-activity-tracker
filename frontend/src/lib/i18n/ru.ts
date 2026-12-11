@@ -1,7 +1,7 @@
 // English source messages are stable IDs. Do not translate data values or protocol keys.
 export const ru = {
   "Export attendance for chat": "Экспорт участия для чата",
-  "Current main roster for the selected period. Confirmed attendance and absences only; table filters do not affect the export.": "Текущий основной состав за выбранный период. Учитываются только подтверждённое участие и пропуски; фильтры таблицы на экспорт не влияют.",
+  "Current main roster for the selected period. Players who joined during the period are excluded. Confirmed outcomes only; table filters do not affect the export.": "Текущий основной состав за выбранный период. Вступившие в этот период не попадают в экспорт. Учитываются только подтверждённые исходы; фильтры таблицы на экспорт не влияют.",
   "No participation": "Без участия",
   "Participants, least attended first": "Участники: от редкого участия к частому",
   "Copy non-participants": "Скопировать список игроков без участия",

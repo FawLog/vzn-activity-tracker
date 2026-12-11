@@ -129,3 +129,10 @@
  .activity-theme .activity-compact-report .roster-avatar{width:28px;height:28px;flex-basis:28px;border-radius:8px}
  .activity-theme .activity-compact-label{display:block;color:var(--muted);font-size:11px}
 }
+
+.activity-theme .activity-chat-blocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.activity-theme .activity-chat-block{min-width:0}
+.activity-theme .activity-chat-block h3{margin:0 0 8px;font-size:15px}
+.activity-theme .activity-chat-block textarea{display:block;width:100%;margin-bottom:8px;resize:vertical;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface-raised);color:var(--text);padding:10px;font-size:16px}
+.activity-theme .activity-chat-block [role=status]{display:block;color:var(--muted);font-size:13px;margin-top:4px}
+@media(max-width:640px){.activity-theme .activity-chat-blocks{grid-template-columns:minmax(0,1fr)}}

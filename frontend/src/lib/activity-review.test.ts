@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import {reviewFacts,reviewState,matrixReviewState,trend,calendarRanges,calendarEvidence,previousPeriod,matchesCriteria,matchesReview,weeklyActivity,slotStatus,matrixWeeks,compareActualAttendance} from "./activity-review";
+import {reviewFacts,reviewState,matrixReviewState,trend,calendarRanges,calendarEvidence,previousPeriod,matchesCriteria,matchesReview,weeklyActivity,slotStatus,matrixWeeks,compareActualAttendance,attendanceChatBlocks} from "./activity-review";
 import type {ActivityPlayer,PersonalActivityCell,AnalyticsReport} from "./analytics";
 import type {CalendarOccurrence} from "./calendar";
 const player={fid:"p"} as ActivityPlayer;
@@ -115,4 +115,18 @@ it("shows only confirmed Championship registration on the matrix, independently 
  expect(matrixReviewState(cell("primary","positive"),kind)).toBe("unknown");
  expect(matrixReviewState(cell("primary","unknown",false),kind)).toBe("unobserved");
  expect(matrixReviewState({...unresolved,registration:"positive"},"bear_trap")).toBe("unresolved");
+});
+
+it("exports two independently sorted lists of current players using only confirmed outcomes",()=>{
+ const players=["Zed","Zero","Unknown","Excused","Not selected","Registered","Two","One","Outside","Former","Academy","New Zero","New Active","Joined Before"].map((nickname,i)=>({fid:String(i),nickname,group_status:i===9?"inactive":"active",primary_alliance_id:i===10?"b":"a",current_home_since:i===11?"2026-01-01":i===12?"2026-01-07":i===13?"2025-12-31":null} as ActivityPlayer));
+ const values=(...outcomes:PersonalActivityCell["outcome"][])=>outcomes.map((outcome,i)=>event("2026-01-0"+(i+1),cell("primary",outcome)));
+ const champ=event("2026-01-01",cell("primary","negative"),"alliance_championship");
+ champ.personal_activity!.p.registration="positive";
+ const inputs=[values("negative"),values("no_show","negative","unknown"),values("unknown"),values("excused"),values("not_registered"),[champ],values("positive","present_no_show"),values("positive","negative","not_registered","excused"),[event("2026-01-01",cell("outside","negative"))],values("negative"),values("negative"),values("negative"),values("positive"),values("positive")];
+ const facts=new Map(players.map((p,i)=>[p.fid,reviewFacts(inputs[i].map(e=>({...e,personal_activity:{[p.fid]:e.personal_activity!.p}})),p)]));
+ const report={players,alliance_id:"a",start:"2026-01-01",end:"2026-01-07"};
+ const blocks=attendanceChatBlocks(report,facts);
+ expect(blocks.zero.split("\n")).toEqual(["Alliance attendance | 2026-01-01 to 2026-01-07 UTC","No confirmed attendance (2)","Zero: 0/2","Zed: 0/1"]);
+ expect(blocks.attended.split("\n").slice(1)).toEqual(["Confirmed attendance (lowest first) (3)","One: 1/2","Joined Before: 1/1","Two: 2/2"]);
+ expect(attendanceChatBlocks({...report,players:[]},facts)).toEqual({zero:"",attended:""});
 });

@@ -30,7 +30,7 @@ from ..security import MEMBER_PASSWORD_MIN_LENGTH, verify_password
 from ..services import records, event_editor, vision_ocr, analytics, calendar, membership, accounts
 from ..services.event_editor import SessionCreate, SessionSave
 from ..services import groups
-from ..services import whiteoutstats, state_calendar, calendar_templates, player_game_details
+from ..services import whiteoutstats, state_calendar, calendar_templates, player_game_details, whiteout_calendar
 from ..services.discord_auth import SESSION_PREFIX
 from ..services.sessions import (
     set_session_cookie,
@@ -610,6 +610,30 @@ def create_api_router(settings: Settings) -> APIRouter:
             raise _not_found(str(error)) from error
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
+
+    @router.post("/groups/{group_id}/calendar/whiteout/{window_id}/legions")
+    async def plan_whiteout_foundry(request: Request,group_id: str,window_id: str,payload: whiteout_calendar.FoundryLegionPlan):
+        session=require_operator(request,settings,group_id)
+        require_csrf(request,session)
+        try:
+            return whiteout_calendar.configure_legions(settings.database_path,group_id,window_id,payload)
+        except LookupError as error:
+            raise _not_found(str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=409,detail=str(error)) from error
+
+    @router.post("/groups/{group_id}/calendar/whiteout/{window_id}/workspace")
+    async def prepare_whiteout_workspace(request: Request,group_id: str,window_id: str):
+        from ..services.whiteout_state_calendar import prepare_roster_workspace
+
+        session=require_operator(request,settings,group_id)
+        require_csrf(request,session)
+        try:
+            return prepare_roster_workspace(settings.database_path,group_id,window_id)
+        except LookupError as error:
+            raise _not_found(str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=409,detail=str(error)) from error
 
     @router.get("/groups/{group_id}/calendar/follow")
     async def get_calendar_follow(request: Request,group_id: str,event_type: str,state_id: str,starts_on: date):

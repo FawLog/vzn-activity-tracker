@@ -25,36 +25,42 @@ test("imported Foundry opens one editable legion workspace and retains times on 
   expect(signed.ok()).toBeTruthy();
   const headers={"X-CSRF-Token":(await signed.json()).csrf_token};
   const name="Foundry import "+randomUUID().slice(0,8);
-  const created=await page.request.post("/api/v1/onboarding/groups",{headers,data:{
+  const existing=await (await page.request.get("/api/v1/groups")).json();
+  const created=await page.request.post(existing.items.length?"/api/v1/groups":"/api/v1/onboarding/groups",{headers,data:{
     name,primary_alliance_name:name,primary_alliance_tag:"PFT",primary_alliance_state_id:"4284",
   }});
   expect(created.status()).toBe(201);
   const group=(await created.json()).id as string;
-  const since=new Date(),dateAt=(offset:number)=>new Date(since.getTime()+offset*86400000);
-  const day=(offset:number)=>dateAt(offset).toISOString().slice(0,10);
-  const stamp=(offset:number)=>[dateAt(offset).getUTCDate(),
-    new Intl.DateTimeFormat("en",{month:"short",timeZone:"UTC"}).format(dateAt(offset)),
-    dateAt(offset).getUTCFullYear(),"00:00"].join(" ");
-  const fixture=(end:number)=>({state_id:4284,calendar_date:day(0),visible_rows:26,
-    foundry:[{name:"Foundry Battle",when:stamp(0)+" – "+stamp(end)}]});
-  importFixture(group,fixture(4));
-  await page.addInitScript(id=>{localStorage.setItem("vzn-active-group",id);localStorage.setItem("vzn.locale","en");},group);
-  await page.goto("/calendar?view=Agenda&day="+day(0));
-  const card=page.locator("button.calendar-entry").filter({hasText:"Foundry Battle"});
-  await expect(card).toHaveCount(1);
-  await card.click();
-  const detail=page.getByRole("region",{name:"Foundry · WhiteoutStats"});
-  await expect(detail).toBeVisible();
-  await detail.getByLabel("Battle date",{exact:true}).fill(day(1));
-  await detail.getByLabel("Legion 1 · UTC",{exact:true}).fill("19:00");
-  await detail.getByLabel("Legion 2 · UTC (optional)",{exact:true}).fill("14:00");
-  await detail.getByRole("button",{name:"Save legion times"}).click();
-  await expect(detail.getByLabel("Legion 1 start (UTC)")).toHaveValue("19:00");
-  await expect(detail.getByLabel("Legion 2 start (UTC)")).toHaveValue("14:00");
-  importFixture(group,fixture(5));
-  await page.reload();
-  await expect(detail.getByRole("status")).toContainText("Saved legion times and records were not moved.");
-  await expect(detail.getByLabel("Legion 1 start (UTC)")).toHaveValue("19:00");
-  await expect(detail.getByLabel("Legion 2 start (UTC)")).toHaveValue("14:00");
-  await page.screenshot({path:testInfo.outputPath("imported-foundry.png")});
+  try {
+    const since=new Date(),dateAt=(offset:number)=>new Date(since.getTime()+offset*86400000);
+    const day=(offset:number)=>dateAt(offset).toISOString().slice(0,10);
+    const stamp=(offset:number)=>[dateAt(offset).getUTCDate(),
+      new Intl.DateTimeFormat("en",{month:"short",timeZone:"UTC"}).format(dateAt(offset)),
+      dateAt(offset).getUTCFullYear(),"00:00"].join(" ");
+    const fixture=(end:number)=>({state_id:4284,calendar_date:day(0),visible_rows:26,
+      foundry:[{name:"Foundry Battle",when:stamp(0)+" – "+stamp(end)}]});
+    importFixture(group,fixture(4));
+    await page.addInitScript(id=>{localStorage.setItem("vzn-active-group",id);localStorage.setItem("vzn.locale","en");},group);
+    await page.goto("/calendar?view=Agenda&day="+day(0));
+    const card=page.locator("button.calendar-entry").filter({hasText:"Foundry Battle"});
+    await expect(card).toHaveCount(1);
+    await card.click();
+    const detail=page.getByRole("region",{name:"Foundry · WhiteoutStats"});
+    await expect(detail).toBeVisible();
+    await detail.getByLabel("Battle date",{exact:true}).fill(day(1));
+    await detail.getByLabel("Legion 1 · UTC",{exact:true}).fill("19:00");
+    await detail.getByLabel("Legion 2 · UTC (optional)",{exact:true}).fill("14:00");
+    await detail.getByRole("button",{name:"Save legion times"}).click();
+    await expect(detail.getByLabel("Legion 1 start (UTC)")).toHaveValue("19:00");
+    await expect(detail.getByLabel("Legion 2 start (UTC)")).toHaveValue("14:00");
+    importFixture(group,fixture(5));
+    await page.reload();
+    await expect(detail.getByText("The state window changed. Saved legion times and records were not moved.",{exact:true})).toBeVisible();
+    await expect(detail.getByLabel("Legion 1 start (UTC)")).toHaveValue("19:00");
+    await expect(detail.getByLabel("Legion 2 start (UTC)")).toHaveValue("14:00");
+    await page.screenshot({path:testInfo.outputPath("imported-foundry.png")});
+  } finally {
+    const archived=await page.request.patch("/api/v1/groups/"+group,{headers,data:{status:"archived",confirm_archive:true}});
+    expect(archived.ok()).toBeTruthy();
+  }
 });

@@ -6,7 +6,7 @@ import asyncio
 import os
 import re
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -108,6 +108,14 @@ def create_api_router(settings: Settings) -> APIRouter:
             tag=tag,
             expected_aid=expected_aid,
         )
+
+    @router.get("/health/whiteout-calendar",include_in_schema=False)
+    async def whiteout_calendar_health():
+        from ..services.whiteout_state_delivery import HOST, public_status
+
+        if not settings.is_production or HOST not in settings.allowed_hosts:
+            raise _not_found("Not found")
+        return await asyncio.to_thread(public_status,settings.database_path,datetime.now(timezone.utc).date())
 
     @router.get("/health")
     async def health() -> dict[str, object]:

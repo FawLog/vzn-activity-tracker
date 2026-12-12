@@ -16,6 +16,7 @@ from .config import Settings, load_settings
 from .database import migrate, audit_actor
 from .services.whiteoutstats import WhiteoutStatsScheduler
 from .services.calendar import renew_schedules
+from .services.whiteout_state_delivery import HOST as STATE_DELIVERY_HOST, run_delivery
 from .services.discord_auth import CALLBACK_PATH, DiscordAccess, SESSION_PREFIX
 from .services.sessions import COOKIE_NAME
 
@@ -50,11 +51,15 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
                 except TimeoutError:
                     pass
         renewal = asyncio.create_task(renew_calendar(),name="calendar-renewal")
+        delivery = (asyncio.create_task(run_delivery(settings.database_path,stop),name="whiteout-state-delivery")
+                    if settings.is_production and STATE_DELIVERY_HOST in settings.allowed_hosts else None)
         try:
             yield
         finally:
             stop.set()
             await renewal
+            if delivery is not None:
+                await delivery
             await scheduler.stop()
 
     app = FastAPI(

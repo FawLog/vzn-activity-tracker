@@ -37,14 +37,23 @@ test("imported Foundry opens one editable legion workspace and retains times on 
     const stamp=(offset:number)=>[dateAt(offset).getUTCDate(),
       new Intl.DateTimeFormat("en",{month:"short",timeZone:"UTC"}).format(dateAt(offset)),
       dateAt(offset).getUTCFullYear(),"00:00"].join(" ");
-    const fixture=(end:number)=>({state_id:4284,calendar_date:day(0),event_count:3,
+    const fixture=(end:number)=>({state_id:4284,calendar_date:day(0),event_count:5,
       events:[{name:"Foundry Battle",when:stamp(0)+" – "+stamp(end)},
         {name:"Alliance Championship",when:stamp(0)+" – "+stamp(7)},
-        {name:"New State Test Event",when:stamp(0)+" – "+stamp(1)}]});
+        {name:"New State Test Event",when:stamp(0)+" – "+stamp(1)},
+        {name:"Winter Siege",when:stamp(0)+" – "+stamp(7)},
+        {name:"Fortress Battles",when:stamp(0)+" – "+stamp(2)}]});
     importFixture(group,fixture(4));
     await page.addInitScript(id=>{localStorage.setItem("vzn-active-group",id);localStorage.setItem("vzn.locale","en");},group);
     await page.goto("/calendar?view=Agenda&day="+day(0));
     await expect(page.locator("button.calendar-entry").filter({hasText:"New State Test Event"})).toHaveCount(1);
+    for(const [name,icon] of [["Winter Siege","shield"],["Fortress","castle"]]){
+      const special=page.locator("button.calendar-entry").filter({hasText:name});
+      await expect(special.locator(".lucide-"+icon)).toBeVisible();
+      await special.click();
+      await expect(page.getByRole("region",{name:"Event description"}).getByRole("link",{name:"Official Century Games guide"})).toBeVisible();
+      await page.getByRole("button",{name:"Back to calendar"}).click();
+    }
     const championship=page.locator("button.calendar-entry").filter({hasText:"Alliance Championship"});
     await expect(championship).toHaveCount(1);
     await championship.click();
@@ -56,6 +65,8 @@ test("imported Foundry opens one editable legion workspace and retains times on 
     await card.click();
     const detail=page.getByRole("region",{name:"Foundry · WhiteoutStats"});
     await expect(detail).toBeVisible();
+    await expect(detail.getByRole("region",{name:"Event description"})).toBeVisible();
+    await expect(detail.getByText("Not a confirmed state schedule.",{exact:false})).toHaveCount(0);
     await detail.getByLabel("Battle date",{exact:true}).fill(day(1));
     await detail.getByLabel("Legion 1 · UTC",{exact:true}).fill("19:00");
     await detail.getByLabel("Legion 2 · UTC (optional)",{exact:true}).fill("14:00");

@@ -20,6 +20,7 @@ import {FollowScheduleDetails} from "../components/FollowScheduleDetails";
 import { EventStageTimeline } from "../components/EventStageTimeline";
 import { eventDay, stagesOn } from "../lib/calendar-stages";
 import { EventIcon } from "../components/EventIcon";
+import { ImportedEventReference } from "../components/ImportedEventReference";
 import { EmptyState, ErrorState, LoadingState } from "../components/Feedback";
 import { navigate, useLocation, replaceCurrentLocation } from "../lib/router";
 import {gameSearchTitles} from "../lib/i18n/game-terms";
@@ -224,6 +225,7 @@ export function CalendarPage(){
       {canEdit&&selected.native_occurrence_id&&<OccurrenceEventWorkspace key={selected.native_occurrence_id} groupId={groupId} occurrenceId={selected.native_occurrence_id} writable={writable} blocked={workspaceBlocked} onEditingChange={setWorkspaceBlocked} onRefresh={()=>setRetry(n=>n+1)}/>}
       {writable&&!selected.native_occurrence_id&&["alliance_championship","alliance_mobilization"].includes(selected.event_type)&&<PrepareWhiteoutWorkspace key={selected.id} groupId={groupId} id={selected.id} onSaved={()=>setRetry(n=>n+1)}/>}
       {writable&&!battleCycle&&["foundry","canyon"].includes(selected.event_type)&&<WhiteoutFoundryPlan key={selected.id} groupId={groupId} row={selected} onSaved={()=>setRetry(n=>n+1)}/>}
+      <ImportedEventReference eventType={selected.event_type}/>
     </section>}
     {selected&&sharedCard&&<section className="data-panel calendar-detail calendar-battle-card" aria-label={t(battleCycle?"Battle event":"Alliance event")}>
       <div className="calendar-controls"><EventIcon eventType={selected.event_type}/><h2 ref={detailHeading} tabIndex={-1}>{eventLabel(selected.event_type)}</h2><button className="button button--quiet" disabled={workspaceBlocked} onClick={back}>{t("Back to calendar")}</button></div>

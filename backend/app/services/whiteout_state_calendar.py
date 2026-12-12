@@ -121,7 +121,7 @@ def native_occurrence_candidates(db, group_id, state, event_type, starts_at):
         (group_id,state,event_type,starts_at[:10]))]
 
 
-def apply_state_snapshot(path, group_id, *, state_id, source_day, data):
+def apply_state_snapshot(path, group_id, *, state_id, source_day, data, only_if_enabled=False):
     """Update an isolated overlay transactionally; never enable it implicitly."""
     from ..database import transaction
 
@@ -130,8 +130,12 @@ def apply_state_snapshot(path, group_id, *, state_id, source_day, data):
     day = source_day.isoformat()
     with transaction(path) as db:
         _require_target(db, group_id, state_id)
-        old = db.execute("SELECT calendar_date FROM whiteout_state_feed WHERE group_id=? AND state_id=?",
+        old = db.execute("SELECT calendar_date,enabled FROM whiteout_state_feed WHERE group_id=? AND state_id=?",
                          (group_id, state)).fetchone()
+        if only_if_enabled and (old is None or not old["enabled"]):
+            return {"status": "disabled_or_missing"}
+        if only_if_enabled and old["calendar_date"] >= day:
+            return {"status": "current"}
         if old is not None and old["calendar_date"] > day:
             raise ValueError("Cannot replace a newer snapshot")
         db.execute("""INSERT INTO whiteout_state_feed(group_id,state_id,calendar_date) VALUES(?,?,?)

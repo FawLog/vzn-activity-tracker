@@ -1,0 +1,37 @@
+name: WhiteoutStats Foundry one-shot probe
+on:
+  push:
+    branches:
+      - codex/whiteout-foundry-import-spike
+    paths:
+      - .github/workflows/whiteout-foundry-probe.yml
+permissions:
+  contents: read
+jobs:
+  public-calendar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium --only-shell
+      - name: Read public state calendar
+        run: |
+          set -o pipefail
+          node e2e/whiteout-foundry-read.cjs | tee "$RUNNER_TEMP/whiteout-foundry.json"
+          node -e 'const r = require(process.argv[1]); if (r.state_id !== 4284 || !r.calendar_date || !r.foundry?.length || !r.foundry.every(e => e.name === "Foundry Battle" && e.when)) process.exit(1)' "$RUNNER_TEMP/whiteout-foundry.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whiteout-foundry-state-4284
+          path: ${{ runner.temp }}/whiteout-foundry.json
+          if-no-files-found: error
+          retention-days: 7

@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
   try {
     const p = await b.newPage({locale:'en-US',timezoneId:'UTC'});
     const response = await p.goto('https://whiteoutstats.com/state/4284',{waitUntil:'domcontentloaded',timeout:20000});
-    if (!response?.ok() || !p.url().startsWith('https://whiteoutstats.com/state/4284')) throw Error('Public state page did not load');
+    if (!response?.ok() || !p.url().startsWith('https://whiteoutstats.com/state/4284')) { const u = new URL(p.url()); throw Error(`Public state page did not load: HTTP ${response?.status() ?? 'no response'}; final URL ${u.origin}${u.pathname}; title ${JSON.stringify((await p.title()).slice(0, 100))}`); }
     await p.getByRole('heading',{name:'State 4284', exact:true}).waitFor({timeout:10000});
     await p.getByRole('button',{name:'Events',exact:true}).click({timeout:10000});
     const rows = p.locator('.kd-event-row');

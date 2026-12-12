@@ -24,7 +24,7 @@ jobs:
           node-version: '24'
       - run: npm ci --no-audit --no-fund
       - run: google-chrome --version
-      - name: Read public state calendar
+      - name: Read public state calendar and report navigation status
         run: |
           set -o pipefail
           WHITEOUT_PROBE_USE_SYSTEM_CHROME=1 node e2e/whiteout-foundry-read.cjs | tee "$RUNNER_TEMP/whiteout-foundry.json"

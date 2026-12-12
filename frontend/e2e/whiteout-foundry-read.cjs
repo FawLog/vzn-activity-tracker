@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 (async () => {
-  const b = await chromium.launch({headless:true, chromiumSandbox:true});
+  const b = await chromium.launch({headless:true, chromiumSandbox:true, ...(process.env.WHITEOUT_PROBE_USE_SYSTEM_CHROME === '1' ? { channel: 'chrome' } : {})});
   try {
     const p = await b.newPage({locale:'en-US',timezoneId:'UTC'});
     const response = await p.goto('https://whiteoutstats.com/state/4284',{waitUntil:'domcontentloaded',timeout:20000});

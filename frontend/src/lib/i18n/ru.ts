@@ -1,5 +1,18 @@
 // English source messages are stable IDs. Do not translate data values or protocol keys.
 export const ru = {
+  "The Foundry state window comes from WhiteoutStats": "Окно Литейной берётся из WhiteoutStats.",
+  "Battle date": "Дата боя",
+  "WhiteoutStats supplies the state window. Enter your alliance’s actual battle times in UTC.": "WhiteoutStats задаёт окно события в штате. Укажи фактическое время боёв своего альянса в UTC.",
+  "Legion 1 · UTC": "Легион 1 · UTC",
+  "Legion 2 · UTC (optional)": "Легион 2 · UTC (необязательно)",
+  "Save legion times": "Сохранить время легионов",
+  "Unable to save legion times": "Не удалось сохранить время легионов",
+  "Foundry · WhiteoutStats": "Литейная · WhiteoutStats",
+  "The state window changed. Saved legion times and records were not moved.": "Окно события в штате изменилось. Время и записи легионов остались на месте.",
+  "Foundry schedule updated: {time} UTC": "Расписание Литейной обновлено: {time} UTC",
+  "Use distinct battle times for the two legions": "Укажи разное время для двух легионов.",
+  "Legion times must fall inside the imported state window": "Время легионов должно попадать в окно события.",
+  "An existing battle schedule needs review before entering legion times": "На этот день уже есть расписание боя. Проверь его перед вводом времени легионов.",
   "Export attendance for chat": "Экспорт участия для чата",
   "Current main roster for the selected period. Players who joined during the period are excluded. Confirmed outcomes only; table filters do not affect the export.": "Текущий основной состав за выбранный период. Вступившие в этот период не попадают в экспорт. Учитываются только подтверждённые исходы; фильтры таблицы на экспорт не влияют.",
   "No participation": "Без участия",

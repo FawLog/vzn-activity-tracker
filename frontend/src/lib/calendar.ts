@@ -36,7 +36,8 @@ export interface CalendarOccurrence {
   phase: string;
   confidence: "confirmed" | "estimated";
   schedule_status: "scheduled" | "cancelled";
-  source: "manual" | "recurrence";
+  source: "manual" | "recurrence" | "whiteoutstats";
+  source_changed?: boolean;
   revision: number;
 }
 

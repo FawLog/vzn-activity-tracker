@@ -13,6 +13,7 @@ import type {CycleKind} from "../lib/calendar-cycles";
 import {cycleTypes} from "../lib/calendar-event-options";
 import { CycleEditor, CycleDetails } from "../components/CycleEditor";
 import { CalendarEventLink } from "../components/CalendarEventLink";
+import {WhiteoutFoundryPlan} from "../components/WhiteoutFoundryPlan";
 import {CycleBattleWorkspace} from "../components/CycleBattleWorkspace";
 import {OccurrenceEventWorkspace} from "../components/OccurrenceEventWorkspace";
 import {FollowScheduleDetails} from "../components/FollowScheduleDetails";
@@ -85,7 +86,7 @@ export function CalendarPage(){
   const [scope,setScope]=useState(["all","state","alliance"].includes(initial.scope??"")?initial.scope!:"all");
   const [showCancelled,setShowCancelled]=useState(initial.showCancelled===true);
   const [recordFilter,setRecordFilter]=useState(["all","unlinked","published",...(canEdit?["draft"]:[])].includes(initial.recordFilter??"")?initial.recordFilter!:"all");
-  const [loaded,setLoaded]=useState<{key:string;items:CalendarOccurrence[]}|null>(null);
+  const [loaded,setLoaded]=useState<{key:string;items:CalendarOccurrence[];whiteout?:string}|null>(null);
   const [failure,setFailure]=useState<{key:string;message:string}|null>(null);
   const [retry,setRetry]=useState(0);
   const [editor,setEditor]=useState<{groupId:string;row:CalendarOccurrence|null;forecast?:RotationForecast;manualType?:string}|null>(null);
@@ -96,7 +97,7 @@ export function CalendarPage(){
     if(!groupId||!selectedGroup)return;
     const controller=new AbortController();
     api.calendar(groupId,start,end,controller.signal).then(result=>{
-      if(!controller.signal.aborted)setLoaded({key,items:result.items});
+      if(!controller.signal.aborted)setLoaded({key,items:result.items,whiteout:result.whiteout_foundry?.refreshed_at});
     }).catch(error=>{
       if(!controller.signal.aborted)setFailure({key,message:error instanceof Error?error.message:"Unable to load calendar"});
     });
@@ -153,7 +154,8 @@ export function CalendarPage(){
   const reference=selected?gameEventForCalendar(selected.event_type):undefined;
   const battleCycle=selected?.cycle_id&&["foundry","canyon"].includes(selected.event_type)?selected.cycle_id:null;
   const sharedOccurrence=!!selected&&selected.scope==="alliance"&&(selected.event_type==="bear_trap"&&!!selected.entry_cycle_date||["alliance_mobilization","alliance_championship"].includes(selected.event_type));
-  const sharedCard=canEdit&&(!!battleCycle||sharedOccurrence);
+  const imported=selected?.source==="whiteoutstats";
+  const sharedCard=canEdit&&(!!battleCycle||sharedOccurrence)&&!imported;
   const svsCycle=!!selected?.cycle_id&&selected.event_type.startsWith("svs_");
   const writable=canEdit&&selectedGroup.status==="active"&&alliances.some(a=>a.group_id===groupId&&a.status==="active");
   const filterCount=Number(scope!=="all")+Number(recordFilter!=="all")+Number(showCancelled)+Number(eventType!=="all");
@@ -165,10 +167,10 @@ export function CalendarPage(){
   const timing=(row:CalendarOccurrence)=>{const value=scheduleTiming(row,now);if(value.kind==="cancelled")return null;return <small className={"calendar-timing calendar-timing--"+value.kind}>{t(value.label,value.values)}</small>};
   const entry=(row:CalendarOccurrence,date:string,agendaEntry:boolean)=>{
     const dayNumber=(!agendaEntry||date===utcDay(now))?displayEventDay(eventDay(row,date)):null;
-    const stage=date===utcDay(now)?stagesOn(row,date).map(s=>displayStageName(s.name)).join(" / "):"";
+    const stage=row.source!=="whiteoutstats"&&date===utcDay(now)?stagesOn(row,date).map(s=>displayStageName(s.name)).join(" / "):"";
     const summary=[translateLabel(row.phase),dayNumber,stage?stage+t(" (est.)"):null,agendaTime(row,date)].filter(Boolean).join(" · ");
     return <button key={row.id} className={"calendar-entry calendar-entry--"+(row.schedule_status==="cancelled"?"cancelled":row.confidence)} title={status(row)} data-occurrence={row.id} data-date={date} disabled={workspaceBlocked} onClick={()=>openRow(row,date)}>
-      <EventIcon eventType={row.event_type}/><span className="calendar-entry-copy"><strong>{eventLabel(row.event_type)}</strong>{agendaEntry?<>{summary&&<small>{summary}</small>}</>:<>{row.phase&&<span>{translateLabel(row.phase)}{row.cycle_id?" · "+t("Linked"):""}</span>}{row.follow_rule_id&&<small>{t("Follows")} {translateLabel(row.follow_parent_label??"")}</small>}{eventDay(row,date)&&<small className="calendar-day-number">{displayEventDay(eventDay(row,date))}</small>}{stagesOn(row,date).map(stage=><small className="calendar-stage-label" key={stage.id}>{displayStageName(stage.name??"")} · {t("Est.")}</small>)}<small>{calendarTime(row,date)}</small><small>{owner(row)}</small>{row.entry_cycle_date&&<small>{t("Cycle")} {row.entry_cycle_date} · {row.entry_session_key?displayCalendarSession(row.entry_session_key):""}</small>}{row.review&&<small>{t("Record: {publication} · {scope}",{publication:translateLabel(row.review.publication),scope:translateLabel(row.review.scope)})}</small>}</>}<small className="calendar-entry-status">{status(row)}</small>{timing(row)}</span><OpenIcon className="calendar-open-icon" size={14} aria-hidden="true"/>
+      <EventIcon eventType={row.event_type}/><span className="calendar-entry-copy"><strong>{eventLabel(row.event_type)}</strong>{agendaEntry?<>{summary&&<small>{summary}</small>}</>:<>{row.phase&&<span>{translateLabel(row.phase)}{row.cycle_id?" · "+t("Linked"):""}</span>}{row.follow_rule_id&&<small>{t("Follows")} {translateLabel(row.follow_parent_label??"")}</small>}{eventDay(row,date)&&<small className="calendar-day-number">{displayEventDay(eventDay(row,date))}</small>}{row.source!=="whiteoutstats"&&stagesOn(row,date).map(stage=><small className="calendar-stage-label" key={stage.id}>{displayStageName(stage.name??"")} · {t("Est.")}</small>)}<small>{calendarTime(row,date)}</small><small>{owner(row)}</small>{row.entry_cycle_date&&<small>{t("Cycle")} {row.entry_cycle_date} · {row.entry_session_key?displayCalendarSession(row.entry_session_key):""}</small>}{row.review&&<small>{t("Record: {publication} · {scope}",{publication:translateLabel(row.review.publication),scope:translateLabel(row.review.scope)})}</small>}</>}<small className="calendar-entry-status">{status(row)}</small>{timing(row)}</span><OpenIcon className="calendar-open-icon" size={14} aria-hidden="true"/>
     </button>;
   };
   const agendaHeading=(date:string)=>date===utcDay(now)?t("Today"):date===addDays(utcDay(now),1)?t("Tomorrow"):weekday(date)+" "+formatDate(date);
@@ -197,6 +199,15 @@ export function CalendarPage(){
     {requested&&!selected&&!editing&&!cycleEditor&&<section className="data-panel calendar-detail"><button className="button button--quiet" onClick={back}>{t("Back to calendar")}</button>{error?<ErrorState message={error} action={<button className="button button--quiet" onClick={()=>setRetry(n=>n+1)}>{t("Retry")}</button>}/>:!items||items.some(r=>r.id===requested)?<LoadingState label={t("Loading schedule")}/>:<EmptyState title={t("Calendar occurrence not found")} description={t("This event is no longer available in the selected calendar period.")}/>}</section>}
     {cycleEditor&&writable&&<CycleEditor key={groupId+cycleEditor} initialKind={cycleEditor} groupId={groupId} alliances={alliances} preferred={selectedAlliance?.id} day={day} onEvent={type=>{if(!allowNavigation())return;closeWorkspace();if(cycleTypes[type])setCycleEditor(cycleTypes[type]);else setEditor({groupId,row:null,manualType:type});}} onAdvanced={type=>{closeWorkspace();setEditor({groupId,row:null,manualType:type});}} onClose={()=>setCycleEditor(null)} onSaved={saved}/>}
     {editing&&writable&&<ScheduleEditor key={groupId+(editing.row?.id??"new")} groupId={groupId} alliances={alliances} preferred={selectedAlliance?.id} day={day} row={editing.row} forecast={editing.forecast} manualType={editing.manualType} onCycle={kind=>{if(!allowNavigation())return;closeWorkspace();setCycleEditor(kind);}} onClose={()=>setEditor(null)} onSaved={saved}/>} 
+    {selected&&imported&&<section className="data-panel calendar-detail calendar-battle-card" aria-label={t("Foundry · WhiteoutStats")}>
+      <div className="calendar-controls"><EventIcon eventType={selected.event_type}/><h2 ref={detailHeading} tabIndex={-1}>{eventLabel(selected.event_type)}</h2><button className="button button--quiet" disabled={workspaceBlocked} onClick={back}>{t("Back to calendar")}</button></div>
+      <p>{owner(selected)} · WhiteoutStats</p>
+      <p>{formatDate(selected.starts_at)} · {selected.starts_at.slice(11,16)} UTC — {selected.ends_at&&calendarEndLabel(selected.ends_at,selected.precision)}</p>
+      {selected.source_changed&&<p role="status">{t("The state window changed. Saved legion times and records were not moved.")}</p>}
+      {canEdit&&battleCycle&&<CycleBattleWorkspace key={battleCycle} groupId={groupId} cycleId={battleCycle} writable={writable} blocked={workspaceBlocked} onEditingChange={setWorkspaceBlocked} onRefresh={()=>setRetry(n=>n+1)}/>}
+      {writable&&battleCycle&&<details><summary>{t("Schedule settings")}</summary><CycleDetails key={battleCycle+":"+retry} groupId={groupId} cycleId={battleCycle} writable={writable&&!workspaceBlocked} onChanged={()=>setRetry(n=>n+1)} onSelect={row=>{if(!workspaceBlocked&&allowNavigation()){closeWorkspace();setEditor({groupId,row});}}}/></details>}
+      {writable&&!battleCycle&&<WhiteoutFoundryPlan key={selected.id} groupId={groupId} row={selected} onSaved={()=>setRetry(n=>n+1)}/>}
+    </section>}
     {selected&&sharedCard&&<section className="data-panel calendar-detail calendar-battle-card" aria-label={t(battleCycle?"Battle event":"Alliance event")}>
       <div className="calendar-controls"><EventIcon eventType={selected.event_type}/><h2 ref={detailHeading} tabIndex={-1}>{eventLabel(selected.event_type)}</h2><button className="button button--quiet" disabled={workspaceBlocked} onClick={back}>{t("Back to calendar")}</button></div>
       <p>{owner(selected)} · {status(selected)} · {formatDate(selected.starts_at)}{selected.precision==="minute"?" · "+selected.starts_at.slice(11,16)+" UTC":""}</p>{timing(selected)}{reference&&<EventDescription event={reference}/>}
@@ -208,6 +219,7 @@ export function CalendarPage(){
         {battleCycle?<CycleDetails key={battleCycle+":"+retry} groupId={groupId} cycleId={battleCycle} writable={writable&&!workspaceBlocked} onChanged={saved} onSelect={row=>{if(writable&&!workspaceBlocked&&allowNavigation()){closeWorkspace();setEditor({groupId,row});}}}/>:writable&&<button className="button button--quiet" disabled={workspaceBlocked} onClick={()=>{if(!allowNavigation())return;const current=loaded?.items.find(r=>r.id===selected.id);closeWorkspace();setEditor({groupId,row:current??selected});}}>{t("Edit schedule")}</button>}
       </details>
     </section>}
+    {listMode&&loaded?.key===key&&loaded?.whiteout&&<p>{t("Foundry schedule updated: {time} UTC",{time:loaded.whiteout.slice(0,16)})}</p>}
     {listMode&&!error&&items&&view!=="Agenda"&&!compact&&<p className="calendar-scroll-hint">{t("Scroll sideways to view the full {view}.",{view:getLocale()==="en"?view.toLowerCase():translateLabel(view)})}</p>}
     {listMode&&(error?<ErrorState message={error} action={<button className="button button--quiet" onClick={()=>setRetry(n=>n+1)}>{t("Retry")}</button>}/>:!items?<LoadingState label={t("Loading schedule")}/>:
     <section className={"data-panel calendar-schedule calendar-schedule--"+view.toLowerCase()+(compact?" calendar-schedule--compact":"")} aria-label={t("{view} schedule",{view:translateLabel(view)})} tabIndex={view==="Agenda"?undefined:0}>
@@ -221,7 +233,7 @@ export function CalendarPage(){
         <h3>{view==="Month"?Number(date.slice(8)):weekday(date)+" "+formatDate(date)}</h3>{events.map(row=>entry(row,date,false))}{!events.length&&view!=="Month"&&<small className="calendar-empty">{t("No scheduled events")}</small>}
       </section>})}</div>}
     </section>)}
-    {selected&&!sharedCard&&<section className="data-panel calendar-detail" aria-label={t("Schedule details")}>
+    {selected&&!sharedCard&&!imported&&<section className="data-panel calendar-detail" aria-label={t("Schedule details")}>
       <div className="calendar-controls"><EventIcon eventType={selected.event_type}/><h2 ref={detailHeading} tabIndex={-1}>{svsCycle?t("State of Power (SvS)"):eventLabel(selected.event_type)}</h2><button className="button button--quiet" disabled={workspaceBlocked} onClick={back}>{t("Back to calendar")}</button></div>
       <p>{owner(selected)} · {status(selected)}{selected.phase?" · "+translateLabel(selected.phase):""}</p>
       <p>{formatDate(selected.starts_at)}{selected.precision==="minute"?" · "+calendarTime(selected,selected.starts_at.slice(0,10)):""}{selected.ends_at?" — until "+calendarEndLabel(selected.ends_at,selected.precision):""}</p>

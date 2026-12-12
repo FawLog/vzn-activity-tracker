@@ -313,6 +313,23 @@ def list_occurrences(path, group_id, start: date, end: date, *, published_only=F
           ORDER BY starts_at,id LIMIT 2001""",
           (group_id,primary["state_id"],primary["id"],group_id,datetime.now(timezone.utc).date().isoformat(),
            end.isoformat(),start.isoformat(),start.isoformat(),start.isoformat()+"T00:00Z")).fetchall()
+        feed = db.execute("SELECT calendar_date,refreshed_at FROM whiteout_foundry_feed WHERE group_id=? AND state_id=?",
+                          (group_id,primary["state_id"])).fetchone()
+        imported = []
+        if feed:
+            today = datetime.now(timezone.utc).date().isoformat()
+            active = db.execute("""SELECT * FROM whiteout_foundry_windows
+                 WHERE group_id=? AND state_id=? AND active=1""", (group_id,primary["state_id"])).fetchall()
+            covered = {row["cycle_id"] for row in active if row["cycle_id"]}
+            rows = [r for r in rows if r["event_type"]!="foundry" or (
+                r["cycle_id"] not in covered and r["starts_at"][:10]<today
+                and (not r["ends_at"] or parse(r["ends_at"])<=parse(today)))]
+            imported = [dict(id=w["id"],group_id=group_id,series_id=None,cycle_id=w["cycle_id"],
+                 sequence=0,event_type="foundry",scope="state",alliance_id=None,state_id=w["state_id"],
+                 starts_at=w["starts_at"],ends_at=w["ends_at"],precision="minute",phase="",
+                 confidence="confirmed",schedule_status="scheduled",source="whiteoutstats",revision=1,
+                 source_changed=bool(w["source_changed"]))
+                 for w in active if w["starts_at"]<end.isoformat()+"T00:00Z" and w["ends_at"]>start.isoformat()+"T00:00Z"]
         if len(rows)>2000:
             raise ValueError("Too many calendar entries; select a shorter range")
         progress=review_status(db,group_id,[row["id"] for row in rows],published_only=published_only)
@@ -323,12 +340,16 @@ def list_occurrences(path, group_id, start: date, end: date, *, published_only=F
         for rule in db.execute("""SELECT * FROM calendar_follow_rules WHERE group_id=? AND state_id=? AND starts_on<?
             AND (stopped_on IS NULL OR stopped_on>?)""",(group_id,primary["state_id"],end.isoformat(),(start-timedelta(days=3)).isoformat())):
             items.extend(project_follow(db,rule,start,end))
+        items.extend(imported)
         if len(items)>2000:
             raise ValueError("Too many calendar entries; select a shorter range")
         if published_only:
-            fields={"id","group_id","series_id","cycle_id","sequence","event_type","scope","alliance_id","state_id","starts_at","ends_at","precision","phase","confidence","schedule_status","source","revision","follow_rule_id","follow_parent_id","follow_parent_label","follow_active","entry_cycle_date","entry_session_key","review","rolling_status"}
+            fields={"id","group_id","series_id","cycle_id","sequence","event_type","scope","alliance_id","state_id","starts_at","ends_at","precision","phase","confidence","schedule_status","source","revision","follow_rule_id","follow_parent_id","follow_parent_label","follow_active","entry_cycle_date","entry_session_key","review","rolling_status","source_changed"}
             items=[{k:v for k,v in item.items() if k in fields and (k!="review" or v.get("publication")=="published")} for item in items]
-        return {"items":sorted(items,key=lambda r:(r["starts_at"],r["id"]))}
+        response = {"items":sorted(items,key=lambda r:(r["starts_at"],r["id"]))}
+        if feed:
+            response["whiteout_foundry"] = dict(feed)
+        return response
 
 
 def create(path, group_id, payload: CalendarCreate):
@@ -336,7 +357,16 @@ def create(path, group_id, payload: CalendarCreate):
         return create_in_transaction(db,group_id,payload)
 
 
+def require_manual_calendar_source(db, group_id, event_type, state_id):
+    if event_type == "foundry" and db.execute(
+        "SELECT 1 FROM whiteout_foundry_feed WHERE group_id=? AND state_id=?",
+        (group_id,state_id),
+    ).fetchone():
+        raise ValueError("The Foundry state window comes from WhiteoutStats")
+
+
 def create_in_transaction(db, group_id, payload: CalendarCreate):
+    require_manual_calendar_source(db,group_id,payload.event_type,payload.state_id)
     # Preserve the v1 request hash when the new opt-in field is false.
     excluded = {"request_key"} if payload.reject_existing else {"request_key", "reject_existing"}
     excluded.update(k for k in ("repeat_months","repeat_weekdays") if getattr(payload,k) is None)
@@ -1200,6 +1230,7 @@ def create_cycle(path,group_id,payload:CalendarCycleCreate):
     cycles=cycle_occurrences(payload)
     with transaction(path) as db:
         require_group(db,group_id,True)
+        require_manual_calendar_source(db,group_id,payload.kind,payload.phases[0].state_id)
         previous=db.execute("SELECT payload_hash,occurrence_ids FROM calendar_create_requests WHERE group_id=? AND request_key=?",(group_id,payload.request_key)).fetchone()
         if previous:
             if previous["payload_hash"]!=fingerprint:
@@ -2313,7 +2344,11 @@ def renew_schedules(path, now=None):
     for series_id in ids:
         total += renew_series(path,series_id,now)
     with connection(path) as db:
-        cycle_ids=[r[0] for r in db.execute("SELECT id FROM calendar_cycle_series WHERE status='active'")]
+        cycle_ids=[r[0] for r in db.execute("""SELECT s.id FROM calendar_cycle_series s WHERE s.status='active'
+            AND NOT (s.kind='foundry' AND EXISTS (
+                SELECT 1 FROM whiteout_foundry_feed f JOIN alliances a
+                ON a.group_id=f.group_id AND a.state_id=f.state_id AND a.alliance_type='primary' AND a.status='active'
+                WHERE f.group_id=s.group_id))""")]
     for series_id in cycle_ids:
         total += renew_cycle_series(path,series_id,now)
     return total

@@ -1,36 +1,7 @@
 """Isolated test-stand adapter, not registered in production."""
-from datetime import date, datetime, timedelta, timezone
-import re
 import sqlite3
 
-STAMP = r"(\d{1,2}) ([A-Za-z]{3})(?: (\d{4}))? (\d{2}):(\d{2})"
-MONTHS = {name: n for n, name in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
-
-def parse_foundry_window(display, snapshot_date):
-    match = re.fullmatch(STAMP + r"\s+[–—-]\s+" + STAMP, display)
-    if not match:
-        raise ValueError("Unsupported or incomplete source window")
-    start, end = match.groups()[:5], match.groups()[5:]
-    def stamp(parts, fallback):
-        day, month, year, hour, minute = parts
-        h, m = int(hour), int(minute)
-        if h > 24 or m > 59 or (h == 24 and m != 0):
-            raise ValueError("Invalid source clock")
-        return datetime(int(year or fallback), MONTHS[month], int(day), tzinfo=timezone.utc) + timedelta(hours=h, minutes=m)
-    anchor = date.fromisoformat(snapshot_date)
-    begin = stamp(start, anchor.year)
-    if start[2] is None:
-        # Use the year nearest to the snapshot for dates around Jan 1.
-        if (begin.date() - anchor).days > 180:
-            begin = stamp(start, anchor.year - 1)
-        elif (anchor - begin.date()).days > 180:
-            begin = stamp(start, anchor.year + 1)
-    finish = stamp(end, begin.year)
-    if not end[2] and finish < begin and end[1] == "Jan" and start[1] == "Dec":
-        finish = stamp(end, begin.year + 1)
-    if not timedelta(0) < finish - begin <= timedelta(days=31):
-        raise ValueError("Unexpected source window")
-    return (begin.strftime("%Y-%m-%dT%H:%MZ"),finish.strftime("%Y-%m-%dT%H:%MZ"))
+from app.services.whiteout_calendar import parse_foundry_window as parse_foundry_window
 
 class SourceInbox:
     """One Foundry window for one test group; transitions are deliberately explicit."""

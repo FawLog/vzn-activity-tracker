@@ -16,7 +16,8 @@ const { firefox } = require('playwright');
       when:el.querySelector('.kd-event-when')?.textContent?.trim(),
     })));
     const dates=await p.getByText(/^State calendar · /).filter({visible:true}).first().textContent({timeout:5000});
-    console.log(JSON.stringify({state_id:4284,calendar_date:dates.match(/\d{4}-\d{2}-\d{2}/)?.[0],foundry,visible_rows:await rows.count()}));
-    if(!foundry.length)process.exitCode=2;
+    const calendar_date=dates.match(/\d{4}-\d{2}-\d{2}/)?.[0];
+    if(!calendar_date || foundry.some(row=>!row.name||!row.when)) throw Error('Incomplete Foundry snapshot');
+    console.log(JSON.stringify({state_id:4284,calendar_date,foundry,visible_rows:await rows.count()}));
   } finally { await b.close(); }
 })().catch(err=>{console.error(err.message);process.exitCode=1;});

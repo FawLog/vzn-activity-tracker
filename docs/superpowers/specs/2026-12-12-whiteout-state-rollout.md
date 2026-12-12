@@ -1,0 +1,2 @@
+# State calendar rollout
+WhiteoutStats for state 4284 owns current/upcoming state windows only. Do not invent dates, use hidden endpoints, include store offers, or import Bear Trap. Keep all existing officer records and Bear rotations. Map native types without merging independent rotations and keep unmatched public event labels visible. Keep state dates and officer battle times separate. A failed, stale, or structurally uncertain daily read leaves the last validated snapshot active. Reversible enable/disable scoped to the target group, no destructive calendar cleanup.

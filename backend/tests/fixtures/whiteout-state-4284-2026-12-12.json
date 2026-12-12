@@ -1,0 +1,75 @@
+{
+  "state_id": 4284,
+  "calendar_date": "2026-12-12",
+  "event_count": 17,
+  "events": [
+    {
+      "name": "State Transfer",
+      "when": "6 Dec 00:00 – 12 Dec 24:00"
+    },
+    {
+      "name": "Alliance Showdown",
+      "when": "7 Dec 00:00 – 13 Dec 12:00"
+    },
+    {
+      "name": "Tundra Trade Route",
+      "when": "7 Dec 00:00 – 13 Dec 04:00"
+    },
+    {
+      "name": "Armament Competition",
+      "when": "11 Dec 00:00 – 12 Dec 24:00"
+    },
+    {
+      "name": "Alliance Championship",
+      "when": "7 Dec 00:00 – 13 Dec 24:00"
+    },
+    {
+      "name": "Foundry Battle",
+      "when": "7 Dec 00:00 – 13 Dec 24:00"
+    },
+    {
+      "name": "Winter Siege",
+      "when": "7 Dec 00:00 – 13 Dec 24:00"
+    },
+    {
+      "name": "Mercenary Prestige",
+      "when": "12 Dec 00:00 – 14 Dec 24:00"
+    },
+    {
+      "name": "Officer Project",
+      "when": "13 Dec 00:00 – 14 Dec 24:00"
+    },
+    {
+      "name": "Alliance Championship",
+      "when": "14 Dec 00:00 – 20 Dec 24:00"
+    },
+    {
+      "name": "Flame and Fangs",
+      "when": "14 Dec 00:00 – 15 Dec 24:00"
+    },
+    {
+      "name": "King of Icefield",
+      "when": "14 Dec 00:00 – 20 Dec 24:00"
+    },
+    {
+      "name": "Crazy Joe",
+      "when": "15 Dec 00:00 – 17 Dec 24:00"
+    },
+    {
+      "name": "Defeat nearby beasts",
+      "when": "15 Dec 00:00 – 16 Dec 24:00"
+    },
+    {
+      "name": "Fortress Battles",
+      "when": "15 Dec 00:00 – 18 Dec 24:00"
+    },
+    {
+      "name": "Frostfire Mine",
+      "when": "15 Dec 2026 00:00 – 24:00"
+    },
+    {
+      "name": "Lucky Wheel",
+      "when": "15 Dec 00:00 – 17 Dec 24:00"
+    }
+  ]
+}

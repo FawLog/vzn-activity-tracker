@@ -38,6 +38,8 @@ export interface CalendarOccurrence {
   schedule_status: "scheduled" | "cancelled";
   source: "manual" | "recurrence" | "whiteoutstats";
   source_changed?: boolean;
+  source_title?: string;
+  native_occurrence_id?: string|null;
   revision: number;
 }
 

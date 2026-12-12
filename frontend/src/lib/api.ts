@@ -96,7 +96,9 @@ export const api = {
   stopFollow:(groupId:string,ruleId:string)=>request<{stopped:boolean}>(`/api/v1/groups/${encodeURIComponent(groupId)}/calendar/follow/${encodeURIComponent(ruleId)}`,{method:"DELETE"}),
   planWhiteoutFoundry: (groupId:string,windowId:string,payload:{battle_date:string;legion_1:string;legion_2:string|null}) =>
     request<{cycle_id:string}>(`/api/v1/groups/${encodeURIComponent(groupId)}/calendar/whiteout/${encodeURIComponent(windowId)}/legions`,{method:"POST",body:JSON.stringify(payload)}),
-  calendar: (groupId:string,start:string,end:string,signal?:AbortSignal) => request<{items:CalendarOccurrence[];whiteout_foundry?:{calendar_date:string;refreshed_at:string}}>(`/api/v1/groups/${encodeURIComponent(groupId)}/calendar?`+new URLSearchParams({start,end}),{signal}),
+  prepareWhiteoutWorkspace: (groupId:string,windowId:string) =>
+    request<{occurrence_id:string}>(`/api/v1/groups/${encodeURIComponent(groupId)}/calendar/whiteout/${encodeURIComponent(windowId)}/workspace`,{method:"POST"}),
+  calendar: (groupId:string,start:string,end:string,signal?:AbortSignal) => request<{items:CalendarOccurrence[];whiteout_foundry?:{calendar_date:string;refreshed_at:string};whiteout_state?:{calendar_date:string;refreshed_at:string}}>(`/api/v1/groups/${encodeURIComponent(groupId)}/calendar?`+new URLSearchParams({start,end}),{signal}),
   analytics: (groupId:string,allianceId:string,start:string,end:string) => request<AnalyticsReport>(`/api/v1/groups/${encodeURIComponent(groupId)}/analytics?`+new URLSearchParams({start,end,...(allianceId?{alliance_id:allianceId}:{})})),
   playerActivity: (groupId:string,fid:string,start:string,end:string) => request<AnalyticsReport>(`/api/v1/groups/${encodeURIComponent(groupId)}/players/${encodeURIComponent(fid)}/activity?`+new URLSearchParams({start,end})),
   ocrStatus: () => request<{configured:boolean;provider:string;max_image_bytes:number}>("/api/v1/ocr/status"),

@@ -10,7 +10,7 @@ function importFixture(group:string, data:unknown){
     throw new Error("The Foundry browser test requires an isolated local test database");
   }
   execFileSync("python",["-c",
-    "import json,sys; from app.services.whiteout_calendar import apply_foundry_snapshot; apply_foundry_snapshot(sys.argv[1],sys.argv[2],json.load(sys.stdin))",
+    "import json,sys; from datetime import date; from app.services.whiteout_state_calendar import apply_state_snapshot,set_state_overlay; data=json.load(sys.stdin); apply_state_snapshot(sys.argv[1],sys.argv[2],state_id=4284,source_day=date.fromisoformat(data['calendar_date']),data=data); set_state_overlay(sys.argv[1],sys.argv[2],state_id=4284,enabled=True)",
     path,group],{input:JSON.stringify(data),env:{...process.env,PYTHONPATH:resolve("../backend")}});
 }
 
@@ -37,11 +37,20 @@ test("imported Foundry opens one editable legion workspace and retains times on 
     const stamp=(offset:number)=>[dateAt(offset).getUTCDate(),
       new Intl.DateTimeFormat("en",{month:"short",timeZone:"UTC"}).format(dateAt(offset)),
       dateAt(offset).getUTCFullYear(),"00:00"].join(" ");
-    const fixture=(end:number)=>({state_id:4284,calendar_date:day(0),visible_rows:26,
-      foundry:[{name:"Foundry Battle",when:stamp(0)+" – "+stamp(end)}]});
+    const fixture=(end:number)=>({state_id:4284,calendar_date:day(0),event_count:3,
+      events:[{name:"Foundry Battle",when:stamp(0)+" – "+stamp(end)},
+        {name:"Alliance Championship",when:stamp(0)+" – "+stamp(7)},
+        {name:"New State Test Event",when:stamp(0)+" – "+stamp(1)}]});
     importFixture(group,fixture(4));
     await page.addInitScript(id=>{localStorage.setItem("vzn-active-group",id);localStorage.setItem("vzn.locale","en");},group);
     await page.goto("/calendar?view=Agenda&day="+day(0));
+    await expect(page.locator("button.calendar-entry").filter({hasText:"New State Test Event"})).toHaveCount(1);
+    const championship=page.locator("button.calendar-entry").filter({hasText:"Alliance Championship"});
+    await expect(championship).toHaveCount(1);
+    await championship.click();
+    await page.getByRole("button",{name:"Open participant roster"}).click();
+    await expect(page.getByRole("button",{name:"Open event data"})).toBeVisible();
+    await page.getByRole("button",{name:"Back to calendar"}).click();
     const card=page.locator("button.calendar-entry").filter({hasText:"Foundry Battle"});
     await expect(card).toHaveCount(1);
     await card.click();

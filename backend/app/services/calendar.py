@@ -313,10 +313,20 @@ def list_occurrences(path, group_id, start: date, end: date, *, published_only=F
           ORDER BY starts_at,id LIMIT 2001""",
           (group_id,primary["state_id"],primary["id"],group_id,datetime.now(timezone.utc).date().isoformat(),
            end.isoformat(),start.isoformat(),start.isoformat(),start.isoformat()+"T00:00Z")).fetchall()
+        from .whiteout_state_calendar import state_overlay
+        state_feed, state_items = state_overlay(db,group_id,primary["state_id"],start=start,end=end)
+        today = datetime.now(timezone.utc).date().isoformat()
+        if state_feed:
+            covered_state_cycles = {r["cycle_id"] for r in state_items if r["cycle_id"]}
+            covered_occurrences = {r["native_occurrence_id"] for r in state_items if r["native_occurrence_id"]}
+            state_managed = {"foundry","canyon","alliance_championship","alliance_mobilization","alliance_showdown"}
+            rows = [r for r in rows if r["cycle_id"] not in covered_state_cycles and r["id"] not in covered_occurrences and
+                (r["scope"] != "state" and r["event_type"] not in state_managed or
+                 r["starts_at"][:10] < today and (not r["ends_at"] or parse(r["ends_at"]) <= parse(today)))]
         feed = db.execute("SELECT calendar_date,refreshed_at FROM whiteout_foundry_feed WHERE group_id=? AND state_id=?",
                           (group_id,primary["state_id"])).fetchone()
         imported = []
-        if feed:
+        if feed and not state_feed:
             today = datetime.now(timezone.utc).date().isoformat()
             active = db.execute("""SELECT * FROM whiteout_foundry_windows
                  WHERE group_id=? AND state_id=? AND active=1""", (group_id,primary["state_id"])).fetchall()
@@ -339,15 +349,20 @@ def list_occurrences(path, group_id, start: date, end: date, *, published_only=F
                          **({"rolling_status":rolling[row["series_id"]]} if row["series_id"] in rolling else {})} for row in rows]
         for rule in db.execute("""SELECT * FROM calendar_follow_rules WHERE group_id=? AND state_id=? AND starts_on<?
             AND (stopped_on IS NULL OR stopped_on>?)""",(group_id,primary["state_id"],end.isoformat(),(start-timedelta(days=3)).isoformat())):
-            items.extend(project_follow(db,rule,start,end))
+            projected = project_follow(db,rule,start,end)
+            items.extend(r for r in projected if not state_feed or (r["starts_at"][:10] < today
+                and (not r["ends_at"] or parse(r["ends_at"]) <= parse(today))))
         items.extend(imported)
+        items.extend(state_items)
         if len(items)>2000:
             raise ValueError("Too many calendar entries; select a shorter range")
         if published_only:
-            fields={"id","group_id","series_id","cycle_id","sequence","event_type","scope","alliance_id","state_id","starts_at","ends_at","precision","phase","confidence","schedule_status","source","revision","follow_rule_id","follow_parent_id","follow_parent_label","follow_active","entry_cycle_date","entry_session_key","review","rolling_status","source_changed"}
+            fields={"id","group_id","series_id","cycle_id","sequence","event_type","scope","alliance_id","state_id","starts_at","ends_at","precision","phase","confidence","schedule_status","source","revision","follow_rule_id","follow_parent_id","follow_parent_label","follow_active","entry_cycle_date","entry_session_key","review","rolling_status","source_changed","source_title","native_occurrence_id"}
             items=[{k:v for k,v in item.items() if k in fields and (k!="review" or v.get("publication")=="published")} for item in items]
         response = {"items":sorted(items,key=lambda r:(r["starts_at"],r["id"]))}
-        if feed:
+        if state_feed:
+            response["whiteout_state"] = state_feed
+        elif feed:
             response["whiteout_foundry"] = dict(feed)
         return response
 

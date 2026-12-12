@@ -622,6 +622,19 @@ def create_api_router(settings: Settings) -> APIRouter:
         except ValueError as error:
             raise HTTPException(status_code=409,detail=str(error)) from error
 
+    @router.post("/groups/{group_id}/calendar/whiteout/{window_id}/workspace")
+    async def prepare_whiteout_workspace(request: Request,group_id: str,window_id: str):
+        from ..services.whiteout_state_calendar import prepare_roster_workspace
+
+        session=require_operator(request,settings,group_id)
+        require_csrf(request,session)
+        try:
+            return prepare_roster_workspace(settings.database_path,group_id,window_id)
+        except LookupError as error:
+            raise _not_found(str(error)) from error
+        except ValueError as error:
+            raise HTTPException(status_code=409,detail=str(error)) from error
+
     @router.get("/groups/{group_id}/calendar/follow")
     async def get_calendar_follow(request: Request,group_id: str,event_type: str,state_id: str,starts_on: date):
         require_operator(request,settings,group_id)

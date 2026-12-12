@@ -146,8 +146,16 @@ def configure_legions(path,group_id,window_id,plan):
         row = db.execute("""SELECT * FROM whiteout_foundry_windows
             WHERE id=? AND group_id=? AND state_id=? AND active=1""",
             (window_id,group_id,alliance["state_id"])).fetchone()
+        table, event_type = "whiteout_foundry_windows", "foundry"
         if row is None:
-            raise LookupError("Imported Foundry window not found")
+            row = db.execute("""SELECT w.* FROM whiteout_state_windows w
+                JOIN whiteout_state_feed f USING(group_id,state_id)
+                WHERE w.id=? AND w.group_id=? AND w.state_id=? AND w.active=1 AND f.enabled=1
+                  AND w.event_type IN ('foundry','canyon')""",
+                (window_id,group_id,alliance["state_id"])).fetchone()
+            if row is None:
+                raise LookupError("Imported battle window not found")
+            table, event_type = "whiteout_state_windows", row["event_type"]
         if row["cycle_id"]:
             return {"cycle_id":row["cycle_id"]}
         day = plan.battle_date.isoformat()
@@ -158,21 +166,21 @@ def configure_legions(path,group_id,window_id,plan):
         if any(not row["starts_at"]<=value<row["ends_at"] for value in times):
             raise ValueError("Legion times must fall inside the imported state window")
         # Never insert across ambiguous legacy schedules or existing ungrouped battle work.
-        if len(legacy_cycle_candidates(db,group_id,alliance,row["starts_at"],row["ends_at"])) > 1:
+        if table == "whiteout_foundry_windows" and len(legacy_cycle_candidates(db,group_id,alliance,row["starts_at"],row["ends_at"])) > 1:
             raise ValueError("An existing battle schedule needs review before entering legion times")
         if db.execute("""SELECT 1 FROM calendar_occurrences
-                WHERE group_id=? AND alliance_id=? AND event_type='foundry'
+                WHERE group_id=? AND alliance_id=? AND event_type=?
                 AND substr(starts_at,1,10)=? AND (cycle_id IS NOT NULL OR phase IN ('Battle','Legion 1','Legion 2',''))""",
-                (group_id,alliance["id"],day)).fetchone():
+                (group_id,alliance["id"],event_type,day)).fetchone():
             raise ValueError("An existing battle schedule needs review before entering legion times")
-        calendar.require_open_cycle_for_grouping(db,group_id,"foundry",day,alliance["id"])
-        phases = [calendar.CalendarInput(event_type="foundry",scope="alliance",alliance_id=alliance["id"],
+        calendar.require_open_cycle_for_grouping(db,group_id,event_type,day,alliance["id"])
+        phases = [calendar.CalendarInput(event_type=event_type,scope="alliance",alliance_id=alliance["id"],
                    state_id=alliance["state_id"],phase=f"Legion {i}",precision="minute" if clock else "date",
                    starts_at=f"{day}T{clock}Z" if clock else day,confidence="confirmed" if clock else "estimated")
                    for i,clock in enumerate(clocks,1)]
         for phase in phases:
             calendar.validate_scope(db,group_id,phase)
-        created = calendar.insert_cycle(db,group_id,"foundry",phases)
+        created = calendar.insert_cycle(db,group_id,event_type,phases)
         cycle_id = created[0]["cycle_id"]
-        db.execute("UPDATE whiteout_foundry_windows SET cycle_id=? WHERE id=?",(cycle_id,window_id))
+        db.execute(f"UPDATE {table} SET cycle_id=? WHERE id=?",(cycle_id,window_id))
         return {"cycle_id":cycle_id}

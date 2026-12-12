@@ -12,7 +12,7 @@ def test_audit_clean_snapshot_and_legacy_information(tmp_path:Path):
     before=path.read_bytes()
     result=audit(path)
     assert result["status"]=="ok"
-    assert result["migration_version"]== 36
+    assert result["migration_version"]== 38
     assert result["foreign_key_violations"]==0
     assert result["information"]["unassigned_legacy_events"]==1
     assert result["information"]["published_without_sessions"]==1

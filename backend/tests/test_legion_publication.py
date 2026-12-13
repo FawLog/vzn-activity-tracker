@@ -179,3 +179,44 @@ def test_automatic_publication_derives_missing_mail_counts(authenticated_client,
     assert result["activity_cells"]=={"present":"positive","absent":"no_show","excused":"positive","no-duty":"not_registered"}
     assert result["metrics"]["no_shows"]==1
     assert result["metrics"]["personal_points"]["total"]=="300"
+
+
+def test_foundry_zero_corrects_stale_presence_and_partial_report_counts_only_known_no_shows(authenticated_client,settings):
+    c=authenticated_client
+    root,event,aid,host,l1,l2=setup_battle(c,settings,"foundry")
+    save(c,event,l1,[row("present",100),row("absent",15,attendance="confirmed_present"),row("unknown")])
+    current=next(s for s in c.get(event+"/editor").json()["sessions"] if s["id"]==l1["id"])
+    editor=save(c,event,current,[row("present",100),row("absent",0,attendance="confirmed_present"),row("unknown")])
+    draft={r["fid"]:r for s in editor["sessions"] for r in s["rows"]}
+    assert draft["absent"]["attendance"]=="confirmed_absent"
+    assert draft["unknown"]["attendance"]=="unknown"
+    published=c.post(event+"/publish-legions",json=payload(editor))
+    assert published.status_code==200,published.text
+    result=report(c,root)
+    assert result["activity_cells"]=={"present":"positive","absent":"no_show","unknown":"unknown"}
+    assert result["metrics"]["no_shows"]==1
+
+
+def test_foundry_officer_can_confirm_one_registered_absence_without_fabricating_points(authenticated_client,settings):
+    c=authenticated_client
+    root,event,aid,host,l1,l2=setup_battle(c,settings,"foundry")
+    editor=save(c,event,l1,[row("present",100),row("absent",attendance="confirmed_absent")])
+    published=c.post(event+"/publish-legions",json=payload(editor))
+    assert published.status_code==200,published.text
+    saved=next(r for s in published.json()["sessions"] for r in s["rows"] if r["fid"]=="absent")
+    assert saved["metrics"]=={} and saved["attendance"]=="confirmed_absent"
+    assert report(c,root)["activity_cells"]["absent"]=="no_show"
+
+
+def test_foundry_complete_publish_repairs_legacy_zero_presence_in_draft(authenticated_client,settings):
+    c=authenticated_client
+    root,event,aid,host,l1,l2=setup_battle(c,settings,"foundry")
+    save(c,event,l1,[row("present",100),row("absent",0)],foundry_details={"main_count":2,"substitute_count":0})
+    editor=save(c,event,l2,[row("unknown",200)],foundry_details={"main_count":1,"substitute_count":0})
+    with transaction(settings.database_path) as db:
+        db.execute("UPDATE event_session_roster SET attendance='confirmed_present' WHERE session_id=? AND player_fid='absent'",(l1["id"],))
+    published=c.post(event+"/publish-legions",json=payload(editor,mode="complete",roster=["present","absent","unknown"]))
+    assert published.status_code==200,published.text
+    saved=next(r for s in published.json()["sessions"] for r in s["rows"] if r["fid"]=="absent")
+    assert saved["metrics"]=={"personal_points":0} and saved["attendance"]=="confirmed_absent"
+    assert report(c,root)["activity_cells"]["absent"]=="no_show"

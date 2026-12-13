@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
 import {ApiRequestError} from "./api";
-import {draftSavePayload,draftValidation,saveFailureKind} from "./eventAutosave";
+import {draftSavePayload,draftValidation,saveFailureKind,setFoundryPoints,canMarkFoundryAbsent} from "./eventAutosave";
 import type {ManualRow,ManualSession} from "./types";
 const row=(fid:string,metrics:Record<string,number>={}):ManualRow=>({fid,nickname:fid,registration:"unknown",eligibility:"unknown",role:null,registered_by:null,attendance:"unknown",metrics});
 const session=(rows:ManualRow[]):ManualSession=>({id:"s",session_key:"main",started_at:"2026-11-25T18:00Z",revision:3,rows,roster_complete:false,registration_complete:false,attendance_complete:false,results_complete:false});
@@ -39,4 +39,23 @@ it("preserves outside-roster unknown rows during a saved complete championship c
  const payload=draftSavePayload(stored,stored,new Set(),"alliance_championship");
  expect(payload.rows[0]).toMatchObject({eligibility:"confirmed",registration:"not_registered"});
  expect(payload.rows[1]).toMatchObject({eligibility:"unknown",registration:"unknown"});
+});
+
+it("normalizes explicit Foundry zero without penalizing a blank score or an exception",()=>{
+ const registered={...row("zero",{personal_points:0,rank:7}),registration:"registered" as const,role:"main" as const,attendance:"confirmed_present" as const};
+ const manual={...registered,fid:"manual",attendance:"confirmed_absent" as const,metrics:{}};
+ const unknown={...registered,fid:"blank",attendance:"unknown" as const,metrics:{}};
+ const excused={...registered,fid:"excused",attendance:"excused" as const};
+ expect(draftSavePayload(session([registered,manual,unknown,excused]),undefined,new Set(),"foundry").rows.map(r=>r.attendance)).toEqual(["confirmed_absent","confirmed_absent","unknown","excused"]);
+});
+
+it("updates the Foundry score without treating a cleared input or rank as participation",()=>{
+ const registered={...row("a",{personal_points:100,rank:7}),registration:"registered" as const,role:"main" as const,attendance:"confirmed_present" as const};
+ const zero=setFoundryPoints(registered,0);
+ expect(zero.attendance).toBe("confirmed_absent");
+ const cleared=setFoundryPoints(zero,undefined);
+ expect(cleared).toMatchObject({attendance:"unknown",metrics:{rank:7}});
+ expect(canMarkFoundryAbsent(cleared)).toBe(true);
+ expect(canMarkFoundryAbsent(registered)).toBe(false);
+ expect(setFoundryPoints(zero,100).attendance).toBe("confirmed_present");
 });

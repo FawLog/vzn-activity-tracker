@@ -2116,6 +2116,18 @@ test("administrator onboards and manages a linked academy", async ({ page }, tes
   await expect(reviewedPlayer).not.toBeChecked();
   await expect(registrationConflicts).toHaveCount(0);
   await reviewedPlayer.check();
+  const personalPoints=page.getByLabel("Roster Scout Personal points",{exact:true});
+  const foundryAttendance=page.getByLabel("Roster Scout Attendance",{exact:true});
+  await personalPoints.fill("0");
+  await expect(foundryAttendance).toHaveValue("confirmed_absent");
+  await expect(foundryAttendance.locator('option[value="confirmed_present"]')).toBeDisabled();
+  await personalPoints.clear();
+  await expect(foundryAttendance).toHaveValue("unknown");
+  await foundryAttendance.selectOption("confirmed_absent");
+  await expect(foundryAttendance).toHaveValue("confirmed_absent");
+  await personalPoints.fill("4500000000");
+  await expect(foundryAttendance).toHaveValue("confirmed_present");
+  await expect(foundryAttendance.locator('option[value="confirmed_absent"]')).toBeDisabled();
   await page.getByRole("button",{name:"Add legion",exact:true}).click();
   await page.getByRole("button",{name:"Add Legion 2",exact:true}).click();
   await page.getByRole("button",{name:"Legion 2 · Registration",exact:true}).click();

@@ -53,6 +53,9 @@ def test_snapshot_overlay_is_reversible_and_never_touches_manual_records(authent
     alliance = client.get(f"/api/v1/groups/{group}/alliances").json()["items"][0]["id"]
     for row in [
         {"event_type": "game:lucky-wheel", "scope": "state", "starts_at": "2090-12-19", "precision": "date"},
+        {"event_type": "game:icefire-warhymn-league", "scope": "alliance", "alliance_id": alliance,
+         "starts_at": "2090-12-14", "precision": "date", "confidence": "estimated",
+         "occurrence_count": 31, "interval_minutes": 2880, "rolling": True, "reject_existing": True},
         {"event_type": "bear_trap", "scope": "alliance", "alliance_id": alliance,
          "starts_at": "2090-12-20T14:00Z", "precision": "minute"},
     ]:
@@ -72,6 +75,13 @@ def test_snapshot_overlay_is_reversible_and_never_touches_manual_records(authent
         ("game:lucky-wheel", "whiteoutstats"),
         ("bear_trap", "manual"),
     ]
+    from datetime import datetime, timezone
+    from app.services.calendar import renew_series
+    legacy = next(r for r in before if r["event_type"] == "game:icefire-warhymn-league")
+    assert renew_series(settings.database_path, legacy["series_id"], datetime(2091, 2, 1, tzinfo=timezone.utc)) == 0
+    response = client.post(root, json={"event_type":"game:lucky-wheel", "scope":"alliance",
+        "alliance_id":alliance, "state_id":"4284", "starts_at":"2090-12-21", "precision":"date"})
+    assert response.status_code == 409, response.text
     apply_state_snapshot(settings.database_path, group, state_id=4284, source_day=day, data=data)
     assert client.get(url).json()["items"] == live
     set_state_overlay(settings.database_path, group, state_id=4284, enabled=False)

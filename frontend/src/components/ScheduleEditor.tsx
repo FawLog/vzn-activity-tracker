@@ -21,20 +21,21 @@ import type { RotationForecast } from "../lib/state-rotation";
 import { BearScheduleEditor } from "./BearScheduleEditor";
 import {creationEventOptions,creationType,cycleTypes} from "../lib/calendar-event-options";
 import type {CycleKind} from "../lib/calendar-cycles";
-type Props={manualType?:string;forecast?:RotationForecast;groupId:string;alliances:Alliance[];preferred?:string;day:string;row:CalendarOccurrence|null;onCycle?:(kind:CycleKind)=>void;onClose:()=>void;onSaved:(day:string)=>void};
+type Props={manualType?:string;remove?:boolean;bearOnly?:boolean;forecast?:RotationForecast;groupId:string;alliances:Alliance[];preferred?:string;day:string;row:CalendarOccurrence|null;onCycle?:(kind:CycleKind)=>void;onClose:()=>void;onSaved:(day:string)=>void};
 const message=(e:unknown)=>e instanceof Error?e.message:"Unable to save schedule";
 export function ScheduleEditor(props:Props){
   const [type,setType]=useState(props.manualType??"bear:batch");
   const [independent,setIndependent]=useState(false);
-  function choose(value:string){if(!allowNavigation())return;if(cycleTypes[value]){props.onCycle?.(cycleTypes[value]);return;}setType(value);setIndependent(false);}
+  function choose(value:string){if((props.bearOnly&&!["bear:batch","bear_trap"].includes(value))||!allowNavigation())return;if(cycleTypes[value]){props.onCycle?.(cycleTypes[value]);return;}setType(value);setIndependent(false);}
   if(!props.row&&!props.forecast&&followType(type)&&!independent)return <FollowScheduleEditor key={type} eventType={type} groupId={props.groupId} alliances={props.alliances} preferred={props.preferred} day={props.day} onEvent={choose} onManual={()=>{if(allowNavigation())setIndependent(true);}} onClose={props.onClose} onSaved={props.onSaved}/>;
-  if(!props.row&&!props.forecast&&type==="bear:batch")return <BearScheduleEditor groupId={props.groupId} alliances={props.alliances} preferred={props.preferred} day={props.day} onClose={props.onClose} onSaved={props.onSaved} onEvent={value=>{
+  if(!props.row&&!props.forecast&&type==="bear:batch")return <BearScheduleEditor bearOnly={props.bearOnly} groupId={props.groupId} alliances={props.alliances} preferred={props.preferred} day={props.day} onClose={props.onClose} onSaved={props.onSaved} onEvent={value=>{
+    if(props.bearOnly&&value!=="bear_trap")return;
     if(cycleTypes[value]){props.onCycle?.(cycleTypes[value]);return;}
     if(allowNavigation()){setType(value);setIndependent(false);}
   }}/>;
   return <GeneralScheduleEditor key={type} {...props} initialType={type==="bear:batch"?"bear_trap":type} onBear={()=>choose("bear:batch")} onFollow={choose}/>;
 }
-function GeneralScheduleEditor({forecast,groupId,alliances,preferred,day,row,onCycle,onClose,onSaved,initialType,onBear,onFollow}:Props&{initialType:string;onBear:()=>void;onFollow:(type:string)=>void}){
+function GeneralScheduleEditor({forecast,remove,bearOnly,groupId,alliances,preferred,day,row,onCycle,onClose,onSaved,initialType,onBear,onFollow}:Props&{initialType:string;onBear:()=>void;onFollow:(type:string)=>void}){
   const {confirmAction}=useActionDialog(groupId+":"+(row?.id??initialType));
   const initialRepeat=referenceRepeat(gameEventForCalendar(initialType));
   const active=alliances.filter(a=>a.group_id===groupId&&a.status==="active");
@@ -87,7 +88,7 @@ function GeneralScheduleEditor({forecast,groupId,alliances,preferred,day,row,onC
     }catch(e){setProfileError(message(e));}finally{lock.current=false;setBusy(false);}
   }
   const [reviewed,setReviewed]=useState<string|null>(null);
-  const [status,setStatus]=useState(row?.schedule_status??"scheduled");
+  const [status,setStatus]=useState(remove?"cancelled":row?.schedule_status??"scheduled");
   const [editInfo,setEditInfo]=useState<ScopedEditInfo|null>(null);
   const [decision,setDecision]=useState<{key:string;result:ScopedEditResult}|null>(null);
   const [editScope,setEditScope]=useState<EditScope>("single");
@@ -227,15 +228,15 @@ function GeneralScheduleEditor({forecast,groupId,alliances,preferred,day,row,onC
   }
   const timeType=fields.precision==="date"?"date":"datetime-local";
   return <section className="data-panel calendar-editor" aria-label={trUi("Schedule editor")}>
-    <h2>{trUi(row?"Edit scheduled event":"Add event")}</h2>
-    <p>{trUi("Planning only. No attendance or result records are created.")}</p>{forecast&&<p>{trUi("Reference forecast from confirmed state date {date}. Review local timing before saving. Automatic renewal is optional.",{date:forecast.anchor})}</p>}
+    <h2>{trUi(remove?"Remove from schedule":row?"Edit scheduled event":"Add event")}</h2>
+    <p>{trUi(remove?"Cancelled dates leave the default calendar. Linked results are preserved.":"Planning only. No attendance or result records are created.")}</p>{forecast&&<p>{trUi("Reference forecast from confirmed state date {date}. Review local timing before saving. Automatic renewal is optional.",{date:forecast.anchor})}</p>}
     <form onSubmit={save}>
-      <fieldset disabled={busy||editInfo!==null} className="calendar-editor-fields">
-        <label>{trUi("Event type")}<select aria-label={trUi("Event type")} disabled={!!row?.cycle_id} value={row?fields.event_type:creationType(fields.event_type)} onChange={e=>changeEvent(e.target.value)}>{row?<>{eventTypeOptions.map(([v,label])=><option key={v} value={v}>{translateLabel(label)}</option>)}{(fields.event_type.startsWith("game:")||["svs_matchmaking","svs_triage"].includes(fields.event_type))&&<option value={fields.event_type}>{eventLabel(fields.event_type)}</option>}</>:creationEventOptions.map(([v,label])=><option key={v} value={v}>{creationEventLabel(v,label)}</option>)}</select></label>
+      {!remove&&<fieldset disabled={busy||editInfo!==null} className="calendar-editor-fields">
+        <label>{trUi("Event type")}<select aria-label={trUi("Event type")} disabled={!!row?.cycle_id} value={row?fields.event_type:creationType(fields.event_type)} onChange={e=>changeEvent(e.target.value)}>{row?<>{eventTypeOptions.map(([v,label])=><option key={v} value={v}>{translateLabel(label)}</option>)}{(fields.event_type.startsWith("game:")||["svs_matchmaking","svs_triage"].includes(fields.event_type))&&<option value={fields.event_type}>{eventLabel(fields.event_type)}</option>}</>:creationEventOptions.filter(([v])=>!bearOnly||v==="bear_trap"||v==="bear:batch").map(([v,label])=><option key={v} value={v}>{creationEventLabel(v,label)}</option>)}</select></label>
         {!row&&fields.event_type==="bear_trap"&&<button type="button" className="button button--quiet" onClick={onBear}>{trUi("Use multi-trap editor")}</button>}
         {!row&&["foundry","canyon"].includes(fields.event_type)&&onCycle&&<button type="button" className="button button--quiet" onClick={()=>onCycle(fields.event_type as CycleKind)}>{trUi("Use full event cycle")}</button>}
         {allianceOnly?<p className="manual-help">{trUi("Primary alliance: {tag} · #{state}",{tag:defaultAlliance?.tag??trUi("Not configured"),state:defaultAlliance?.state_id??"—"})}</p>:<label>{fields.event_type==="bear_trap"?trUi("Trap host"):trUi("Schedule owner")}<select disabled={!!row?.cycle_id} required value={fields.scope==="alliance"?fields.alliance_id??"":"state:"+fields.state_id} onChange={e=>changeOwner(e.target.value)}><option value="" disabled>{trUi("Choose owner")}</option>{ownerOptions.map(a=><option key={a.id} value={a.id}>{a.tag} · #{a.state_id}</option>)}{fields.event_type!=="bear_trap"&&states.map(s=><option key={s} value={"state:"+s}>{trUi("State #{state}",{state:s})}</option>)}</select></label>}
-        {!row&&localTemplates.length>0&&<label>{trUi("Saved alliance template")}<select value="" onChange={e=>applyTemplate(e.target.value)}><option value="">{trUi("Choose a template")}</option>{localTemplates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
+        {!row&&!bearOnly&&localTemplates.length>0&&<label>{trUi("Saved alliance template")}<select value="" onChange={e=>applyTemplate(e.target.value)}><option value="">{trUi("Choose a template")}</option>{localTemplates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
         {!row&&followType(fields.event_type)&&<button type="button" className="button button--quiet" onClick={()=>onFollow(fields.event_type)}>{trUi("Follow parent event instead")}</button>}
         {!row&&reference?.id==="hall-of-chief"&&<label>{trUi("Event season")}<select value={fields.phase} onChange={e=>{setAutoEnd(true);setFields(old=>{const next={...old,phase:e.target.value};return {...next,ends_at:referenceEnd(reference,next)};});}}><option value="">{trUi("Choose season")}</option><option value="Season 1">{trUi("Season 1")}</option><option value="Season 2">{trUi("Season 2")}</option></select></label>}
         {!row&&reference?.id==="frostfire-mine"&&<label>{trUi("Game time slot (UTC)")}<select value={fields.precision==="minute"?fields.starts_at.slice(11,16):""} onChange={e=>{const time=e.target.value;if(!time)return;setAutoEnd(true);setFields(old=>{const next={...old,precision:"minute" as const,starts_at:(old.starts_at.slice(0,10)||day)+"T"+time+"Z"};return {...next,ends_at:referenceEnd(reference,next)};});}}><option value="">{trUi("Choose time slot")}</option>{reference.schedule?.runs?.map(r=>r.startTimeUtc&&<option key={r.startTimeUtc} value={r.startTimeUtc}>{r.startTimeUtc}</option>)}</select></label>}
@@ -257,7 +258,7 @@ function GeneralScheduleEditor({forecast,groupId,alliances,preferred,day,row,onC
         <label>{trUi("State start date (optional, reference only)")}<input type="date" value={stateStart} onChange={e=>setManualDate({stateId:fields.state_id,value:e.target.value})}/></label>
         </>}
         </>}
-      </fieldset>
+      </fieldset>}
       {!row&&<>
         {advanced&&fields.scope==="alliance"&&<section className="calendar-series-preview" aria-label={trUi("Alliance templates")}><h3>{trUi("Alliance templates")}</h3><p>{trUi("Save the current event type, UTC time, duration and repeat pattern for reuse. Saving a template does not schedule an event.")}</p><div className="calendar-editor-fields"><label>{trUi("Template name")}<input maxLength={80} value={templateName} onChange={e=>setTemplateName(e.target.value)} disabled={busy}/></label><button type="button" className="button button--secondary" disabled={busy||!templateName.trim()||!!previewError||!fields.alliance_id} onClick={()=>void saveTemplate()}>{trUi("Save as template")}</button></div>{localTemplates.map(t=><div key={t.id} className="calendar-controls"><span>{t.name}</span><button type="button" className="button button--quiet" disabled={busy} onClick={()=>void deleteTemplate(t)} aria-label={trUi("Delete template {name}",{name:t.name})}>{trUi("Delete")}</button></div>)}</section>}
         {templateError&&<p role="alert">{displayError(templateError)}</p>}{templateMessage&&<p role="status">{translateLabel(templateMessage)}</p>}
@@ -288,7 +289,7 @@ function GeneralScheduleEditor({forecast,groupId,alliances,preferred,day,row,onC
         <button type="button" className="button button--quiet" disabled={busy} onClick={()=>{setEditInfo(null);setDecision(null);setError("");}}>{trUi("Back to editing")}</button>
       </section>}
       {error&&<p role="alert">{displayError(error)}</p>}
-      <div className="calendar-controls"><button className="button button--primary" disabled={busy||!active.length||!fields.starts_at||!validCalendarEnd(fields.ends_at,fields.precision)||(!!editInfo&&(!reviewedEdit||!validInterval))||(!row&&(!!previewError||(count>1&&reviewed!==fingerprint)))} type="submit">{trUi(busy?"Saving…":editInfo?"Save changes":"Save schedule")}</button><button type="button" className="button button--quiet" disabled={busy} onClick={()=>{if(allowNavigation())onClose();}}>{trUi("Close editor")}</button></div>
+      <div className="calendar-controls"><button className="button button--primary" disabled={busy||!active.length||!fields.starts_at||!validCalendarEnd(fields.ends_at,fields.precision)||(!!editInfo&&(!reviewedEdit||!validInterval))||(!row&&(!!previewError||(count>1&&reviewed!==fingerprint)))} type="submit">{trUi(busy?"Saving…":remove?(editInfo||!row?.series_id&&!row?.cycle_id?"Remove from schedule":"Review removal"):editInfo?"Save changes":"Save schedule")}</button><button type="button" className="button button--quiet" disabled={busy} onClick={()=>{if(allowNavigation())onClose();}}>{trUi("Close editor")}</button></div>
     </form>
   </section>;
 }

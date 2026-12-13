@@ -90,6 +90,10 @@ test("imported Foundry opens one editable legion workspace and retains times on 
     await expect(detail.getByLabel("Legion 2 start (UTC)")).toHaveValue("14:00");
     await detail.getByRole("button",{name:"Back to calendar"}).click();
     await expect(page.getByText("Icefire Warhymn League",{exact:true})).toHaveCount(0);
+    await page.getByRole("button",{name:"Add Bear Trap",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"Bear Trap schedule"})).toBeVisible();
+    await expect(page.getByLabel("Event type",{exact:true})).toHaveCount(0);
+    await page.getByRole("button",{name:"Close editor"}).click();
     const trap=(id:string)=>page.locator('button[data-occurrence="'+id+'"]').first();
     await trap(firstTrap.id).click();
     await page.getByRole("button",{name:"Remove from schedule",exact:true}).click();

@@ -231,7 +231,7 @@ function GeneralScheduleEditor({forecast,remove,bearOnly,groupId,alliances,prefe
     <h2>{trUi(remove?"Remove from schedule":row?"Edit scheduled event":"Add event")}</h2>
     <p>{trUi(remove?"Cancelled dates leave the default calendar. Linked results are preserved.":"Planning only. No attendance or result records are created.")}</p>{forecast&&<p>{trUi("Reference forecast from confirmed state date {date}. Review local timing before saving. Automatic renewal is optional.",{date:forecast.anchor})}</p>}
     <form onSubmit={save}>
-      <fieldset hidden={remove} disabled={busy||editInfo!==null||remove} className="calendar-editor-fields">
+      {!remove&&<fieldset disabled={busy||editInfo!==null} className="calendar-editor-fields">
         <label>{trUi("Event type")}<select aria-label={trUi("Event type")} disabled={!!row?.cycle_id} value={row?fields.event_type:creationType(fields.event_type)} onChange={e=>changeEvent(e.target.value)}>{row?<>{eventTypeOptions.map(([v,label])=><option key={v} value={v}>{translateLabel(label)}</option>)}{(fields.event_type.startsWith("game:")||["svs_matchmaking","svs_triage"].includes(fields.event_type))&&<option value={fields.event_type}>{eventLabel(fields.event_type)}</option>}</>:creationEventOptions.filter(([v])=>!bearOnly||v==="bear_trap"||v==="bear:batch").map(([v,label])=><option key={v} value={v}>{creationEventLabel(v,label)}</option>)}</select></label>
         {!row&&fields.event_type==="bear_trap"&&<button type="button" className="button button--quiet" onClick={onBear}>{trUi("Use multi-trap editor")}</button>}
         {!row&&["foundry","canyon"].includes(fields.event_type)&&onCycle&&<button type="button" className="button button--quiet" onClick={()=>onCycle(fields.event_type as CycleKind)}>{trUi("Use full event cycle")}</button>}
@@ -258,7 +258,7 @@ function GeneralScheduleEditor({forecast,remove,bearOnly,groupId,alliances,prefe
         <label>{trUi("State start date (optional, reference only)")}<input type="date" value={stateStart} onChange={e=>setManualDate({stateId:fields.state_id,value:e.target.value})}/></label>
         </>}
         </>}
-      </fieldset>
+      </fieldset>}
       {!row&&<>
         {advanced&&fields.scope==="alliance"&&<section className="calendar-series-preview" aria-label={trUi("Alliance templates")}><h3>{trUi("Alliance templates")}</h3><p>{trUi("Save the current event type, UTC time, duration and repeat pattern for reuse. Saving a template does not schedule an event.")}</p><div className="calendar-editor-fields"><label>{trUi("Template name")}<input maxLength={80} value={templateName} onChange={e=>setTemplateName(e.target.value)} disabled={busy}/></label><button type="button" className="button button--secondary" disabled={busy||!templateName.trim()||!!previewError||!fields.alliance_id} onClick={()=>void saveTemplate()}>{trUi("Save as template")}</button></div>{localTemplates.map(t=><div key={t.id} className="calendar-controls"><span>{t.name}</span><button type="button" className="button button--quiet" disabled={busy} onClick={()=>void deleteTemplate(t)} aria-label={trUi("Delete template {name}",{name:t.name})}>{trUi("Delete")}</button></div>)}</section>}
         {templateError&&<p role="alert">{displayError(templateError)}</p>}{templateMessage&&<p role="status">{translateLabel(templateMessage)}</p>}

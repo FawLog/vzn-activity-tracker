@@ -18,9 +18,11 @@ def test_manual_sessions_and_evidence(authenticated_client, settings):
     session = event_editor.create_session(path,gid,eid,SessionCreate(session_key="legion_1",started_at="2026-11-15T17:00:00Z"))["sessions"][0]
     sid = session["id"]
     rows = [{"fid":fid,"nickname":fid,"eligibility":"confirmed","registration":"registered","role":role,"attendance":"confirmed_absent"} for fid,role in (("main","main"),("reserve","substitute"))]
-    with pytest.raises(ValueError, match="complete attendance"):
-        event_editor.save(path,gid,eid,sid,SessionSave(revision=0,rows=rows))
-    result = event_editor.save(path,gid,eid,sid,SessionSave(revision=0,attendance_complete=True,roster_complete=True,rows=rows))
+    with pytest.raises(ValueError, match="Absence requires"):
+        event_editor.save(path,gid,eid,sid,SessionSave(revision=0,rows=[{"fid":"main","nickname":"main","attendance":"confirmed_absent"}]))
+    result = event_editor.save(path,gid,eid,sid,SessionSave(revision=0,rows=rows))
+    assert not result["sessions"][0]["attendance_complete"]
+    assert not result["sessions"][0]["roster_complete"]
     assert [r["attendance"] for r in result["sessions"][0]["rows"]] == ["confirmed_absent","confirmed_absent"]
     with pytest.raises(ValueError, match="reload"):
         event_editor.save(path,gid,eid,sid,SessionSave(revision=0,rows=[]))
@@ -243,7 +245,7 @@ def test_foundry_cycle_registration_and_zero_vs_missing(authenticated_client, se
     assert [b["outcome"] for b in event["foundry_battles"]]==["victory","defeat"]
 
 
-def test_foundry_partial_result_does_not_infer_cycle_absence(authenticated_client, settings):
+def test_foundry_partial_result_counts_explicit_zero_without_attesting_cycle(authenticated_client, settings):
     from app.services.analytics import report
     from datetime import date
     c = authenticated_client
@@ -265,8 +267,8 @@ def test_foundry_partial_result_does_not_infer_cycle_absence(authenticated_clien
     assert c.put(root+"/sessions/"+sid,json=payload).status_code==200
     assert publish_saved(c,root).status_code==200
     event=report(settings.database_path,gid,aid,date(2026,11,29),date(2026,11,29))["events"][0]
-    assert event["activity_cells"]=={"selected":"unknown","scored":"positive"}
-    assert event["metrics"]["attendance"]["negative"]==0
+    assert event["activity_cells"]=={"selected":"no_show","scored":"positive"}
+    assert event["metrics"]["attendance"]["negative"]==1
     assert event["metrics"]["reliability"]["negative"]==1
     assert not event["foundry_review_complete"]
 

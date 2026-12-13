@@ -89,7 +89,7 @@ export function AttendanceFinalReview({event,candidates,allianceId,occurredOn,di
    <p>{t(modeChoice==="auto"?(mode==="complete"?"All planned lists recorded. Publish to calculate attendance automatically.":"Waiting for all planned lists. Missing results are not absences."):"Manual publication mode")}</p>
    <details open={modeChoice!=="auto"?true:undefined}><summary>{t("Advanced settings")}</summary>  <fieldset disabled={disabled} className="legion-mode"><legend>{t("Publication")}</legend>
      <label><input type="radio" name="legion-publication" checked={mode==="partial"} onChange={()=>setMode("partial")}/> {t("Publish recorded results")}</label>
-     <p>{previouslyComplete&&mode==="partial"?t("This removes the previous complete-cycle claim. "):""}{t("No new automatic cycle absences. Previously verified per-legion evidence remains unchanged.")}</p>
+     <p>{previouslyComplete&&mode==="partial"?t("This removes the previous complete-cycle claim. "):""}{t(event.event_type==="foundry"?"Zero points and confirmed absences count as no-shows. Unreviewed players with no score stay unknown.":"No new automatic cycle absences. Previously verified per-legion evidence remains unchanged.")}</p>
      <label><input type="radio" name="legion-publication" checked={mode==="complete"} onChange={()=>setMode("complete")}/> {t("Publish complete battle")}</label>
      <p>{t("Confirm both registration lists, complete rankings and the historical roster.")}</p>
     {modeChoice!=="auto"&&<button type="button" className="button button--quiet" onClick={()=>setMode("auto")}>{t("Use automatic publication mode")}</button>}

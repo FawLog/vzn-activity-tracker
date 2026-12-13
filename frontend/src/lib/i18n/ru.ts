@@ -2009,6 +2009,7 @@ export const ru = {
   "{legion} edit registration": "{legion}: редактировать регистрацию",
   "{legion} edit results": "{legion}: редактировать результаты",
   "This removes the previous complete-cycle claim. ": "Это отменяет прежнее подтверждение полноты цикла. ",
+  "Zero points and confirmed absences count as no-shows. Unreviewed players with no score stay unknown.": "Ноль очков и подтверждённое отсутствие считаются пропуском. Без очков и отметки посещаемость остаётся неизвестной.",
   "No new automatic cycle absences. Previously verified per-legion evidence remains unchanged.": "Новые пропуски цикла автоматически не отмечаются. Ранее проверенные данные отдельных легионов остаются неизменными.",
   "{legion}: I verified the complete game ranking contains no personal scores.": "{legion}: я проверил, что полный игровой рейтинг не содержит личных очков.",
   "Legion no-shows ({count})": "Пропуски после регистрации ({count})",

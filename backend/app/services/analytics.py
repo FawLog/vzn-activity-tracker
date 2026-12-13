@@ -105,6 +105,8 @@ def project_event(event, ss, completed, home_sets, tracked, finalized, *, allian
                 score = item["metrics"].get("personal_points")
                 if final in ("excused", "no_duty") or item["eligibility"] == "no_duty" or item["attendance"] in ("excused", "no_duty"):
                     item["attendance_outcome"] = "excused"
+                elif kind == "foundry" and item["registration_outcome"] == "positive" and item["role"] and item["attendance"] == "confirmed_absent" and (score is None or score == 0):
+                    item["attendance_outcome"] = "negative"
                 elif score is not None:
                     item["attendance_outcome"] = "positive" if score > 0 else "negative" if item["registration_outcome"] == "positive" else "unknown"
                 elif item["registration_outcome"] == "positive" and session_by_id[item["session_id"]]["registration_complete"] and session_by_id[item["session_id"]]["results_complete"]:
@@ -141,6 +143,8 @@ def project_event(event, ss, completed, home_sets, tracked, finalized, *, allian
                 entry["cycle_attendance"] = "positive"
             elif final in ("excused", "no_duty"):
                 entry["cycle_attendance"] = "excused"
+            elif kind == "foundry" and any(s["attendance"] == "confirmed_absent" and s["attendance_outcome"] == "negative" and s["registration_outcome"] == "positive" for s in evidence):
+                entry["cycle_attendance"] = "negative"
             elif final == "negative" and full_registration and all(s["results_complete"] for s in ss) and all(s["registration_outcome"] != "positive" or s["attendance_outcome"] != "unknown" for s in evidence):
                 entry["cycle_attendance"] = "negative"
             else:

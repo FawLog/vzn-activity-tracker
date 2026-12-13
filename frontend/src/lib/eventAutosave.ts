@@ -4,10 +4,32 @@ import type {ManualSession,ManualSessionSave,ManualRow} from "./types";
 
 export const AUTOSAVE_DELAY=1200;
 const hasEvidence=(r:ManualRow)=>r.eligibility!=="unknown"||r.registration!=="unknown"||r.attendance!=="unknown"||!!r.role||!!r.registered_by||Object.keys(r.metrics).length>0;
+export function canMarkFoundryAbsent(row:ManualRow):boolean{
+ return row.registration==="registered"&&!!row.role&&row.eligibility!=="no_duty"&&row.attendance!=="excused"&&row.attendance!=="no_duty"&&!(row.metrics.personal_points>0);
+}
+export function normalizeFoundryAttendance(row:ManualRow):ManualRow{
+ if(row.metrics.personal_points===0&&canMarkFoundryAbsent(row))return {...row,attendance:"confirmed_absent"};
+ if(row.attendance==="confirmed_absent"&&!canMarkFoundryAbsent(row))return {...row,attendance:"unknown"};
+ if(row.attendance==="confirmed_present"&&row.metrics.personal_points===0)return {...row,attendance:"unknown"};
+ return row;
+}
+export function setFoundryPoints(row:ManualRow,points:number|undefined):ManualRow{
+ const metrics={...row.metrics};
+ if(points===undefined)delete metrics.personal_points;else metrics.personal_points=points;
+ const attendance=points!==undefined&&points>0&&row.eligibility!=="no_duty"&&row.attendance!=="no_duty"&&row.attendance!=="excused"?"confirmed_present":
+  points===undefined&&(row.attendance==="confirmed_present"||row.attendance==="confirmed_absent"&&row.metrics.personal_points===0)?"unknown":row.attendance;
+ return normalizeFoundryAttendance({...row,metrics,attendance});
+}
 export function draftSavePayload(draft:ManualSession,previous:ManualSession|undefined,explicit:ReadonlySet<string>,kind:string):ManualSessionSave{
  const stored=new Set(previous?.rows.map(r=>r.fid)??[]);
  const rows=draft.rows.filter(r=>stored.has(r.fid)||explicit.has(r.fid)||hasEvidence(r));
- const normalized=kind==="alliance_championship"?rows.flatMap(r=>championshipRows([r],!!draft.roster_complete&&!!draft.registration_complete&&r.eligibility==="confirmed")):rows.map(r=>({...r,registration:r.registration==="not_registered"&&(!draft.roster_complete||!draft.registration_complete)?"unknown" as const:r.registration,attendance:r.attendance==="confirmed_absent"&&(!draft.roster_complete||!draft.attendance_complete)?"unknown" as const:r.attendance}));
+ const normalized=rows.flatMap(r=>{
+  if(kind==="alliance_championship")return championshipRows([r],!!draft.roster_complete&&!!draft.registration_complete&&r.eligibility==="confirmed");
+  const registration=r.registration==="not_registered"&&(!draft.roster_complete||!draft.registration_complete)?"unknown":r.registration;
+  if(kind==="foundry")return [normalizeFoundryAttendance({...r,registration})];
+  const attendance=r.attendance==="confirmed_absent"&&(!draft.roster_complete||!draft.attendance_complete)?"unknown":r.attendance;
+  return [{...r,registration,attendance}];
+ });
  return {revision:draft.revision,roster_complete:!!draft.roster_complete,registration_complete:!!draft.registration_complete,attendance_complete:!!draft.attendance_complete,results_complete:!!draft.results_complete,rows:normalized,...(kind==="foundry"||kind==="canyon"?{foundry_details:draft.foundry_details??{}}:{})};
 }
 export function draftValidation(payload:ManualSessionSave,kind:string):string{

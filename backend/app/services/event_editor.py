@@ -319,6 +319,15 @@ def bear_plan(db, group_id, event):
             "missing_forecasts":forecasts,"revisions":{s["id"]:s["revision"] for s in slots}}
 
 
+def _foundry_zero_attendance(registration, role, eligibility, attendance, points):
+    if points == 0 and attendance not in ("excused", "no_duty"):
+        if registration == "registered" and role and eligibility != "no_duty":
+            return "confirmed_absent"
+        if attendance == "confirmed_present":
+            return "unknown"
+    return attendance
+
+
 def read(path, group_id, event_id, *, published_only=False):
     with connection(path) as db:
         db.execute("BEGIN")
@@ -339,6 +348,8 @@ def read(path, group_id, event_id, *, published_only=False):
                 entry.pop("session_id")
                 entry["fid"] = entry.pop("player_fid")
                 entry["metrics"] = {m["metric_key"]: m["raw_value"] for m in db.execute("SELECT metric_key, raw_value FROM event_session_metrics WHERE session_id=? AND player_fid=?", (session["id"], entry["fid"]))}
+                if event["event_type"] == "foundry" and event["status"] == "draft":
+                    entry["attendance"] = _foundry_zero_attendance(entry["registration"], entry["role"], entry["eligibility"], entry["attendance"], entry["metrics"].get("personal_points"))
                 rows.append(entry)
             item["rows"] = rows
             if event["event_type"] in ("foundry", "canyon"):
@@ -451,7 +462,8 @@ def _save_session(db, group_id, event_id, session_id, payload):
             raise ValueError("Registration author requires registration")
         if row.role and (event["event_type"] not in {"foundry", "canyon"} or row.registration != "registered"):
             raise ValueError("Role requires battle registration")
-        if row.attendance == "confirmed_absent" and (row.eligibility != "confirmed" or not payload.attendance_complete or not payload.roster_complete):
+        local_foundry_absence = event["event_type"] == "foundry" and row.registration == "registered" and row.role and row.eligibility != "no_duty"
+        if row.attendance == "confirmed_absent" and not local_foundry_absence and (event["event_type"] == "foundry" or row.eligibility != "confirmed" or not payload.attendance_complete or not payload.roster_complete):
             raise ValueError("Absence requires confirmed eligibility and complete attendance evidence and roster")
         if row.registration == "not_registered" and (row.eligibility != "confirmed" or not payload.registration_complete or not payload.roster_complete):
             raise ValueError("Non-registration requires confirmed eligibility and complete registration evidence")
@@ -467,8 +479,9 @@ def _save_session(db, group_id, event_id, session_id, payload):
             raise ValueError("Positive battle result conflicts with absence")
     db.execute("DELETE FROM event_session_roster WHERE session_id=?", (session_id,))
     for row in payload.rows:
+        stored_attendance = _foundry_zero_attendance(row.registration, row.role, row.eligibility, row.attendance, row.metrics.get("personal_points")) if event["event_type"] == "foundry" else row.attendance
         db.execute("""INSERT INTO event_session_roster(session_id,player_fid,nickname,eligibility,registration,role,registered_by,attendance)
-            VALUES (?,?,?,?,?,?,?,?)""", (session_id,row.fid,row.nickname,row.eligibility,row.registration,row.role,row.registered_by,row.attendance))
+            VALUES (?,?,?,?,?,?,?,?)""", (session_id,row.fid,row.nickname,row.eligibility,row.registration,row.role,row.registered_by,stored_attendance))
         db.executemany("INSERT INTO event_session_metrics(session_id,player_fid,metric_key,raw_value) VALUES (?,?,?,?)", [(session_id,row.fid,k,v) for k,v in row.metrics.items()])
     if event["event_type"] in ("foundry", "canyon") and payload.foundry_details is not None:
         db.execute("""INSERT INTO foundry_session_details(session_id,main_count,substitute_count,outcome,own_score,opponent_score,opponent_tag,opponent_name,opponent_state)
@@ -678,6 +691,15 @@ def publish_legions(path,group_id,event_id,payload: LegionPublication):
         sessions = list(db.execute("SELECT * FROM event_sessions WHERE event_id=?",(event_id,)))
         if not sessions or payload.revisions!={s["id"]:s["revision"] for s in sessions}:
             raise ValueError("Sessions changed; reload battle review")
+        if event["event_type"] == "foundry":
+            # Normalize legacy draft rows in this publication transaction only.
+            db.execute("""UPDATE event_session_roster AS r SET attendance=CASE
+                WHEN r.registration='registered' AND r.role IS NOT NULL AND r.eligibility<>'no_duty'
+                THEN 'confirmed_absent' ELSE 'unknown' END
+                WHERE r.session_id IN (SELECT id FROM event_sessions WHERE event_id=?)
+                AND r.attendance IN ('unknown','confirmed_present')
+                AND EXISTS (SELECT 1 FROM event_session_metrics m WHERE m.session_id=r.session_id
+                    AND m.player_fid=r.player_fid AND m.metric_key='personal_points' AND m.raw_value=0)""",(event_id,))
         # A player can be selected for only one legion. Retain historical
         # records unchanged but require reconciliation before a new publication.
         if db.execute("""SELECT r.player_fid FROM event_session_roster r

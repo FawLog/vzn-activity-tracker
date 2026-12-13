@@ -43,6 +43,16 @@ test("imported Foundry opens one editable legion workspace and retains times on 
         {name:"New State Test Event",when:stamp(0)+" – "+stamp(1)},
         {name:"Winter Siege",when:stamp(0)+" – "+stamp(7)},
         {name:"Fortress Battles",when:stamp(0)+" – "+stamp(2)}]});
+    const alliances=await (await page.request.get("/api/v1/groups/"+group+"/alliances")).json();
+    const calendar="/api/v1/groups/"+group+"/calendar";
+    const local={scope:"alliance",alliance_id:alliances.items[0].id,state_id:"4284"};
+    const ice=await page.request.post(calendar,{headers,data:{...local,event_type:"game:icefire-warhymn-league",starts_at:day(1),precision:"date"}});
+    expect(ice.status()).toBe(201);
+    const bear=await page.request.post(calendar,{headers,data:{...local,event_type:"bear_trap",
+      starts_at:day(1)+"T12:00Z",ends_at:day(1)+"T12:30Z",precision:"minute",
+      occurrence_count:3,interval_minutes:2880}});
+    expect(bear.status()).toBe(201);
+    const [firstTrap,nextTrap]=(await bear.json()).items;
     importFixture(group,fixture(4));
     await page.addInitScript(id=>{localStorage.setItem("vzn-active-group",id);localStorage.setItem("vzn.locale","en");},group);
     await page.goto("/calendar?view=Agenda&day="+day(0));
@@ -78,6 +88,21 @@ test("imported Foundry opens one editable legion workspace and retains times on 
     await expect(detail.getByText("The state window changed. Saved legion times and records were not moved.",{exact:true})).toBeVisible();
     await expect(detail.getByLabel("Legion 1 start (UTC)")).toHaveValue("19:00");
     await expect(detail.getByLabel("Legion 2 start (UTC)")).toHaveValue("14:00");
+    await detail.getByRole("button",{name:"Back to calendar"}).click();
+    await expect(page.getByText("Icefire Warhymn League",{exact:true})).toHaveCount(0);
+    const trap=(id:string)=>page.locator('button[data-occurrence="'+id+'"]').first();
+    await trap(firstTrap.id).click();
+    await page.getByRole("button",{name:"Remove from schedule",exact:true}).click();
+    await page.getByRole("button",{name:"Review removal",exact:true}).click();
+    await page.getByRole("button",{name:"Remove from schedule",exact:true}).click();
+    await expect(trap(firstTrap.id)).toHaveCount(0);
+    await expect(trap(nextTrap.id)).toBeVisible();
+    await trap(nextTrap.id).click();
+    await page.getByRole("button",{name:"Remove from schedule",exact:true}).click();
+    await page.getByRole("button",{name:"Review removal",exact:true}).click();
+    await page.getByLabel("This and following events",{exact:true}).check();
+    await page.getByRole("button",{name:"Remove from schedule",exact:true}).click();
+    await expect(trap(nextTrap.id)).toHaveCount(0);
     await page.screenshot({path:testInfo.outputPath("imported-foundry.png")});
   } finally {
     const archived=await page.request.patch("/api/v1/groups/"+group,{headers,data:{status:"archived",confirm_archive:true}});

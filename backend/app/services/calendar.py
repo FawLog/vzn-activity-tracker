@@ -250,6 +250,7 @@ def preview_follow(path,group_id,payload):
 def enable_follow(path,group_id,payload):
     with transaction(path) as db:
         validate_follow(db,group_id,payload,True)
+        require_local_schedule_allowed(db,group_id,payload.event_type)
         plan=follow_plan(db,group_id,payload)
         if plan["active_rule_id"]:
             if plan["active_from"]!=payload.starts_on.isoformat():
@@ -319,9 +320,8 @@ def list_occurrences(path, group_id, start: date, end: date, *, published_only=F
         if state_feed:
             covered_state_cycles = {r["cycle_id"] for r in state_items if r["cycle_id"]}
             covered_occurrences = {r["native_occurrence_id"] for r in state_items if r["native_occurrence_id"]}
-            state_managed = {"foundry","canyon","alliance_championship","alliance_mobilization","alliance_showdown"}
             rows = [r for r in rows if r["cycle_id"] not in covered_state_cycles and r["id"] not in covered_occurrences and
-                (r["scope"] != "state" and r["event_type"] not in state_managed or
+                (r["event_type"] == "bear_trap" or
                  r["starts_at"][:10] < today and (not r["ends_at"] or parse(r["ends_at"]) <= parse(today)))]
         feed = db.execute("SELECT calendar_date,refreshed_at FROM whiteout_foundry_feed WHERE group_id=? AND state_id=?",
                           (group_id,primary["state_id"])).fetchone()
@@ -372,6 +372,17 @@ def create(path, group_id, payload: CalendarCreate):
         return create_in_transaction(db,group_id,payload)
 
 
+def has_authoritative_calendar(db, group_id):
+    return db.execute("""SELECT 1 FROM whiteout_state_feed f
+        JOIN alliances a ON a.group_id=f.group_id AND a.state_id=f.state_id
+        WHERE f.group_id=? AND f.enabled=1 AND a.alliance_type='primary'""", (group_id,)).fetchone() is not None
+
+
+def require_local_schedule_allowed(db, group_id, event_type):
+    if event_type != "bear_trap" and has_authoritative_calendar(db, group_id):
+        raise ValueError("Only Bear Trap can be scheduled manually while WhiteoutStats controls this calendar")
+
+
 def require_manual_calendar_source(db, group_id, event_type, state_id):
     if event_type == "foundry" and db.execute(
         "SELECT 1 FROM whiteout_foundry_feed WHERE group_id=? AND state_id=?",
@@ -398,6 +409,7 @@ def create_in_transaction(db, group_id, payload: CalendarCreate):
             if previous["payload_hash"] != fingerprint:
                 raise ValueError("Request key already used for a different schedule")
             return {"items": [dict(db.execute("SELECT * FROM calendar_occurrences WHERE group_id=? AND id=?", (group_id, oid)).fetchone()) for oid in json.loads(previous["occurrence_ids"])]}
+    require_local_schedule_allowed(db, group_id, payload.event_type)
     validate_scope(db, group_id, payload)
     if payload.event_type in FOLLOW_RULES and db.execute("""SELECT 1 FROM calendar_follow_rules
         WHERE group_id=? AND state_id=? AND event_type=? AND stopped_on IS NULL""",
@@ -1244,6 +1256,7 @@ def create_cycle(path,group_id,payload:CalendarCycleCreate):
     fingerprint=hashlib.sha256(json.dumps({"cycle":payload.model_dump(mode="json",exclude=excluded)},sort_keys=True,separators=(",",":")).encode()).hexdigest()
     cycles=cycle_occurrences(payload)
     with transaction(path) as db:
+        require_local_schedule_allowed(db, group_id, payload.kind)
         require_group(db,group_id,True)
         require_manual_calendar_source(db,group_id,payload.kind,payload.phases[0].state_id)
         previous=db.execute("SELECT payload_hash,occurrence_ids FROM calendar_create_requests WHERE group_id=? AND request_key=?",(group_id,payload.request_key)).fetchone()
@@ -1531,7 +1544,7 @@ def renew_cycle_series(path,series_id,now):
     with transaction(path) as db:
         series=db.execute("""SELECT s.* FROM calendar_cycle_series s JOIN alliance_groups g ON g.id=s.group_id
             WHERE s.id=? AND s.status='active' AND g.status='active'""",(series_id,)).fetchone()
-        if not series:
+        if not series or has_authoritative_calendar(db,series["group_id"]):
             return 0
         template,timed_phases,cancelled_phases=cycle_template(series)
         interval=series["interval_days"]
@@ -2290,6 +2303,8 @@ def renew_series(path, series_id, now):
         if not series:
             return 0
         template = CalendarInput.model_validate_json(series["template_json"])
+        if template.event_type != "bear_trap" and has_authoritative_calendar(db,series["group_id"]):
+            return 0
         try:
             validate_scope(db,series["group_id"],template)
         except (ValueError,LookupError):

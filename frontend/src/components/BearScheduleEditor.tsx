@@ -11,7 +11,7 @@ import {creationEventOptions} from "../lib/calendar-event-options";
 import {allowNavigation,useNavigationGuard} from "../lib/navigation-guard";
 import type {Alliance} from "../lib/types";
 
-export function BearScheduleEditor({groupId,alliances,preferred,day,onClose,onSaved,onEvent}:{groupId:string;alliances:Alliance[];preferred?:string;day:string;onClose:()=>void;onSaved:(day:string)=>void;onEvent:(type:string)=>void}){
+export function BearScheduleEditor({groupId,alliances,preferred,day,onClose,onSaved,onEvent,bearOnly}:{groupId:string;alliances:Alliance[];preferred?:string;day:string;onClose:()=>void;onSaved:(day:string)=>void;onEvent:(type:string)=>void;bearOnly?:boolean}){
   const active=alliances.filter(a=>a.group_id===groupId&&a.status==="active");
   const owner=active.find(a=>a.id===preferred)?.id??active[0]?.id??"";
   const [date,setDate]=useState(day<utcDay()?utcDay():day);
@@ -49,9 +49,9 @@ export function BearScheduleEditor({groupId,alliances,preferred,day,onClose,onSa
     <p>{t("Set the first cycle once. All traps share a cycle, and future dates are calculated automatically.")}</p>
     <form onSubmit={save}>
       <fieldset disabled={busy} className="calendar-editor-fields">
-        <label>{t("Event type")}<select aria-label={t("Event type")} value="bear:batch" onChange={e=>onEvent(e.target.value)}>
+        {!bearOnly&&<label>{t("Event type")}<select aria-label={t("Event type")} value="bear:batch" onChange={e=>onEvent(e.target.value)}>
           {creationEventOptions.map(([v,name])=><option key={v} value={v}>{creationEventLabel(v,name)}</option>)}
-        </select></label>
+        </select></label>}
         <button type="button" className="button button--quiet" onClick={()=>onEvent("bear_trap")}>{t("Advanced: single trap")}</button>
         <label>{t("First cycle date (UTC)")}<input required type="date" min={utcDay()} max="2099-12-31" value={date} onChange={e=>setDate(e.target.value)}/></label>
         <label>{t("Repeat every (hours)")}<input required type="number" min={47.5} max={168} step="any" value={hours} onChange={e=>setHours(Number(e.target.value))}/></label>

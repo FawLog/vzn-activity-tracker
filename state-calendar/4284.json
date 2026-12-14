@@ -1,28 +1,8 @@
 {
   "state_id": 4284,
-  "calendar_date": "2026-12-13",
-  "event_count": 15,
+  "calendar_date": "2026-12-14",
+  "event_count": 12,
   "events": [
-    {
-      "name": "Alliance Championship",
-      "when": "7 Dec 00:00 – 13 Dec 24:00"
-    },
-    {
-      "name": "Alliance Showdown",
-      "when": "7 Dec 00:00 – 13 Dec 12:00"
-    },
-    {
-      "name": "Foundry Battle",
-      "when": "7 Dec 00:00 – 13 Dec 24:00"
-    },
-    {
-      "name": "Tundra Trade Route",
-      "when": "7 Dec 00:00 – 13 Dec 04:00"
-    },
-    {
-      "name": "Winter Siege",
-      "when": "7 Dec 00:00 – 13 Dec 24:00"
-    },
     {
       "name": "Mercenary Prestige",
       "when": "12 Dec 00:00 – 14 Dec 24:00"
@@ -62,6 +42,14 @@
     {
       "name": "Lucky Wheel",
       "when": "15 Dec 00:00 – 17 Dec 24:00"
+    },
+    {
+      "name": "Brothers in Arms",
+      "when": "18 Dec 00:00 – 19 Dec 24:00"
+    },
+    {
+      "name": "Alliance Showdown",
+      "when": "7 Dec 00:00 – 13 Dec 12:00"
     }
   ]
 }

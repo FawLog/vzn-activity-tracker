@@ -1,23 +1,19 @@
 {
   "state_id": 4284,
-  "calendar_date": "2026-12-14",
-  "event_count": 12,
+  "calendar_date": "2026-12-15",
+  "event_count": 11,
   "events": [
     {
-      "name": "Mercenary Prestige",
-      "when": "12 Dec 00:00 – 14 Dec 24:00"
+      "name": "Flame and Fangs",
+      "when": "14 Dec 00:00 – 15 Dec 24:00"
     },
     {
-      "name": "Officer Project",
-      "when": "13 Dec 00:00 – 14 Dec 24:00"
+      "name": "Frostfire Mine",
+      "when": "15 Dec 2026 00:00 – 24:00"
     },
     {
       "name": "Alliance Championship",
       "when": "14 Dec 00:00 – 20 Dec 24:00"
-    },
-    {
-      "name": "Flame and Fangs",
-      "when": "14 Dec 00:00 – 15 Dec 24:00"
     },
     {
       "name": "King of Icefield",
@@ -36,10 +32,6 @@
       "when": "15 Dec 00:00 – 18 Dec 24:00"
     },
     {
-      "name": "Frostfire Mine",
-      "when": "15 Dec 2026 00:00 – 24:00"
-    },
-    {
       "name": "Lucky Wheel",
       "when": "15 Dec 00:00 – 17 Dec 24:00"
     },
@@ -48,8 +40,12 @@
       "when": "18 Dec 00:00 – 19 Dec 24:00"
     },
     {
-      "name": "Alliance Showdown",
-      "when": "7 Dec 00:00 – 13 Dec 12:00"
+      "name": "Wild Brawl",
+      "when": "19 Dec 00:00 – 20 Dec 24:00"
+    },
+    {
+      "name": "Castle Battle",
+      "when": "19 Dec 2026 12:00 – 17:00"
     }
   ]
 }

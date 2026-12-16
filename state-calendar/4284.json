@@ -1,15 +1,11 @@
 {
   "state_id": 4284,
-  "calendar_date": "2026-12-15",
-  "event_count": 11,
+  "calendar_date": "2026-12-16",
+  "event_count": 10,
   "events": [
     {
-      "name": "Flame and Fangs",
-      "when": "14 Dec 00:00 – 15 Dec 24:00"
-    },
-    {
-      "name": "Frostfire Mine",
-      "when": "15 Dec 2026 00:00 – 24:00"
+      "name": "Defeat nearby beasts",
+      "when": "15 Dec 00:00 – 16 Dec 24:00"
     },
     {
       "name": "Alliance Championship",
@@ -22,10 +18,6 @@
     {
       "name": "Crazy Joe",
       "when": "15 Dec 00:00 – 17 Dec 24:00"
-    },
-    {
-      "name": "Defeat nearby beasts",
-      "when": "15 Dec 00:00 – 16 Dec 24:00"
     },
     {
       "name": "Fortress Battles",
@@ -46,6 +38,10 @@
     {
       "name": "Castle Battle",
       "when": "19 Dec 2026 12:00 – 17:00"
+    },
+    {
+      "name": "Flame and Fangs",
+      "when": "14 Dec 00:00 – 15 Dec 24:00"
     }
   ]
 }

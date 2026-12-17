@@ -1,11 +1,15 @@
 {
   "state_id": 4284,
-  "calendar_date": "2026-12-16",
-  "event_count": 10,
+  "calendar_date": "2026-12-17",
+  "event_count": 13,
   "events": [
     {
-      "name": "Defeat nearby beasts",
-      "when": "15 Dec 00:00 – 16 Dec 24:00"
+      "name": "Crazy Joe",
+      "when": "15 Dec 00:00 – 17 Dec 24:00"
+    },
+    {
+      "name": "Lucky Wheel",
+      "when": "15 Dec 00:00 – 17 Dec 24:00"
     },
     {
       "name": "Alliance Championship",
@@ -16,16 +20,8 @@
       "when": "14 Dec 00:00 – 20 Dec 24:00"
     },
     {
-      "name": "Crazy Joe",
-      "when": "15 Dec 00:00 – 17 Dec 24:00"
-    },
-    {
       "name": "Fortress Battles",
       "when": "15 Dec 00:00 – 18 Dec 24:00"
-    },
-    {
-      "name": "Lucky Wheel",
-      "when": "15 Dec 00:00 – 17 Dec 24:00"
     },
     {
       "name": "Brothers in Arms",
@@ -40,8 +36,24 @@
       "when": "19 Dec 2026 12:00 – 17:00"
     },
     {
-      "name": "Flame and Fangs",
-      "when": "14 Dec 00:00 – 15 Dec 24:00"
+      "name": "Alliance Championship",
+      "when": "21 Dec 00:00 – 27 Dec 24:00"
+    },
+    {
+      "name": "Alliance Mobilization",
+      "when": "21 Dec 00:00 – 26 Dec 24:00"
+    },
+    {
+      "name": "Armament Competition",
+      "when": "21 Dec 00:00 – 22 Dec 24:00"
+    },
+    {
+      "name": "Canyon Clash",
+      "when": "21 Dec 00:00 – 26 Dec 24:00"
+    },
+    {
+      "name": "Foundry Battle",
+      "when": "21 Dec 00:00 – 27 Dec 24:00"
     }
   ]
 }

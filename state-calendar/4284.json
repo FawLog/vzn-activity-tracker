@@ -1,12 +1,8 @@
 {
   "state_id": 4284,
-  "calendar_date": "2026-12-19",
-  "event_count": 14,
+  "calendar_date": "2026-12-20",
+  "event_count": 12,
   "events": [
-    {
-      "name": "Brothers in Arms",
-      "when": "18 Dec 00:00 – 19 Dec 24:00"
-    },
     {
       "name": "Alliance Championship",
       "when": "14 Dec 00:00 – 20 Dec 24:00"
@@ -18,10 +14,6 @@
     {
       "name": "Wild Brawl",
       "when": "19 Dec 00:00 – 20 Dec 24:00"
-    },
-    {
-      "name": "Castle Battle",
-      "when": "19 Dec 2026 12:00 – 17:00"
     },
     {
       "name": "Alliance Championship",

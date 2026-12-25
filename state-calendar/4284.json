@@ -1,15 +1,15 @@
 {
   "state_id": 4284,
-  "calendar_date": "2026-12-24",
-  "event_count": 13,
+  "calendar_date": "2026-12-25",
+  "event_count": 16,
   "events": [
     {
-      "name": "Vision of Dawn",
-      "when": "22 Dec 00:00 – 24 Dec 24:00"
+      "name": "Fortress Battles",
+      "when": "22 Dec 00:00 – 25 Dec 24:00"
     },
     {
-      "name": "Officer Project",
-      "when": "23 Dec 00:00 – 24 Dec 24:00"
+      "name": "Hero's Mission",
+      "when": "23 Dec 00:00 – 25 Dec 24:00"
     },
     {
       "name": "Alliance Championship",
@@ -26,14 +26,6 @@
     {
       "name": "Foundry Battle",
       "when": "21 Dec 00:00 – 27 Dec 24:00"
-    },
-    {
-      "name": "Fortress Battles",
-      "when": "22 Dec 00:00 – 25 Dec 24:00"
-    },
-    {
-      "name": "Hero's Mission",
-      "when": "23 Dec 00:00 – 25 Dec 24:00"
     },
     {
       "name": "Armament Competition",
@@ -54,6 +46,26 @@
     {
       "name": "Flame and Fangs",
       "when": "28 Dec 00:00 – 29 Dec 24:00"
+    },
+    {
+      "name": "Crazy Joe",
+      "when": "29 Dec 00:00 – 31 Dec 24:00"
+    },
+    {
+      "name": "Defeat nearby beasts",
+      "when": "29 Dec 00:00 – 30 Dec 24:00"
+    },
+    {
+      "name": "Fortress Battles",
+      "when": "29 Dec 2026 00:00 – 1 Jan 2027 24:00"
+    },
+    {
+      "name": "Frostfire Mine",
+      "when": "29 Dec 2026 00:00 – 24:00"
+    },
+    {
+      "name": "Lucky Wheel",
+      "when": "29 Dec 00:00 – 31 Dec 24:00"
     }
   ]
 }

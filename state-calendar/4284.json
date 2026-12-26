@@ -1,20 +1,8 @@
 {
   "state_id": 4284,
-  "calendar_date": "2026-12-25",
-  "event_count": 16,
+  "calendar_date": "2026-12-26",
+  "event_count": 14,
   "events": [
-    {
-      "name": "Fortress Battles",
-      "when": "22 Dec 00:00 – 25 Dec 24:00"
-    },
-    {
-      "name": "Hero's Mission",
-      "when": "23 Dec 00:00 – 25 Dec 24:00"
-    },
-    {
-      "name": "Alliance Championship",
-      "when": "21 Dec 00:00 – 27 Dec 24:00"
-    },
     {
       "name": "Alliance Mobilization",
       "when": "21 Dec 00:00 – 26 Dec 24:00"
@@ -24,12 +12,16 @@
       "when": "21 Dec 00:00 – 26 Dec 24:00"
     },
     {
-      "name": "Foundry Battle",
+      "name": "Armament Competition",
+      "when": "25 Dec 00:00 – 26 Dec 24:00"
+    },
+    {
+      "name": "Alliance Championship",
       "when": "21 Dec 00:00 – 27 Dec 24:00"
     },
     {
-      "name": "Armament Competition",
-      "when": "25 Dec 00:00 – 26 Dec 24:00"
+      "name": "Foundry Battle",
+      "when": "21 Dec 00:00 – 27 Dec 24:00"
     },
     {
       "name": "State of Power",

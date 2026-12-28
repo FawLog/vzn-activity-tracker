@@ -1,23 +1,15 @@
 {
   "state_id": 4284,
-  "calendar_date": "2026-12-27",
-  "event_count": 12,
+  "calendar_date": "2026-12-28",
+  "event_count": 9,
   "events": [
     {
-      "name": "Alliance Championship",
-      "when": "21 Dec 00:00 – 27 Dec 24:00"
-    },
-    {
-      "name": "Foundry Battle",
-      "when": "21 Dec 00:00 – 27 Dec 24:00"
+      "name": "Officer Project",
+      "when": "27 Dec 00:00 – 28 Dec 24:00"
     },
     {
       "name": "State of Power",
       "when": "26 Dec 2026 00:00 – 4 Jan 2027 24:00"
-    },
-    {
-      "name": "Officer Project",
-      "when": "27 Dec 00:00 – 28 Dec 24:00"
     },
     {
       "name": "Alliance Championship",
@@ -46,10 +38,6 @@
     {
       "name": "Lucky Wheel",
       "when": "29 Dec 00:00 – 31 Dec 24:00"
-    },
-    {
-      "name": "Alliance Mobilization",
-      "when": "21 Dec 00:00 – 26 Dec 24:00"
     }
   ]
 }

@@ -1,15 +1,11 @@
 {
   "state_id": 4284,
-  "calendar_date": "2026-12-29",
-  "event_count": 10,
+  "calendar_date": "2026-12-30",
+  "event_count": 9,
   "events": [
     {
-      "name": "Flame and Fangs",
-      "when": "28 Dec 00:00 – 29 Dec 24:00"
-    },
-    {
-      "name": "Frostfire Mine",
-      "when": "29 Dec 2026 00:00 – 24:00"
+      "name": "Defeat nearby beasts",
+      "when": "29 Dec 00:00 – 30 Dec 24:00"
     },
     {
       "name": "State of Power",
@@ -22,10 +18,6 @@
     {
       "name": "Crazy Joe",
       "when": "29 Dec 00:00 – 31 Dec 24:00"
-    },
-    {
-      "name": "Defeat nearby beasts",
-      "when": "29 Dec 00:00 – 30 Dec 24:00"
     },
     {
       "name": "Fortress Battles",
@@ -42,6 +34,10 @@
     {
       "name": "Castle Battle",
       "when": "2 Jan 2027 12:00 – 17:00"
+    },
+    {
+      "name": "Flame and Fangs",
+      "when": "28 Dec 00:00 – 29 Dec 24:00"
     }
   ]
 }

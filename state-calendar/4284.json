@@ -1,11 +1,15 @@
 {
   "state_id": 4284,
-  "calendar_date": "2026-12-30",
-  "event_count": 9,
+  "calendar_date": "2026-12-31",
+  "event_count": 14,
   "events": [
     {
-      "name": "Defeat nearby beasts",
-      "when": "29 Dec 00:00 – 30 Dec 24:00"
+      "name": "Crazy Joe",
+      "when": "29 Dec 00:00 – 31 Dec 24:00"
+    },
+    {
+      "name": "Lucky Wheel",
+      "when": "29 Dec 00:00 – 31 Dec 24:00"
     },
     {
       "name": "State of Power",
@@ -16,16 +20,8 @@
       "when": "28 Dec 2026 00:00 – 3 Jan 2027 24:00"
     },
     {
-      "name": "Crazy Joe",
-      "when": "29 Dec 00:00 – 31 Dec 24:00"
-    },
-    {
       "name": "Fortress Battles",
       "when": "29 Dec 2026 00:00 – 1 Jan 2027 24:00"
-    },
-    {
-      "name": "Lucky Wheel",
-      "when": "29 Dec 00:00 – 31 Dec 24:00"
     },
     {
       "name": "Mercenary Prestige",
@@ -36,8 +32,32 @@
       "when": "2 Jan 2027 12:00 – 17:00"
     },
     {
-      "name": "Flame and Fangs",
-      "when": "28 Dec 00:00 – 29 Dec 24:00"
+      "name": "State Transfer",
+      "when": "3 Jan 00:00 – 9 Jan 24:00"
+    },
+    {
+      "name": "Alliance Championship",
+      "when": "4 Jan 00:00 – 10 Jan 24:00"
+    },
+    {
+      "name": "Alliance Showdown",
+      "when": "4 Jan 00:00 – 10 Jan 12:00"
+    },
+    {
+      "name": "Armament Competition",
+      "when": "4 Jan 00:00 – 5 Jan 24:00"
+    },
+    {
+      "name": "Foundry Battle",
+      "when": "4 Jan 00:00 – 10 Jan 24:00"
+    },
+    {
+      "name": "Tundra Trade Route",
+      "when": "4 Jan 00:00 – 10 Jan 04:00"
+    },
+    {
+      "name": "Winter Siege",
+      "when": "4 Jan 00:00 – 10 Jan 24:00"
     }
   ]
 }

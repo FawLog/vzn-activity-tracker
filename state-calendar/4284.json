@@ -1,15 +1,11 @@
 {
   "state_id": 4284,
-  "calendar_date": "2026-12-31",
+  "calendar_date": "2027-01-01",
   "event_count": 14,
   "events": [
     {
-      "name": "Crazy Joe",
-      "when": "29 Dec 00:00 – 31 Dec 24:00"
-    },
-    {
-      "name": "Lucky Wheel",
-      "when": "29 Dec 00:00 – 31 Dec 24:00"
+      "name": "Fortress Battles",
+      "when": "29 Dec 2026 00:00 – 1 Jan 2027 24:00"
     },
     {
       "name": "State of Power",
@@ -18,10 +14,6 @@
     {
       "name": "Alliance Championship",
       "when": "28 Dec 2026 00:00 – 3 Jan 2027 24:00"
-    },
-    {
-      "name": "Fortress Battles",
-      "when": "29 Dec 2026 00:00 – 1 Jan 2027 24:00"
     },
     {
       "name": "Mercenary Prestige",
@@ -58,6 +50,14 @@
     {
       "name": "Winter Siege",
       "when": "4 Jan 00:00 – 10 Jan 24:00"
+    },
+    {
+      "name": "Fortress Battles",
+      "when": "5 Jan 00:00 – 8 Jan 24:00"
+    },
+    {
+      "name": "Crazy Joe",
+      "when": "29 Dec 00:00 – 31 Dec 24:00"
     }
   ]
 }
